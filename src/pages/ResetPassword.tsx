@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -246,11 +247,18 @@ const ResetPassword = () => {
           {/* LEFT PANEL: Password Reset Form / Restricted Access States */}
           <div className="p-5 sm:p-8 md:p-10 lg:p-12 flex flex-col justify-center min-w-0">
             {checkingSession ? (
-              <div className="py-16 flex flex-col items-center justify-center text-center space-y-4">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                <p className="text-sm font-semibold text-muted-foreground">
-                  Verifying security credentials & email token...
-                </p>
+              <div className="py-12 space-y-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-7 w-48" />
+                  <Skeleton className="h-4 w-72" />
+                </div>
+                <div className="space-y-3 pt-4">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-11 w-full rounded-xl" />
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-11 w-full rounded-xl" />
+                  <Skeleton className="h-11 w-full rounded-xl mt-4" />
+                </div>
               </div>
             ) : resetSuccess ? (
               /* SUCCESS STATE */

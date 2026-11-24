@@ -1,6 +1,6 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
@@ -13,28 +13,55 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import ScrollToTop from "./components/ScrollToTop";
 import { useBusinessRealtimeSync } from "./hooks/useBusinessRealtimeSync";
 import { FullWorkspaceSkeleton } from "./components/ui/PageSkeletons";
+import { getCanonicalUrl } from "./lib/appUrl";
 
 // Eagerly load primary public landing
 import Index from "./pages/Index";
 
 // Helper to make dynamic module imports resilient against transient network drops or server restarts
+const ROUTE_RELOAD_KEY = "route_reload_flag";
+
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>
 ) {
   return lazy(async () => {
-    try {
-      return await factory();
-    } catch {
-      // Retry once after brief pause
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      return await factory().catch((e) => {
-        // If still failing and not previously reloaded, fallback to reload once
-        if (typeof window !== "undefined" && !sessionStorage.getItem("route_reload_flag")) {
-          sessionStorage.setItem("route_reload_flag", "1");
-          window.location.reload();
+    const attemptLoad = async () => {
+      const mod = await factory();
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.removeItem(ROUTE_RELOAD_KEY);
+        } catch {
+          /* ignore */
         }
-        throw e;
-      });
+      }
+      return mod;
+    };
+
+    try {
+      return await attemptLoad();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      try {
+        return await attemptLoad();
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        return await attemptLoad().catch((e) => {
+          if (typeof window !== "undefined") {
+            try {
+              const lastReloadRaw = sessionStorage.getItem(ROUTE_RELOAD_KEY);
+              const lastReloadAt = lastReloadRaw ? Number(lastReloadRaw) : 0;
+              const elapsed = Number.isFinite(lastReloadAt) ? Date.now() - lastReloadAt : Infinity;
+              if (!lastReloadRaw || elapsed > 10000) {
+                sessionStorage.setItem(ROUTE_RELOAD_KEY, String(Date.now()));
+                window.location.reload();
+              }
+            } catch {
+              /* ignore */
+            }
+          }
+          throw e;
+        });
+      }
     }
   });
 }
@@ -59,66 +86,135 @@ if (typeof window !== "undefined") {
     setTimeout(preloadCriticalRoutes, 2500);
   }
 }
-const Signup = lazy(() => import("./pages/Signup"));
-const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
-const ResetPassword = lazy(() => import("./pages/ResetPassword"));
-const AuthCallback = lazy(() => import("./pages/AuthCallback"));
-const Checkout = lazy(() => import("./pages/Checkout"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const About = lazy(() => import("./pages/About"));
-const Privacy = lazy(() => import("./pages/Privacy"));
-const Refund = lazy(() => import("./pages/Refund"));
-const Terms = lazy(() => import("./pages/Terms"));
-const Disclaimer = lazy(() => import("./pages/Disclaimer"));
-const NotFound = lazy(() => import("./pages/NotFound"));
-const SetupBusiness = lazy(() => import("./pages/SetupBusiness"));
+const Signup = lazyWithRetry(() => import("./pages/Signup"));
+const ForgotPassword = lazyWithRetry(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazyWithRetry(() => import("./pages/ResetPassword"));
+const AuthCallback = lazyWithRetry(() => import("./pages/AuthCallback"));
+const Checkout = lazyWithRetry(() => import("./pages/Checkout"));
+const Dashboard = lazyWithRetry(() => import("./pages/Dashboard"));
+const About = lazyWithRetry(() => import("./pages/About"));
+const Privacy = lazyWithRetry(() => import("./pages/Privacy"));
+const Refund = lazyWithRetry(() => import("./pages/Refund"));
+const Terms = lazyWithRetry(() => import("./pages/Terms"));
+const Disclaimer = lazyWithRetry(() => import("./pages/Disclaimer"));
+const NotFound = lazyWithRetry(() => import("./pages/NotFound"));
+const SetupBusiness = lazyWithRetry(() => import("./pages/SetupBusiness"));
 
 // Admin pages lazy-loaded
-const Admin = lazy(() => import("./pages/Admin"));
-const AdminBillingCoupons = lazy(() => import("./pages/admin/AdminBillingCoupons"));
-const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
-const AdminBusinesses = lazy(() => import("./pages/admin/AdminBusinesses"));
-const AdminBusinessCategories = lazy(() => import("./pages/admin/AdminBusinessCategories"));
-const AdminUoM = lazy(() => import("./pages/admin/AdminUoM"));
-const AdminProductCategories = lazy(() => import("./pages/admin/AdminProductCategories"));
-const AdminBilling = lazy(() => import("./pages/admin/AdminBilling"));
-const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
-const AdminBillingSubscriptions = lazy(() => import("./pages/admin/AdminBillingSubscriptions"));
-const AdminBillingPricing = lazy(() => import("./pages/admin/AdminBillingPricing"));
-const AdminBillingInvoices = lazy(() => import("./pages/admin/AdminBillingInvoices"));
-const AdminBillingRefunds = lazy(() => import("./pages/admin/AdminBillingRefunds"));
-const AdminFeatures = lazy(() => import("./pages/admin/AdminFeatures"));
-const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics"));
-const AdminSupport = lazy(() => import("./pages/admin/AdminSupport"));
-const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
-const AdminPlanLimits = lazy(() => import("./pages/admin/AdminPlanLimits"));
-const AdminNotifications = lazy(() => import("./pages/admin/AdminNotifications"));
-const AdminLogs = lazy(() => import("./pages/admin/AdminLogs"));
-const AdminNewsletter = lazy(() => import("./pages/admin/AdminNewsletter"));
-const AdminProfile = lazy(() => import("./pages/admin/AdminProfile"));
+const Admin = lazyWithRetry(() => import("./pages/Admin"));
+const AdminBillingCoupons = lazyWithRetry(() => import("./pages/admin/AdminBillingCoupons"));
+const AdminUsers = lazyWithRetry(() => import("./pages/admin/AdminUsers"));
+const AdminBusinesses = lazyWithRetry(() => import("./pages/admin/AdminBusinesses"));
+const AdminBusinessCategories = lazyWithRetry(() => import("./pages/admin/AdminBusinessCategories"));
+const AdminUoM = lazyWithRetry(() => import("./pages/admin/AdminUoM"));
+const AdminProductCategories = lazyWithRetry(() => import("./pages/admin/AdminProductCategories"));
+const AdminBilling = lazyWithRetry(() => import("./pages/admin/AdminBilling"));
+const AdminPayments = lazyWithRetry(() => import("./pages/admin/AdminPayments"));
+const AdminBillingSubscriptions = lazyWithRetry(() => import("./pages/admin/AdminBillingSubscriptions"));
+const AdminBillingPricing = lazyWithRetry(() => import("./pages/admin/AdminBillingPricing"));
+const AdminBillingInvoices = lazyWithRetry(() => import("./pages/admin/AdminBillingInvoices"));
+const AdminBillingRefunds = lazyWithRetry(() => import("./pages/admin/AdminBillingRefunds"));
+const AdminFeatures = lazyWithRetry(() => import("./pages/admin/AdminFeatures"));
+const AdminAnalytics = lazyWithRetry(() => import("./pages/admin/AdminAnalytics"));
+const AdminSupport = lazyWithRetry(() => import("./pages/admin/AdminSupport"));
+const AdminSettings = lazyWithRetry(() => import("./pages/admin/AdminSettings"));
+const AdminPlanLimits = lazyWithRetry(() => import("./pages/admin/AdminPlanLimits"));
+const AdminNotifications = lazyWithRetry(() => import("./pages/admin/AdminNotifications"));
+const AdminLogs = lazyWithRetry(() => import("./pages/admin/AdminLogs"));
+const AdminNewsletter = lazyWithRetry(() => import("./pages/admin/AdminNewsletter"));
+const AdminProfile = lazyWithRetry(() => import("./pages/admin/AdminProfile"));
+const AdminReferrals = lazyWithRetry(() => import("./pages/admin/AdminReferrals"));
+const AdminReferralOverview = lazyWithRetry(() => import("./pages/admin/referrals/AdminReferralOverview"));
+const AdminApplicationsAndUsersPage = lazyWithRetry(() => import("./pages/admin/referrals/AdminApplicationsAndUsersPage"));
+const AdminReferralsAndCommissionsPage = lazyWithRetry(() => import("./pages/admin/referrals/AdminReferralsAndCommissionsPage"));
+const AdminWalletsAndWithdrawalsPage = lazyWithRetry(() => import("./pages/admin/referrals/AdminWalletsAndWithdrawalsPage"));
+const AdminSettingsAndAutomationPage = lazyWithRetry(() => import("./pages/admin/referrals/AdminSettingsAndAutomationPage"));
+const AdminAgentOverviewPage = lazyWithRetry(() => import("./pages/admin/agents/AdminAgentOverviewPage"));
+const AdminAgentsDirectoryPage = lazyWithRetry(() => import("./pages/admin/agents/AdminAgentsDirectoryPage"));
+const AdminAgentConfigPage = lazyWithRetry(() => import("./pages/admin/agents/AdminAgentConfigPage"));
+const AdminAgentExecutionsPage = lazyWithRetry(() => import("./pages/admin/agents/AdminAgentExecutionsPage"));
 
 // User dashboard pages lazy-loaded
-const UserInventory = lazy(() => import("./pages/user/UserInventory"));
-const UserLowStock = lazy(() => import("./pages/user/UserLowStock"));
-const UserBusinesses = lazy(() => import("./pages/user/UserBusinesses"));
-const UserOutOfStock = lazy(() => import("./pages/user/UserOutOfStock"));
-const UserPOS = lazy(() => import("./pages/user/UserPOS"));
-const UserReturns = lazy(() => import("./pages/user/UserReturns"));
-const UserPurchases = lazy(() => import("./pages/user/UserPurchases"));
-const UserReports = lazy(() => import("./pages/user/UserReports"));
-const UserAnalytics = lazy(() => import("./pages/user/UserAnalytics"));
-const UserTeam = lazy(() => import("./pages/user/UserTeam"));
-const UserSubscription = lazy(() => import("./pages/user/UserSubscription"));
-const UserWorkspace = lazy(() => import("./pages/user/UserWorkspace"));
-const UserSettings = lazy(() => import("./pages/user/UserSettings"));
-const UserAnnouncements = lazy(() => import("./pages/user/UserAnnouncements"));
-const UserNotifications = lazy(() => import("./pages/user/UserNotifications"));
-const UserSupport = lazy(() => import("./pages/user/UserSupport"));
-const UserProfile = lazy(() => import("./pages/user/UserProfile"));
-const UserCustomerCredits = lazy(() => import("./pages/user/UserCustomerCredits"));
+const UserInventory = lazyWithRetry(() => import("./pages/user/UserInventory"));
+const UserLowStock = lazyWithRetry(() => import("./pages/user/UserLowStock"));
+const UserBusinesses = lazyWithRetry(() => import("./pages/user/UserBusinesses"));
+const UserOutOfStock = lazyWithRetry(() => import("./pages/user/UserOutOfStock"));
+const UserPOS = lazyWithRetry(() => import("./pages/user/UserPOS"));
+const UserReturns = lazyWithRetry(() => import("./pages/user/UserReturns"));
+const UserPurchases = lazyWithRetry(() => import("./pages/user/UserPurchases"));
+const UserReports = lazyWithRetry(() => import("./pages/user/UserReports"));
+const UserAnalytics = lazyWithRetry(() => import("./pages/user/UserAnalytics"));
+const UserTeam = lazyWithRetry(() => import("./pages/user/UserTeam"));
+const UserReferrals = lazyWithRetry(() => import("./pages/user/UserReferrals"));
+const UserReferralProgramPage = lazyWithRetry(() => import("./pages/user/referrals/UserReferralProgramPage"));
+const UserReferralDashboard = lazyWithRetry(() => import("./pages/user/referrals/UserReferralDashboard"));
+const UserReferralsAndCommissionsPage = lazyWithRetry(() => import("./pages/user/referrals/UserReferralsAndCommissionsPage"));
+const UserWalletAndWithdrawalsPage = lazyWithRetry(() => import("./pages/user/referrals/UserWalletAndWithdrawalsPage"));
+const UserSubscription = lazyWithRetry(() => import("./pages/user/UserSubscription"));
+const UserWorkspace = lazyWithRetry(() => import("./pages/user/UserWorkspace"));
+const UserSettings = lazyWithRetry(() => import("./pages/user/UserSettings"));
+const UserAnnouncements = lazyWithRetry(() => import("./pages/user/UserAnnouncements"));
+const UserNotifications = lazyWithRetry(() => import("./pages/user/UserNotifications"));
+const UserSupport = lazyWithRetry(() => import("./pages/user/UserSupport"));
+const UserProfile = lazyWithRetry(() => import("./pages/user/UserProfile"));
+const UserCustomerCredits = lazyWithRetry(() => import("./pages/user/UserCustomerCredits"));
 
 function BusinessSyncObserver() {
   useBusinessRealtimeSync();
+  return null;
+}
+
+function ReferralAndSeoObserver() {
+  const location = useLocation();
+
+  useEffect(() => {
+    try {
+      const canonicalHref = getCanonicalUrl(location.pathname);
+      let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+      if (!canonicalEl) {
+        canonicalEl = document.createElement("link");
+        canonicalEl.setAttribute("rel", "canonical");
+        document.head.appendChild(canonicalEl);
+      }
+      canonicalEl.setAttribute("href", canonicalHref);
+
+      let ogUrlEl = document.querySelector('meta[property="og:url"]') as HTMLMetaElement | null;
+      if (!ogUrlEl) {
+        ogUrlEl = document.createElement("meta");
+        ogUrlEl.setAttribute("property", "og:url");
+        document.head.appendChild(ogUrlEl);
+      }
+      ogUrlEl.setAttribute("content", canonicalHref);
+    } catch {
+      /* ignore DOM errors in non-browser tests */
+    }
+
+    try {
+      const params = new URLSearchParams(location.search);
+      const rawRef = (params.get("ref") || params.get("referral") || "").trim().toUpperCase();
+      if (!rawRef) return;
+
+      // First-valid-wins local capture across all public landing routes
+      const existing = localStorage.getItem("geflow_referral_code")?.trim().toUpperCase();
+      if (!existing) {
+        localStorage.setItem("geflow_referral_code", rawRef);
+      }
+
+      // Track referral link click once per session for this code
+      const sessionKey = `geflow_ref_click_${rawRef}`;
+      if (!sessionStorage.getItem(sessionKey)) {
+        sessionStorage.setItem(sessionKey, "1");
+        fetch("/api/referrals/click", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: rawRef, path: location.pathname }),
+        }).catch(() => {});
+      }
+    } catch {
+      /* ignore storage/network errors */
+    }
+  }, [location.pathname, location.search]);
+
   return null;
 }
 
@@ -137,6 +233,7 @@ const App = () => (
             <I18nProvider>
               <BusinessSyncObserver />
               <BrowserRouter>
+                <ReferralAndSeoObserver />
                 <ScrollToTop />
                 <ErrorBoundary>
                   <Suspense fallback={<PageLoaderFallback />}>
@@ -178,6 +275,33 @@ const App = () => (
                       <Route path="/admin/newsletter" element={<AdminGuard><AdminNewsletter /></AdminGuard>} />
                       <Route path="/admin/settings" element={<AdminGuard><AdminSettings /></AdminGuard>} />
                       <Route path="/admin/profile" element={<AdminGuard><AdminProfile /></AdminGuard>} />
+                      <Route path="/admin/referrals" element={<AdminGuard><AdminReferrals /></AdminGuard>} />
+                      <Route path="/admin/referrals/overview" element={<AdminGuard><AdminReferralOverview /></AdminGuard>} />
+                      <Route path="/admin/referrals/applications-users" element={<AdminGuard><AdminApplicationsAndUsersPage /></AdminGuard>} />
+                      <Route path="/admin/referrals/referrals-commissions" element={<AdminGuard><AdminReferralsAndCommissionsPage /></AdminGuard>} />
+                      <Route path="/admin/referrals/wallets-withdrawals" element={<AdminGuard><AdminWalletsAndWithdrawalsPage /></AdminGuard>} />
+                      <Route path="/admin/referrals/settings-automation" element={<AdminGuard><AdminSettingsAndAutomationPage /></AdminGuard>} />
+                      {/* Legacy Admin referral route aliases */}
+                      <Route path="/admin/referrals/applications" element={<Navigate to="/admin/referrals/applications-users?tab=applications" replace />} />
+                      <Route path="/admin/referrals/users" element={<Navigate to="/admin/referrals/applications-users?tab=approved" replace />} />
+                      <Route path="/admin/referrals/network" element={<Navigate to="/admin/referrals/referrals-commissions?tab=tracking" replace />} />
+                      <Route path="/admin/referrals/codes" element={<Navigate to="/admin/referrals/referrals-commissions?tab=codes" replace />} />
+                      <Route path="/admin/referrals/levels" element={<Navigate to="/admin/referrals/referrals-commissions?tab=rules" replace />} />
+                      <Route path="/admin/referrals/rules" element={<Navigate to="/admin/referrals/referrals-commissions?tab=rules" replace />} />
+                      <Route path="/admin/referrals/transactions" element={<Navigate to="/admin/referrals/referrals-commissions?tab=transactions" replace />} />
+                      <Route path="/admin/referrals/wallets" element={<Navigate to="/admin/referrals/wallets-withdrawals?tab=wallets" replace />} />
+                      <Route path="/admin/referrals/withdrawals" element={<Navigate to="/admin/referrals/wallets-withdrawals?tab=withdrawals" replace />} />
+                      <Route path="/admin/referrals/payout-methods" element={<Navigate to="/admin/referrals/wallets-withdrawals?tab=payout-methods" replace />} />
+                      <Route path="/admin/referrals/settings" element={<Navigate to="/admin/referrals/settings-automation?tab=settings" replace />} />
+                      <Route path="/admin/referrals/agents" element={<Navigate to="/admin/referrals/settings-automation?tab=agents" replace />} />
+                      <Route path="/admin/referrals/risk" element={<Navigate to="/admin/referrals/settings-automation?tab=risk" replace />} />
+                      <Route path="/admin/referrals/reports" element={<Navigate to="/admin/referrals/settings-automation?tab=reports" replace />} />
+                      <Route path="/admin/referrals/audit-logs" element={<Navigate to="/admin/referrals/settings-automation?tab=reports" replace />} />
+                      <Route path="/admin/agents" element={<AdminGuard><AdminAgentOverviewPage /></AdminGuard>} />
+                      <Route path="/admin/agents/overview" element={<AdminGuard><AdminAgentOverviewPage /></AdminGuard>} />
+                      <Route path="/admin/agents/directory" element={<AdminGuard><AdminAgentsDirectoryPage /></AdminGuard>} />
+                      <Route path="/admin/agents/configuration" element={<AdminGuard><AdminAgentConfigPage /></AdminGuard>} />
+                      <Route path="/admin/agents/executions" element={<AdminGuard><AdminAgentExecutionsPage /></AdminGuard>} />
                       <Route path="/setup/business" element={<AuthGuard><SetupBusiness /></AuthGuard>} />
                       <Route path="/setup-business" element={<AuthGuard><SetupBusiness /></AuthGuard>} />
                       <Route path="/setup" element={<AuthGuard><SetupBusiness /></AuthGuard>} />
@@ -206,6 +330,21 @@ const App = () => (
                       <Route path="/dashboard/analytics" element={<AuthGuard><UserAnalytics /></AuthGuard>} />
                       <Route path="/dashboard/team" element={<AuthGuard><UserTeam /></AuthGuard>} />
                       <Route path="/dashboard/team-hub" element={<AuthGuard><UserTeam /></AuthGuard>} />
+                      <Route path="/dashboard/referrals" element={<AuthGuard><UserReferrals /></AuthGuard>} />
+                      <Route path="/dashboard/referral" element={<AuthGuard><UserReferrals /></AuthGuard>} />
+                      <Route path="/referrals" element={<AuthGuard><UserReferrals /></AuthGuard>} />
+                      <Route path="/dashboard/referrals/program" element={<AuthGuard><UserReferralProgramPage /></AuthGuard>} />
+                      <Route path="/dashboard/referrals/dashboard" element={<AuthGuard><UserReferralDashboard /></AuthGuard>} />
+                      <Route path="/dashboard/referrals/referrals-commissions" element={<AuthGuard><UserReferralsAndCommissionsPage /></AuthGuard>} />
+                      <Route path="/dashboard/referrals/wallet-withdrawals" element={<AuthGuard><UserWalletAndWithdrawalsPage /></AuthGuard>} />
+                      {/* Legacy User referral route aliases */}
+                      <Route path="/dashboard/referrals/access" element={<Navigate to="/dashboard/referrals/program" replace />} />
+                      <Route path="/dashboard/referrals/my-referrals" element={<Navigate to="/dashboard/referrals/referrals-commissions?tab=referrals" replace />} />
+                      <Route path="/dashboard/referrals/commissions" element={<Navigate to="/dashboard/referrals/referrals-commissions?tab=commissions" replace />} />
+                      <Route path="/dashboard/referrals/wallet" element={<Navigate to="/dashboard/referrals/wallet-withdrawals" replace />} />
+                      <Route path="/dashboard/referrals/withdrawals" element={<Navigate to="/dashboard/referrals/wallet-withdrawals" replace />} />
+                      <Route path="/dashboard/referrals/payout-methods" element={<Navigate to="/dashboard/referrals/wallet-withdrawals" replace />} />
+                      <Route path="/dashboard/referrals/settings" element={<Navigate to="/dashboard/referrals/dashboard" replace />} />
                       <Route path="/dashboard/subscription" element={<AuthGuard><UserSubscription /></AuthGuard>} />
                       <Route path="/dashboard/announcements" element={<AuthGuard><UserAnnouncements /></AuthGuard>} />
                       <Route path="/dashboard/announcements/notifications" element={<AuthGuard><UserNotifications /></AuthGuard>} />

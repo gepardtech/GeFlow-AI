@@ -48,38 +48,42 @@ const variantStyles = (v: string) => {
     case "success":
       return {
         cardBorder: "hover:border-emerald-500/50",
+        glow: "card-glow-emerald",
         badge: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
         icon: CheckCircle2,
         iconBg: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30",
-        btn: "bg-emerald-600 hover:bg-emerald-700 text-white",
+        btn: "bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white",
         label: "Update",
       };
     case "warning":
       return {
         cardBorder: "hover:border-amber-500/50",
+        glow: "card-glow-amber",
         badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
         icon: AlertTriangle,
         iconBg: "bg-amber-500/15 text-amber-600 border-amber-500/30",
-        btn: "bg-amber-600 hover:bg-amber-700 text-white",
+        btn: "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white",
         label: "Notice",
       };
     case "promo":
       return {
         cardBorder: "hover:border-violet-500/50",
+        glow: "card-glow-violet",
         badge: "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30",
         icon: Sparkles,
         iconBg: "bg-violet-500/15 text-violet-600 border-violet-500/30",
-        btn: "bg-violet-600 hover:bg-violet-700 text-white",
+        btn: "bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white",
         label: "Special",
       };
     case "info":
     default:
       return {
         cardBorder: "hover:border-sky-500/50",
+        glow: "card-glow-sky",
         badge: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30",
         icon: Info,
         iconBg: "bg-sky-500/15 text-sky-600 border-sky-500/30",
-        btn: "bg-sky-500 hover:bg-sky-600 text-white",
+        btn: "bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white",
         label: "Announcement",
       };
   }
@@ -165,8 +169,8 @@ const UserAnnouncements = () => {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="bg-card border border-border rounded-2xl p-12 text-center max-w-lg mx-auto">
-          <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-3 text-muted-foreground">
+        <div className="glass-card card-glow-sky animate-enter rounded-2xl p-12 text-center max-w-lg mx-auto">
+          <div className="w-12 h-12 rounded-2xl bg-sky-500/15 text-sky-500 flex items-center justify-center mx-auto mb-3">
             <Megaphone className="h-6 w-6" />
           </div>
           <p className="font-bold text-foreground">No announcements yet</p>
@@ -176,17 +180,17 @@ const UserAnnouncements = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5">
-          {items.map((a) => {
+          {items.map((a, idx) => {
             const style = variantStyles(a.variant);
             const Icon = style.icon;
             return (
               <div
                 key={a.id}
-                className={`bg-card border border-border rounded-2xl p-4 sm:p-5 transition-all duration-200 ${style.cardBorder} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+                className={`premium-card ${style.glow} animate-enter stagger-${(idx % 6) + 1} group rounded-2xl p-4 sm:p-5 ${style.cardBorder} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
               >
                 <div className="flex items-start gap-3.5 min-w-0 flex-1">
                   <div
-                    className={`h-10 w-10 rounded-xl border flex items-center justify-center flex-shrink-0 ${style.iconBg}`}
+                    className={`h-10 w-10 rounded-xl border flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-110 ${style.iconBg}`}
                   >
                     <Icon className="h-5 w-5" />
                   </div>
@@ -214,7 +218,7 @@ const UserAnnouncements = () => {
                   <Button
                     type="button"
                     onClick={() => setSelectedItem(a)}
-                    className={`h-9 px-4 text-xs font-bold rounded-xl transition-all shadow-xs ${style.btn}`}
+                    className={`cta-btn h-9 px-4 text-xs font-bold rounded-xl border-0 ${style.btn}`}
                   >
                     <span>{a.link_label?.trim() || "View Details"}</span>
                     <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
@@ -283,9 +287,9 @@ const UserAnnouncements = () => {
             <DialogFooter className="p-4 sm:p-5 bg-muted/30 border-t border-border flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5">
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 onClick={() => setSelectedItem(null)}
-                className="w-full sm:w-auto text-xs font-semibold rounded-xl"
+                className="cta-btn-outline w-full sm:w-auto text-xs font-semibold rounded-xl"
               >
                 Close
               </Button>
@@ -298,7 +302,7 @@ const UserAnnouncements = () => {
                     handleRedirect(selectedItem.link_url!, code);
                     setSelectedItem(null);
                   }}
-                  className={`w-full sm:w-auto text-xs font-bold rounded-xl px-5 gap-1.5 shadow-sm ${
+                  className={`cta-btn w-full sm:w-auto text-xs font-bold rounded-xl px-5 gap-1.5 border-0 ${
                     variantStyles(selectedItem.variant).btn
                   }`}
                 >
@@ -315,7 +319,7 @@ const UserAnnouncements = () => {
                         handleRedirect(`/checkout?coupon=${encodeURIComponent(code)}`, code);
                         setSelectedItem(null);
                       }}
-                      className={`w-full sm:w-auto text-xs font-bold rounded-xl px-5 gap-1.5 shadow-sm ${
+                      className={`cta-btn w-full sm:w-auto text-xs font-bold rounded-xl px-5 gap-1.5 border-0 ${
                         variantStyles(selectedItem.variant).btn
                       }`}
                     >
@@ -328,7 +332,7 @@ const UserAnnouncements = () => {
                   <Button
                     type="button"
                     onClick={() => setSelectedItem(null)}
-                    className={`w-full sm:w-auto text-xs font-bold rounded-xl px-5 shadow-sm ${
+                    className={`cta-btn w-full sm:w-auto text-xs font-bold rounded-xl px-5 border-0 ${
                       variantStyles(selectedItem.variant).btn
                     }`}
                   >

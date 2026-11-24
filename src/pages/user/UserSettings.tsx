@@ -47,7 +47,7 @@ import { usePlatformSettings } from "@/components/PlatformSettingsProvider";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { CURRENCIES } from "@/lib/currencies";
-import { refreshBusinessMoney } from "@/lib/currency";
+import { currencySymbol, refreshBusinessMoney } from "@/lib/currency";
 import { saveUserSettingsOverrides } from "@/lib/settingsHierarchy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,6 +67,13 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  ALARM_RINGTONES,
+  playAlarmSound,
+  dispatchTestStockAlert,
+} from "@/lib/stockAlertService";
+
+export { ALARM_RINGTONES, playAlarmSound };
 
 type SettingsTab = "info" | "pos" | "alert" | "preference" | "tax" | "billing";
 
@@ -78,237 +85,7 @@ interface TaxBracket {
   isDefault?: boolean;
 }
 
-export const ALARM_RINGTONES = [
-  { id: "single_bell", name: "Single Bell 🔔 (Standard Default)", icon: "🔔" },
-  { id: "double_chime", name: "Double Chime 🛎️ (Warm Retail)", icon: "🛎️" },
-  { id: "triple_ding", name: "Triple Ding 🔔 (High Urgency)", icon: "🔔" },
-  { id: "soft_sonar", name: "Soft Sonar 📡 (Subtle Echo)", icon: "📡" },
-  { id: "digital_pulse", name: "Digital Pulse ⚡ (Modern Tech)", icon: "⚡" },
-  { id: "cash_register", name: "Cash Register 💰 (Ka-Ching)", icon: "💰" },
-  { id: "marimba_pop", name: "Marimba Pop 🎶 (Pleasant Melodic)", icon: "🎶" },
-  { id: "crystal_glass", name: "Crystal Glass 🍷 (Clean High Ting)", icon: "🍷" },
-  { id: "warning_beep", name: "Warning Beep ⚠️ (Attention Horn)", icon: "⚠️" },
-  { id: "gentle_pluck", name: "Gentle Pluck 🎸 (Soft Harmonic)", icon: "🎸" },
-  { id: "airport_ding", name: "Airport Chime 🛫 (Two-Tone Concierge)", icon: "🛫" },
-  { id: "bubble_pop", name: "Bubble Pop 🫧 (Playful Bounce)", icon: "🫧" },
-  { id: "elevator_ping", name: "Elevator Ping 🛗 (Classic Ping)", icon: "🛗" },
-  { id: "brass_fanfare", name: "Brass Fanfare 🎺 (Bright Alert)", icon: "🎺" },
-  { id: "zen_bowl", name: "Tibetan Bowl 🧘 (Calm Resonant)", icon: "🧘" },
-  { id: "radar_sweep", name: "Radar Sweep 🛸 (Futuristic Scan)", icon: "🛸" },
-  { id: "woodblock_tap", name: "Woodblock Tap 🪵 (Percussion Tap)", icon: "🪵" },
-  { id: "arcade_blip", name: "Arcade Blip 🕹️ (Retro 8-Bit)", icon: "🕹️" },
-  { id: "subtle_pulse", name: "Subtle Pulse 🎧 (Low-Key Ambient)", icon: "🎧" },
-  { id: "crystal_ting", name: "Crystal Ting ✨ (Double Shimmer)", icon: "✨" },
-];
-
-export function playAlarmSound(soundId: string) {
-  try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    switch (soundId) {
-      case "double_chime":
-        osc.frequency.setValueAtTime(659.25, now);
-        osc.frequency.setValueAtTime(880, now + 0.12);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-        osc.start(now);
-        osc.stop(now + 0.6);
-        break;
-      case "triple_ding":
-        [0, 0.1, 0.2].forEach((offset, idx) => {
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.connect(g);
-          g.connect(ctx.destination);
-          o.frequency.setValueAtTime(800 + idx * 200, now + offset);
-          g.gain.setValueAtTime(0.25, now + offset);
-          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.25);
-          o.start(now + offset);
-          o.stop(now + offset + 0.25);
-        });
-        break;
-      case "cash_register":
-        osc.frequency.setValueAtTime(987.77, now);
-        osc.frequency.exponentialRampToValueAtTime(1318.51, now + 0.1);
-        gain.gain.setValueAtTime(0.35, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-        osc.start(now);
-        osc.stop(now + 0.45);
-        break;
-      case "warning_beep":
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(440, now);
-        osc.frequency.setValueAtTime(880, now + 0.15);
-        gain.gain.setValueAtTime(0.25, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-        osc.start(now);
-        osc.stop(now + 0.4);
-        break;
-      case "airport_ding":
-        osc.frequency.setValueAtTime(587.33, now);
-        osc.frequency.setValueAtTime(880, now + 0.2);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
-        osc.start(now);
-        osc.stop(now + 0.7);
-        break;
-      case "soft_sonar":
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(1200, now);
-        osc.frequency.exponentialRampToValueAtTime(600, now + 0.5);
-        gain.gain.setValueAtTime(0.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-        osc.start(now);
-        osc.stop(now + 0.5);
-        break;
-      case "digital_pulse":
-        osc.type = "square";
-        osc.frequency.setValueAtTime(1046.5, now);
-        osc.frequency.setValueAtTime(1318.5, now + 0.08);
-        gain.gain.setValueAtTime(0.25, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        osc.start(now);
-        osc.stop(now + 0.35);
-        break;
-      case "marimba_pop":
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(523.25, now);
-        osc.frequency.setValueAtTime(1046.5, now + 0.06);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-        osc.start(now);
-        osc.stop(now + 0.4);
-        break;
-      case "crystal_glass":
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(1760, now);
-        gain.gain.setValueAtTime(0.25, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
-        osc.start(now);
-        osc.stop(now + 0.9);
-        break;
-      case "gentle_pluck":
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(329.63, now);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-        osc.start(now);
-        osc.stop(now + 0.5);
-        break;
-      case "bubble_pop":
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(400, now);
-        osc.frequency.exponentialRampToValueAtTime(900, now + 0.12);
-        gain.gain.setValueAtTime(0.25, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-        osc.start(now);
-        osc.stop(now + 0.25);
-        break;
-      case "elevator_ping":
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(783.99, now);
-        gain.gain.setValueAtTime(0.35, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
-        osc.start(now);
-        osc.stop(now + 0.7);
-        break;
-      case "brass_fanfare":
-        [0, 0.1, 0.2].forEach((offset, idx) => {
-          const notes = [523.25, 659.25, 783.99];
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.type = "sawtooth";
-          o.connect(g);
-          g.connect(ctx.destination);
-          o.frequency.setValueAtTime(notes[idx], now + offset);
-          g.gain.setValueAtTime(0.18, now + offset);
-          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.25);
-          o.start(now + offset);
-          o.stop(now + offset + 0.25);
-        });
-        break;
-      case "zen_bowl":
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(440, now);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
-        osc.start(now);
-        osc.stop(now + 1.2);
-        break;
-      case "radar_sweep":
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(400, now);
-        osc.frequency.linearRampToValueAtTime(1600, now + 0.35);
-        gain.gain.setValueAtTime(0.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-        osc.start(now);
-        osc.stop(now + 0.4);
-        break;
-      case "woodblock_tap":
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(600, now);
-        gain.gain.setValueAtTime(0.35, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc.start(now);
-        osc.stop(now + 0.15);
-        break;
-      case "arcade_blip":
-        osc.type = "square";
-        osc.frequency.setValueAtTime(300, now);
-        osc.frequency.exponentialRampToValueAtTime(1200, now + 0.15);
-        gain.gain.setValueAtTime(0.2, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-        osc.start(now);
-        osc.stop(now + 0.2);
-        break;
-      case "subtle_pulse":
-        [0, 0.12].forEach((offset) => {
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.type = "sine";
-          o.connect(g);
-          g.connect(ctx.destination);
-          o.frequency.setValueAtTime(520, now + offset);
-          g.gain.setValueAtTime(0.15, now + offset);
-          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
-          o.start(now + offset);
-          o.stop(now + offset + 0.12);
-        });
-        break;
-      case "crystal_ting":
-        [0, 0.08].forEach((offset, idx) => {
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.type = "sine";
-          o.connect(g);
-          g.connect(ctx.destination);
-          o.frequency.setValueAtTime(idx === 0 ? 1480 : 2200, now + offset);
-          g.gain.setValueAtTime(0.2, now + offset);
-          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.6);
-          o.start(now + offset);
-          o.stop(now + offset + 0.6);
-        });
-        break;
-      default: // single_bell (Standard 880Hz Pure Bell)
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(880, now);
-        gain.gain.setValueAtTime(0.35, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
-        osc.start(now);
-        osc.stop(now + 0.8);
-        break;
-    }
-  } catch (e) {
-    console.debug("Audio synthesis notice:", e);
-  }
-}
+// Sound synthesis and ALARM_RINGTONES provided by @/lib/stockAlertService and re-exported above.
 
 export const UserSettings = () => {
   const { theme, setTheme } = useTheme();
@@ -352,6 +129,7 @@ export const UserSettings = () => {
   const [quickAmounts, setQuickAmounts] = useState("10, 20, 50, 100");
   const [defaultCustomerType, setDefaultCustomerType] = useState<"walkin" | "member">("walkin");
   const lastLoadedBizIdRef = useRef<string | null>(null);
+  const skipNextAutoSyncRef = useRef<boolean>(false);
 
   // ---------------------------------------------------------------------------
   // 3. ALERT TAB STATE
@@ -381,13 +159,13 @@ export const UserSettings = () => {
   // ---------------------------------------------------------------------------
   // 5. TAX TAB STATE
   // ---------------------------------------------------------------------------
-  const [enableTaxCalculation, setEnableTaxCalculation] = useState(true);
-  const [defaultTaxRate, setDefaultTaxRate] = useState<number>(8.5);
+  const [enableTaxCalculation, setEnableTaxCalculation] = useState(false);
+  const [defaultTaxRate, setDefaultTaxRate] = useState<number>(0);
   const [taxPricingMode, setTaxPricingMode] = useState<"exclusive" | "inclusive">("exclusive");
-  const [taxRegistrationNumber, setTaxRegistrationNumber] = useState("TAX-US90281");
+  const [taxRegistrationNumber, setTaxRegistrationNumber] = useState("");
   const [taxLabel, setTaxLabel] = useState("Sales Tax");
   const [enableSecondaryTax, setEnableSecondaryTax] = useState(false);
-  const [secondaryTaxRate, setSecondaryTaxRate] = useState<number>(1.5);
+  const [secondaryTaxRate, setSecondaryTaxRate] = useState<number>(0);
   const [secondaryTaxLabel, setSecondaryTaxLabel] = useState("Eco Surcharge");
   const [taxExemptionB2B, setTaxExemptionB2B] = useState(true);
   const [customTaxBrackets, setCustomTaxBrackets] = useState<TaxBracket[]>([
@@ -453,14 +231,15 @@ export const UserSettings = () => {
       return;
     }
     lastLoadedBizIdRef.current = currentBiz.id;
+    skipNextAutoSyncRef.current = true;
 
     const registeredName = currentBiz.business_name || "";
     setBusinessName(registeredName);
     setBusinessAddress(currentBiz.business_address || "");
     setCurrency(currentBiz.currency || currentBiz.base_currency || "USD");
 
-    // Tax initialization: if default_tax is explicitly 0, tax is disabled!
-    const bizTax = currentBiz.default_tax ?? 8.5;
+    // Tax initialization: default_tax falls back strictly to 0 (never fabricated 8.5%)
+    const bizTax = currentBiz.default_tax ?? 0;
     setDefaultTaxRate(bizTax);
     if (bizTax === 0) {
       setEnableTaxCalculation(false);
@@ -543,7 +322,26 @@ export const UserSettings = () => {
           setCustomTaxBrackets(parsed.customTaxBrackets);
         }
       } else {
-        // defaults
+        // Reset per-business fields cleanly when switching to a business without local settings yet
+        setBusinessTagline("");
+        setBusinessPhone("");
+        setBusinessEmail("");
+        setRegistrationNumber("");
+        setLogoUrl(null);
+        setReceiptSubheader("Official Store Receipt & Fiscal Log");
+        setReceiptFooter("Thank you for choosing us! Returns accepted within 14 days.");
+        setReceiptFont("poppins");
+        setShowLogoOnReceipt(true);
+        setShowTaxBreakdown(true);
+        setShowCashierName(true);
+        setShowBarcodeOnReceipt(true);
+        setAutoPrintReceipt(false);
+        setTaxPricingMode("exclusive");
+        setTaxRegistrationNumber("");
+        setTaxLabel("Sales Tax");
+        setEnableSecondaryTax(false);
+        setSecondaryTaxRate(0);
+        setSecondaryTaxLabel("Eco Surcharge");
         setSelectedTheme((theme as any) || "light");
       }
 
@@ -572,9 +370,27 @@ export const UserSettings = () => {
               if (s.enableTaxCalculation !== undefined) setEnableTaxCalculation(Boolean(s.enableTaxCalculation));
               if (s.defaultTaxRate !== undefined) setDefaultTaxRate(Number(s.defaultTaxRate) || 0);
               if (s.alertRingtone) setAlertRingtone(s.alertRingtone);
+              if (s.outOfStockNotify !== undefined) setOutOfStockNotify(Boolean(s.outOfStockNotify));
+              if (s.alertAudible !== undefined) setAlertAudible(Boolean(s.alertAudible));
+              if (s.inAppAlerts !== undefined) setInAppAlerts(Boolean(s.inAppAlerts));
+              if (s.lowStockThreshold !== undefined) setLowStockThreshold(Number(s.lowStockThreshold) || 10);
+              if (s.expiryWarningDays !== undefined) setExpiryWarningDays(Number(s.expiryWarningDays) || 30);
+              if (s.highReturnAlert !== undefined) setHighReturnAlert(Boolean(s.highReturnAlert));
+              if (s.emailDigestFrequency) setEmailDigestFrequency(s.emailDigestFrequency);
+              if (s.alertRecipients !== undefined) setAlertRecipients(s.alertRecipients);
               if (s.taxLabel) setTaxLabel(s.taxLabel);
               if (s.taxPricingMode) setTaxPricingMode(s.taxPricingMode);
               if (s.taxRegistrationNumber) setTaxRegistrationNumber(s.taxRegistrationNumber);
+
+              // Mirror authoritative server alert & settings flags to localStorage if local key is missing
+              try {
+                const key = `geflow_settings_${currentBiz.id}`;
+                const existingRaw = localStorage.getItem(key);
+                const existing = existingRaw ? JSON.parse(existingRaw) : {};
+                localStorage.setItem(key, JSON.stringify({ ...existing, ...s }));
+              } catch {
+                /* ignore storage errors */
+              }
             }
           })
           .catch(() => {});
@@ -669,7 +485,15 @@ export const UserSettings = () => {
                 receiptFont,
                 enableTaxCalculation,
                 defaultTaxRate: Number(defaultTaxRate) || 0,
+                lowStockThreshold: Number(lowStockThreshold) || 10,
                 alertRingtone,
+                outOfStockNotify,
+                expiryWarningDays,
+                highReturnAlert,
+                inAppAlerts,
+                emailDigestFrequency,
+                alertRecipients,
+                alertAudible,
                 taxPricingMode,
                 taxLabel,
                 taxRegistrationNumber,
@@ -771,10 +595,9 @@ export const UserSettings = () => {
       };
 
       localStorage.setItem(`geflow_settings_${currentBiz?.id || "global"}`, JSON.stringify(payload));
-      localStorage.setItem("geflow_settings_global", JSON.stringify(payload));
 
       if (currentBiz?.id) {
-        fetch("/api/sync/settings", {
+        await fetch("/api/sync/settings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -788,7 +611,7 @@ export const UserSettings = () => {
       supabase.auth.updateUser({
         data: {
           user_currency: currency,
-          user_default_tax: Number(defaultTaxRate) || 0,
+          user_default_tax: effectiveDbTax,
         },
       }).catch((e) => console.debug("Supabase user metadata sync error:", e));
 
@@ -804,7 +627,7 @@ export const UserSettings = () => {
             business_address: businessAddress.trim(),
             currency,
             base_currency: currency,
-            default_tax: Number(defaultTaxRate) || 0,
+            default_tax: effectiveDbTax,
             stock_alert_limit: Number(lowStockThreshold) || 10,
             expiryWarningDays: Number(expiryWarningDays) || 30,
             logoUrl,
@@ -867,8 +690,13 @@ export const UserSettings = () => {
       return;
     }
 
+    if (skipNextAutoSyncRef.current) {
+      skipNextAutoSyncRef.current = false;
+      return;
+    }
+
     const currentBiz = active || activeBusiness;
-    if (!currentBiz?.id) return;
+    if (!currentBiz?.id || lastLoadedBizIdRef.current !== currentBiz.id) return;
 
     if (autoSyncTimerRef.current) clearTimeout(autoSyncTimerRef.current);
     autoSyncTimerRef.current = setTimeout(() => {
@@ -926,7 +754,6 @@ export const UserSettings = () => {
       };
 
       localStorage.setItem(`geflow_settings_${currentBiz.id}`, JSON.stringify(payload));
-      localStorage.setItem("geflow_settings_global", JSON.stringify(payload));
 
       window.dispatchEvent(new CustomEvent("geflow:settings-changed", { detail: payload }));
 
@@ -1024,10 +851,29 @@ export const UserSettings = () => {
   }, [calcSubtotal, enableTaxCalculation, defaultTaxRate, taxPricingMode, enableSecondaryTax, secondaryTaxRate]);
 
   // Test sound / test notification
-  const handleTestAlert = () => {
+  const handleTestAlert = async () => {
+    const currentBiz = active || activeBusiness;
+    const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const res = await dispatchTestStockAlert({
+      businessId: currentBiz?.id || "global",
+      userId: data?.user?.id,
+      settings: {
+        outOfStockNotify,
+        alertAudible,
+        inAppAlerts,
+        alertRingtone,
+        lowStockThreshold: Number(lowStockThreshold) || 10,
+        highReturnAlert,
+        emailDigestFrequency,
+        alertRecipients,
+      },
+    });
+    const toneName = ALARM_RINGTONES.find((r) => r.id === alertRingtone)?.name || alertRingtone;
     toast({
       title: "Stock Alert Triggered (Test)",
-      description: `Test alert dispatching to ${alertRecipients || "Workspace Owner"}. Alert threshold: ${lowStockThreshold} units.`,
+      description: `Alert dispatched${res.soundPlayed ? ` with "${toneName}" sound` : " (audible chime muted)"}${
+        res.notifiedBell ? " and added to top notification bell" : ""
+      }. Threshold: ${lowStockThreshold} units.`,
     });
   };
 
@@ -1059,7 +905,7 @@ export const UserSettings = () => {
             <Button
               onClick={handleSaveSettings}
               disabled={saving}
-              className="h-10 px-5 rounded-2xl bg-sky-400 hover:bg-sky-500 text-slate-950 font-bold text-xs shadow-md shadow-sky-400/20 border-0 flex items-center gap-2 active:scale-95 transition-transform"
+              className="cta-btn h-10 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0 flex items-center gap-2"
             >
               <Save className="w-4 h-4" />
               {saving ? "Saving Changes..." : "Save Settings"}
@@ -1157,7 +1003,7 @@ export const UserSettings = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
             {/* Left 2 Cols: Form Fields */}
             <div className="lg:col-span-2 space-y-6">
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-6">
+              <div className="premium-card card-glow-sky animate-enter p-6 sm:p-7 rounded-3xl space-y-6">
                 <div>
                   <h3 className="text-base font-bold text-foreground">General Information</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1305,7 +1151,7 @@ export const UserSettings = () => {
             {/* Right 1 Col: Logo Card & Quick Info */}
             <div className="space-y-6">
               {/* Store Logo Card */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-4">
+              <div className="glass-card card-glow-violet animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
                 <h3 className="text-base font-bold text-foreground">Store Branding</h3>
                 <p className="text-xs text-muted-foreground">
                   Your store logo will appear on receipts, emails, and the POS header.
@@ -1325,7 +1171,7 @@ export const UserSettings = () => {
                       <img
                         src={logoUrl}
                         alt="Store Logo"
-                        className="w-24 h-24 rounded-2xl object-cover border border-border shadow-xs"
+                        className="w-24 h-24 rounded-2xl object-cover border-2 border-sky-500/25 shadow-md shadow-sky-500/15 animate-float-soft"
                       />
                       <button
                         type="button"
@@ -1357,7 +1203,7 @@ export const UserSettings = () => {
                       variant="default"
                       size="sm"
                       onClick={() => fileInputRef.current?.click()}
-                      className="h-8 px-3 rounded-xl text-[10px] font-bold bg-sky-500 hover:bg-sky-600 text-white"
+                      className="cta-btn h-8 px-3 rounded-xl text-[10px] font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                     >
                       <Upload className="w-3 h-3 mr-1" /> Choose Brand Logo
                     </Button>
@@ -1370,7 +1216,7 @@ export const UserSettings = () => {
                         setLogoUrl(demoUrl);
                         toast({ title: "Sample Logo Applied", description: "Store logo updated." });
                       }}
-                      className="h-8 px-3 rounded-xl text-[10px] font-bold border-border/80"
+                      className="cta-btn-outline h-8 px-3 rounded-xl text-[10px] font-bold"
                     >
                       Sample Logo
                     </Button>
@@ -1379,8 +1225,8 @@ export const UserSettings = () => {
               </div>
 
               {/* Business Overview Card */}
-              <div className="p-6 rounded-3xl bg-muted/40 dark:bg-muted/20 border border-border/80 space-y-3">
-                <div className="flex items-center gap-2 text-sky-500">
+              <div className="glass-card card-glow-emerald animate-enter stagger-3 p-6 rounded-3xl space-y-3">
+                <div className="flex items-center gap-2 text-emerald-500">
                   <ShieldCheck className="w-4 h-4" />
                   <span className="text-xs font-bold uppercase tracking-wider">Multi-Store Sync</span>
                 </div>
@@ -1400,7 +1246,7 @@ export const UserSettings = () => {
             {/* Left 2 Cols: POS Options */}
             <div className="lg:col-span-2 space-y-6">
               {/* Receipt Header & Footer Customization */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
+              <div className="premium-card card-glow-emerald animate-enter p-6 sm:p-7 rounded-3xl space-y-5">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Receipt Customization</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1539,7 +1385,7 @@ export const UserSettings = () => {
               </div>
 
               {/* Operational POS Mechanics */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
+              <div className="premium-card card-glow-sky animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-5">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Hardware &amp; Scanner Mechanics</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1619,7 +1465,7 @@ export const UserSettings = () => {
 
             {/* Right 1 Col: Live Thermal Receipt Preview */}
             <div className="space-y-6">
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-4">
+              <div className="glass-card card-glow-indigo animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold text-foreground">Live Receipt Preview</h3>
                   <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
@@ -1650,7 +1496,7 @@ export const UserSettings = () => {
                           <img
                             src={logoUrl}
                             alt="Logo"
-                            className="h-10 max-w-[120px] object-contain rounded-md"
+                            className="h-10 max-w-[120px] object-contain rounded-md animate-float-soft"
                           />
                         </div>
                       )}
@@ -1680,42 +1526,42 @@ export const UserSettings = () => {
                     <div className="flex justify-between text-zinc-700 dark:text-zinc-300">
                       <span>Organic Milk 1L</span>
                       <span>2</span>
-                      <span>$7.98</span>
+                      <span>{currencySymbol(currency)}7.98</span>
                     </div>
                     <div className="flex justify-between text-zinc-700 dark:text-zinc-300">
                       <span>Sourdough Loaf</span>
                       <span>1</span>
-                      <span>$4.50</span>
+                      <span>{currencySymbol(currency)}4.50</span>
                     </div>
                     <div className="flex justify-between text-zinc-700 dark:text-zinc-300">
                       <span>Arabica Coffee 250g</span>
                       <span>1</span>
-                      <span>$12.00</span>
+                      <span>{currencySymbol(currency)}12.00</span>
                     </div>
                   </div>
 
                   <div className="space-y-1 text-[10px] pt-1">
                     <div className="flex justify-between">
                       <span>SUBTOTAL</span>
-                      <span>$24.48</span>
+                      <span>{currencySymbol(currency)}24.48</span>
                     </div>
                     {showTaxBreakdown && (
                       <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
-                        <span>TAX ({defaultTaxRate}%)</span>
-                        <span>${(24.48 * (defaultTaxRate / 100)).toFixed(2)}</span>
+                        <span>TAX ({enableTaxCalculation ? defaultTaxRate : 0}%)</span>
+                        <span>{currencySymbol(currency)}{(24.48 * ((enableTaxCalculation ? defaultTaxRate : 0) / 100)).toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between font-black text-xs pt-1 border-t border-zinc-300 dark:border-zinc-700">
                       <span>TOTAL DUE</span>
-                      <span>${(24.48 * (1 + defaultTaxRate / 100)).toFixed(2)}</span>
+                      <span>{currencySymbol(currency)}{(24.48 * (1 + (enableTaxCalculation ? defaultTaxRate : 0) / 100)).toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
                       <span>TENDER (CASH)</span>
-                      <span>$30.00</span>
+                      <span>{currencySymbol(currency)}30.00</span>
                     </div>
                     <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
                       <span>CHANGE</span>
-                      <span>${(30.0 - 24.48 * (1 + defaultTaxRate / 100)).toFixed(2)}</span>
+                      <span>{currencySymbol(currency)}{(30.0 - 24.48 * (1 + (enableTaxCalculation ? defaultTaxRate : 0) / 100)).toFixed(2)}</span>
                     </div>
                   </div>
 
@@ -1744,7 +1590,7 @@ export const UserSettings = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
             {/* Left 2 Cols: Alert Form */}
             <div className="lg:col-span-2 space-y-6">
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-6">
+              <div className="premium-card card-glow-amber animate-enter p-6 sm:p-7 rounded-3xl space-y-6">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Stock Alert Parameters</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1942,7 +1788,7 @@ export const UserSettings = () => {
 
             {/* Right 1 Col: Test Alert Trigger & Telemetry */}
             <div className="space-y-6">
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-4">
+              <div className="glass-card card-glow-amber animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
                 <div className="flex items-center gap-2 text-amber-500">
                   <AlertTriangle className="w-5 h-5" />
                   <h3 className="text-base font-bold text-foreground">Simulate Alert Signal</h3>
@@ -1966,7 +1812,7 @@ export const UserSettings = () => {
                   type="button"
                   onClick={handleTestAlert}
                   variant="outline"
-                  className="w-full h-11 rounded-2xl border-border/80 text-xs font-bold flex items-center justify-center gap-2 hover:bg-muted"
+                  className="cta-btn-outline w-full h-11 rounded-2xl text-xs font-bold flex items-center justify-center gap-2"
                 >
                   <Bell className="w-4 h-4 text-amber-500" /> Dispatch Test Alert
                 </Button>
@@ -1983,7 +1829,7 @@ export const UserSettings = () => {
             {/* Left 2 Cols: UI Themes & Locales */}
             <div className="lg:col-span-2 space-y-6">
               {/* Day / Night Theme Cards */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
+              <div className="premium-card card-glow-violet animate-enter p-6 sm:p-7 rounded-3xl space-y-5">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Theme &amp; Display Archetype</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -2088,7 +1934,7 @@ export const UserSettings = () => {
               </div>
 
               {/* Formatting & Density Preferences */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
+              <div className="premium-card card-glow-sky animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-5">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Regional &amp; Numeric Formats</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -2171,9 +2017,9 @@ export const UserSettings = () => {
                     </Label>
                     <div className="grid grid-cols-3 gap-3">
                       {[
-                        { label: "0 Decimals ($12)", val: 0 },
-                        { label: "2 Decimals ($12.50)", val: 2 },
-                        { label: "3 Decimals ($12.500)", val: 3 },
+                        { label: `0 Decimals (${currencySymbol(currency)}12)`, val: 0 },
+                        { label: `2 Decimals (${currencySymbol(currency)}12.50)`, val: 2 },
+                        { label: `3 Decimals (${currencySymbol(currency)}12.500)`, val: 3 },
                       ].map((d) => (
                         <button
                           key={d.val}
@@ -2211,7 +2057,7 @@ export const UserSettings = () => {
 
             {/* Right 1 Col: Quick Tips */}
             <div className="space-y-6">
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-4">
+              <div className="glass-card card-glow-emerald animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
                 <h3 className="text-base font-bold text-foreground">Display Summary</h3>
                 <div className="space-y-3 text-xs">
                   <div className="flex justify-between py-2 border-b border-border/40">
@@ -2244,7 +2090,7 @@ export const UserSettings = () => {
             {/* Left 2 Cols: Tax Brackets & Calculations */}
             <div className="lg:col-span-2 space-y-6">
               {/* Primary Tax Engine Card */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
+              <div className="premium-card card-glow-rose animate-enter p-6 sm:p-7 rounded-3xl space-y-5">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-base font-bold text-foreground">Automated Tax Engine</h3>
@@ -2412,7 +2258,7 @@ export const UserSettings = () => {
               </div>
 
               {/* Itemized Tax Brackets Table */}
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-4">
+              <div className="premium-card card-glow-sky animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-base font-bold text-foreground">Custom Tax Brackets</h3>
@@ -2472,7 +2318,7 @@ export const UserSettings = () => {
                   <Button
                     type="button"
                     onClick={handleAddTaxBracket}
-                    className="h-10 px-4 rounded-2xl text-xs font-bold bg-sky-400 hover:bg-sky-500 text-slate-950 shadow-sm shrink-0"
+                    className="cta-btn h-10 px-4 rounded-2xl text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 shrink-0"
                   >
                     <Plus className="w-4 h-4 mr-1" /> Add Bracket
                   </Button>
@@ -2482,7 +2328,7 @@ export const UserSettings = () => {
 
             {/* Right 1 Col: Live Fiscal Calculation Simulator */}
             <div className="space-y-6">
-              <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
+              <div className="glass-card card-glow-emerald animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-5">
                 <div className="flex items-center gap-2 text-rose-500">
                   <Calculator className="w-5 h-5" />
                   <h3 className="text-base font-bold text-foreground">Tax Simulator</h3>
@@ -2494,7 +2340,7 @@ export const UserSettings = () => {
 
                 <div className="space-y-2">
                   <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Test Cart Subtotal ($)
+                    Test Cart Subtotal ({currencySymbol(currency)})
                   </Label>
                   <Input
                     type="number"
@@ -2515,14 +2361,14 @@ export const UserSettings = () => {
                   <div className="flex justify-between text-muted-foreground">
                     <span>Net Base</span>
                     <span className="font-bold text-foreground">
-                      ${taxCalculations.netBase ? taxCalculations.netBase.toFixed(2) : "0.00"}
+                      {currencySymbol(currency)}{taxCalculations.netBase ? taxCalculations.netBase.toFixed(2) : "0.00"}
                     </span>
                   </div>
 
                   <div className="flex justify-between text-muted-foreground">
-                    <span>{taxLabel} ({defaultTaxRate}%)</span>
+                    <span>{taxLabel} ({enableTaxCalculation ? defaultTaxRate : 0}%)</span>
                     <span className="font-bold text-foreground">
-                      +${taxCalculations.taxAmount.toFixed(2)}
+                      +{currencySymbol(currency)}{taxCalculations.taxAmount.toFixed(2)}
                     </span>
                   </div>
 
@@ -2530,14 +2376,14 @@ export const UserSettings = () => {
                     <div className="flex justify-between text-muted-foreground">
                       <span>{secondaryTaxLabel} ({secondaryTaxRate}%)</span>
                       <span className="font-bold text-foreground">
-                        +${taxCalculations.secondaryTaxAmount.toFixed(2)}
+                        +{currencySymbol(currency)}{taxCalculations.secondaryTaxAmount.toFixed(2)}
                       </span>
                     </div>
                   )}
 
                   <div className="pt-2 border-t border-border/60 flex justify-between font-black text-sm text-foreground">
                     <span>FINAL BILLED</span>
-                    <span className="text-sky-500">${taxCalculations.total.toFixed(2)}</span>
+                    <span className="text-sky-500">{currencySymbol(currency)}{taxCalculations.total.toFixed(2)}</span>
                   </div>
                 </div>
 

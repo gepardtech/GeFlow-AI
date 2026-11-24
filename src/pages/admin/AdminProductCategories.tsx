@@ -224,7 +224,7 @@ const AdminProductCategories = () => {
 
       <div className="grid lg:grid-cols-[420px_1fr] gap-6">
         {/* LEFT: Add / Edit form */}
-        <div className="bg-card border border-border rounded-2xl p-6 h-fit">
+        <div className="premium-card card-glow-violet rounded-2xl p-6 h-fit">
           <div className="flex items-center gap-2 mb-1">
             <Plus className="h-5 w-5 text-sky-500" />
             <h2 className="text-lg font-bold">{editing ? "Edit Category" : "Add New Category"}</h2>
@@ -286,10 +286,10 @@ const AdminProductCategories = () => {
             </div>
 
             <div className="flex gap-2">
-              <Button onClick={submit} disabled={busy} className="flex-1 h-12 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold tracking-wider">
+              <Button onClick={submit} disabled={busy} className="cta-btn flex-1 h-12 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold tracking-wider">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? "SAVE CHANGES" : "ADD NEW CATEGORY"}
               </Button>
-              {editing && <Button variant="outline" onClick={() => { setEditing(null); setForm(blank()); }} className="h-12 rounded-xl">Cancel</Button>}
+              {editing && <Button variant="outline" onClick={() => { setEditing(null); setForm(blank()); }} className="cta-btn-outline h-12 rounded-xl">Cancel</Button>}
             </div>
           </div>
         </div>
@@ -311,7 +311,7 @@ const AdminProductCategories = () => {
             </Select>
           </div>
 
-          <div className="bg-card border border-border rounded-2xl overflow-hidden">
+          <div className="premium-card card-glow-sky rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>

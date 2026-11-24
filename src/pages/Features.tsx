@@ -15,6 +15,7 @@ import {
   Layers,
   BarChart3,
   Sparkles,
+  ArrowRight,
 } from "lucide-react";
 
 type Plan = "Free" | "Standard" | "Premium";
@@ -150,12 +151,22 @@ const groups: Group[] = [
   },
 ];
 
-const FeatureCard = ({ feature }: { feature: Feature }) => {
+const CARD_GLOWS = [
+  "card-glow-sky",
+  "card-glow-emerald",
+  "card-glow-violet",
+  "card-glow-amber",
+  "card-glow-indigo",
+  "card-glow-rose",
+];
+
+const FeatureCard = ({ feature, index }: { feature: Feature; index: number }) => {
   const Icon = feature.icon;
+  const glow = CARD_GLOWS[index % CARD_GLOWS.length];
   return (
-    <div className="premium-card p-6 group">
-      <div className="h-11 w-11 rounded-lg bg-primary/10 flex items-center justify-center mb-5 group-hover:bg-primary/20 group-hover:scale-110 transition-all duration-300">
-        <Icon className="h-5 w-5 text-primary" />
+    <div className={`premium-card ${glow} p-6 group animate-enter stagger-${(index % 6) + 1}`}>
+      <div className="h-11 w-11 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mb-5 group-hover:bg-sky-500 group-hover:text-white group-hover:scale-110 group-hover:shadow-md group-hover:shadow-sky-500/30 transition-all duration-300">
+        <Icon className="h-5 w-5" />
       </div>
       <h3 className="font-bold text-base mb-2">{feature.title}</h3>
       <p className="text-sm text-muted-foreground leading-relaxed mb-5">{feature.desc}</p>
@@ -177,7 +188,7 @@ const FeatureCard = ({ feature }: { feature: Feature }) => {
 const Features = () => (
   <Layout>
     <section className="pt-20 pb-12">
-      <div className="container mx-auto px-4 text-center">
+      <div className="container mx-auto px-4 text-center animate-enter">
         <h1 className="text-4xl md:text-5xl font-bold mb-4">
           Features Built for <span className="text-gradient">Everyday Retailers</span>
         </h1>
@@ -193,8 +204,8 @@ const Features = () => (
           <div key={group.title}>
             <h2 className="text-2xl md:text-3xl font-bold text-center mb-10">{group.title}</h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
-              {group.features.map((f) => (
-                <FeatureCard key={f.title} feature={f} />
+              {group.features.map((f, idx) => (
+                <FeatureCard key={f.title} feature={f} index={idx} />
               ))}
             </div>
           </div>
@@ -204,7 +215,7 @@ const Features = () => (
 
     <section className="pb-24">
       <div className="container mx-auto px-4">
-        <div className="relative overflow-hidden rounded-3xl p-12 md:p-16 text-center max-w-5xl mx-auto border border-primary/20 bg-gradient-to-br from-primary/15 via-secondary/15 to-primary/10 dark:from-primary/10 dark:via-secondary/10 dark:to-card dark:border-border/80 shadow-xl">
+        <div className="premium-card card-glow-multi relative overflow-hidden rounded-3xl p-12 md:p-16 text-center max-w-5xl mx-auto border border-sky-500/25 bg-gradient-to-br from-sky-500/15 via-violet-500/12 to-sky-500/10 dark:from-sky-500/10 dark:via-violet-500/10 dark:to-card dark:border-border/80 shadow-xl">
           <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-4">
             Ready to Take Control of Your Store?
           </h2>
@@ -213,10 +224,12 @@ const Features = () => (
           </p>
           <Button
             size="lg"
-            className="cta-btn bg-primary text-primary-foreground hover:bg-primary/90 font-semibold px-8 rounded-full shadow-lg shadow-primary/25"
+            className="cta-btn font-semibold px-8 rounded-full shadow-lg shadow-sky-500/25 gap-2"
             asChild
           >
-            <Link to="/pricing">View Pricing Plans</Link>
+            <Link to="/pricing">
+              View Pricing Plans <ArrowRight size={16} />
+            </Link>
           </Button>
         </div>
       </div>

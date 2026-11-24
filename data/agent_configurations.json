@@ -2062,10 +2062,11 @@
     },
     "metadata": {
       "created_at": "2026-11-04T00:00:00Z",
-      "updated_at": "2026-11-04T00:00:00Z",
+      "updated_at": "2026-11-20T15:53:03.373Z",
       "created_by": "system_master_seed",
       "schema_version": "1.0.0",
-      "configuration_status": "active"
+      "configuration_status": "active",
+      "updated_by": "gepardwebs@gmail.com"
     },
     "agent_specific_parameters": {
       "coffee_roast_date_freshness_window_days": 21,
@@ -3177,5 +3178,620 @@
       "drug_interaction_contraindication_alert": true,
       "batch_expiry_quarantine_days": 90
     }
+  },
+  {
+    "identity": {
+      "agent_id": "REF-AGT-001",
+      "agent_name": "Referral Management Agent",
+      "agent_type": "category_specialized",
+      "primary_category_id": "PLATFORM_REFERRAL",
+      "configuration_id": "cfg_ref-agt-001_1_0_0",
+      "configuration_version": "1.0.0",
+      "contract_version": "1.0"
+    },
+    "general": {
+      "display_name": "Referral Management Agent",
+      "description": "Assesses referral application completeness & eligibility, validates/generates username codes, tracks direct-only attribution, flags self-referral/duplicate abuse, and supports admin review. Never self-approves or handles payouts.",
+      "enabled_status": true,
+      "supported_languages": [
+        "en",
+        "fr",
+        "ur",
+        "hi"
+      ],
+      "default_locale": "en-US",
+      "timezone_behavior": "business_local"
+    },
+    "behavior": {
+      "response_style": "analytical",
+      "response_detail_level": "standard",
+      "task_handling_preferences": {
+        "auto_execute_read_only": true,
+        "require_confirmation_for_write": true,
+        "strict_schema_enforcement": true
+      },
+      "confirmation_behavior": "always_confirm_high_risk",
+      "error_handling_preferences": {
+        "retry_transient_failures": true,
+        "fallback_to_safe_mode": true,
+        "expose_internal_traces": false
+      }
+    },
+    "capabilities": {
+      "enabled_capabilities": [
+        "referral.application.assess",
+        "referral.eligibility.check",
+        "referral.code.manage",
+        "referral.attribution.audit",
+        "referral.fraud.flag"
+      ],
+      "disabled_capabilities": [],
+      "capability_limits": {
+        "max_items_per_query": 100,
+        "max_audit_lookback_days": 365
+      },
+      "supported_task_types": [
+        "inventory_audit",
+        "stock_adjustment",
+        "sales_summary",
+        "held_orders_review",
+        "returns_inspection",
+        "catalog_lookup",
+        "pos_transaction",
+        "diagnostic_echo",
+        "custom_tool_run"
+      ]
+    },
+    "tools": {
+      "allowed_tool_ids": [
+        "inventory.product.get",
+        "inventory.products.list",
+        "inventory.stock.adjust",
+        "reports.sales.summary",
+        "pos.held_orders.list",
+        "pos.sale.create",
+        "returns.list",
+        "system.echo.test"
+      ],
+      "restricted_tool_ids": [],
+      "tool_configuration": {},
+      "tool_execution_preferences": {
+        "timeout_override_ms": 30000,
+        "max_retries": 2,
+        "enforce_rate_limits": true
+      }
+    },
+    "execution": {
+      "execution_timeout": 30000,
+      "retry_policy_reference": "standard_exponential",
+      "concurrency_policy_reference": "sequential",
+      "approval_policy_reference": "gateway_risk_tier",
+      "execution_mode": "standard"
+    },
+    "context": {
+      "organization_context_policy": "strict_tenant_isolation",
+      "category_context_policy": "strict_category_boundary",
+      "data_access_scope": "business_operational_only",
+      "context_visibility_rules": {
+        "allow_cross_location": false,
+        "allow_historical_lookback_days": 90
+      }
+    },
+    "metadata": {
+      "created_at": "2026-11-04T00:00:00Z",
+      "updated_at": "2026-11-04T00:00:00Z",
+      "created_by": "system_master_seed",
+      "schema_version": "1.0.0",
+      "configuration_status": "active"
+    },
+    "agent_specific_parameters": {}
+  },
+  {
+    "identity": {
+      "agent_id": "REF-AGT-002",
+      "agent_name": "Commission Management Agent",
+      "agent_type": "category_specialized",
+      "primary_category_id": "PLATFORM_REFERRAL",
+      "configuration_id": "cfg_ref-agt-002_1_0_0",
+      "configuration_version": "1.0.0",
+      "contract_version": "1.0"
+    },
+    "general": {
+      "display_name": "Commission Management Agent",
+      "description": "Audits verified subscription payments, executes deterministic direct-only plan-specific 5-level commission workflows, respects manual level overrides, releases holding periods, and processes refund/chargeback reversals.",
+      "enabled_status": true,
+      "supported_languages": [
+        "en",
+        "fr",
+        "ur",
+        "hi"
+      ],
+      "default_locale": "en-US",
+      "timezone_behavior": "business_local"
+    },
+    "behavior": {
+      "response_style": "analytical",
+      "response_detail_level": "standard",
+      "task_handling_preferences": {
+        "auto_execute_read_only": true,
+        "require_confirmation_for_write": true,
+        "strict_schema_enforcement": true
+      },
+      "confirmation_behavior": "always_confirm_high_risk",
+      "error_handling_preferences": {
+        "retry_transient_failures": true,
+        "fallback_to_safe_mode": true,
+        "expose_internal_traces": false
+      }
+    },
+    "capabilities": {
+      "enabled_capabilities": [
+        "commission.policy.read",
+        "commission.calculate.direct",
+        "commission.release.pending",
+        "commission.reverse.refund",
+        "commission.ledger.reconcile"
+      ],
+      "disabled_capabilities": [],
+      "capability_limits": {
+        "max_items_per_query": 100,
+        "max_audit_lookback_days": 365
+      },
+      "supported_task_types": [
+        "inventory_audit",
+        "stock_adjustment",
+        "sales_summary",
+        "held_orders_review",
+        "returns_inspection",
+        "catalog_lookup",
+        "pos_transaction",
+        "diagnostic_echo",
+        "custom_tool_run"
+      ]
+    },
+    "tools": {
+      "allowed_tool_ids": [
+        "inventory.product.get",
+        "inventory.products.list",
+        "inventory.stock.adjust",
+        "reports.sales.summary",
+        "pos.held_orders.list",
+        "pos.sale.create",
+        "returns.list",
+        "system.echo.test"
+      ],
+      "restricted_tool_ids": [],
+      "tool_configuration": {},
+      "tool_execution_preferences": {
+        "timeout_override_ms": 30000,
+        "max_retries": 2,
+        "enforce_rate_limits": true
+      }
+    },
+    "execution": {
+      "execution_timeout": 30000,
+      "retry_policy_reference": "standard_exponential",
+      "concurrency_policy_reference": "sequential",
+      "approval_policy_reference": "gateway_risk_tier",
+      "execution_mode": "standard"
+    },
+    "context": {
+      "organization_context_policy": "strict_tenant_isolation",
+      "category_context_policy": "strict_category_boundary",
+      "data_access_scope": "business_operational_only",
+      "context_visibility_rules": {
+        "allow_cross_location": false,
+        "allow_historical_lookback_days": 90
+      }
+    },
+    "metadata": {
+      "created_at": "2026-11-04T00:00:00Z",
+      "updated_at": "2026-11-04T00:00:00Z",
+      "created_by": "system_master_seed",
+      "schema_version": "1.0.0",
+      "configuration_status": "active"
+    },
+    "agent_specific_parameters": {}
+  },
+  {
+    "identity": {
+      "agent_id": "REF-AGT-003",
+      "agent_name": "Withdrawal Management Agent",
+      "agent_type": "category_specialized",
+      "primary_category_id": "PLATFORM_REFERRAL",
+      "configuration_id": "cfg_ref-agt-003_1_0_0",
+      "configuration_version": "1.0.0",
+      "contract_version": "1.0"
+    },
+    "general": {
+      "display_name": "Withdrawal Management Agent",
+      "description": "Audits $100-$500 limits, monthly withdrawal caps, verified payout methods, fraud risk holds, 3 working-day SLAs, real payout provider capabilities, and failure/retry workflows without ever simulating or faking payouts.",
+      "enabled_status": true,
+      "supported_languages": [
+        "en",
+        "fr",
+        "ur",
+        "hi"
+      ],
+      "default_locale": "en-US",
+      "timezone_behavior": "business_local"
+    },
+    "behavior": {
+      "response_style": "analytical",
+      "response_detail_level": "standard",
+      "task_handling_preferences": {
+        "auto_execute_read_only": true,
+        "require_confirmation_for_write": true,
+        "strict_schema_enforcement": true
+      },
+      "confirmation_behavior": "always_confirm_high_risk",
+      "error_handling_preferences": {
+        "retry_transient_failures": true,
+        "fallback_to_safe_mode": true,
+        "expose_internal_traces": false
+      }
+    },
+    "capabilities": {
+      "enabled_capabilities": [
+        "withdrawal.eligibility.verify",
+        "withdrawal.funds.reserve",
+        "withdrawal.sla.monitor",
+        "withdrawal.payout.dispatch",
+        "withdrawal.failure.handle"
+      ],
+      "disabled_capabilities": [],
+      "capability_limits": {
+        "max_items_per_query": 100,
+        "max_audit_lookback_days": 365
+      },
+      "supported_task_types": [
+        "inventory_audit",
+        "stock_adjustment",
+        "sales_summary",
+        "held_orders_review",
+        "returns_inspection",
+        "catalog_lookup",
+        "pos_transaction",
+        "diagnostic_echo",
+        "custom_tool_run"
+      ]
+    },
+    "tools": {
+      "allowed_tool_ids": [
+        "inventory.product.get",
+        "inventory.products.list",
+        "inventory.stock.adjust",
+        "reports.sales.summary",
+        "pos.held_orders.list",
+        "pos.sale.create",
+        "returns.list",
+        "system.echo.test"
+      ],
+      "restricted_tool_ids": [],
+      "tool_configuration": {},
+      "tool_execution_preferences": {
+        "timeout_override_ms": 30000,
+        "max_retries": 2,
+        "enforce_rate_limits": true
+      }
+    },
+    "execution": {
+      "execution_timeout": 30000,
+      "retry_policy_reference": "standard_exponential",
+      "concurrency_policy_reference": "sequential",
+      "approval_policy_reference": "gateway_risk_tier",
+      "execution_mode": "standard"
+    },
+    "context": {
+      "organization_context_policy": "strict_tenant_isolation",
+      "category_context_policy": "strict_category_boundary",
+      "data_access_scope": "business_operational_only",
+      "context_visibility_rules": {
+        "allow_cross_location": false,
+        "allow_historical_lookback_days": 90
+      }
+    },
+    "metadata": {
+      "created_at": "2026-11-04T00:00:00Z",
+      "updated_at": "2026-11-04T00:00:00Z",
+      "created_by": "system_master_seed",
+      "schema_version": "1.0.0",
+      "configuration_status": "active"
+    },
+    "agent_specific_parameters": {}
+  },
+  {
+    "identity": {
+      "agent_id": "AGT-REF-001",
+      "agent_name": "Referral Management Agent",
+      "agent_type": "operational_referral",
+      "primary_category_id": "PLATFORM-REFERRALS",
+      "configuration_id": "cfg_agt-ref-001_1_0_0",
+      "configuration_version": "1.0.0",
+      "contract_version": "1.0"
+    },
+    "general": {
+      "display_name": "Referral Management Agent",
+      "description": "Operational agent assisting admins with subscription eligibility verification, referral application screening, code/attribution integrity checks, and referral risk escalation.",
+      "enabled_status": true,
+      "supported_languages": [
+        "en",
+        "fr",
+        "ur",
+        "hi"
+      ],
+      "default_locale": "en-US",
+      "timezone_behavior": "business_local"
+    },
+    "behavior": {
+      "response_style": "analytical",
+      "response_detail_level": "standard",
+      "task_handling_preferences": {
+        "auto_execute_read_only": true,
+        "require_confirmation_for_write": true,
+        "strict_schema_enforcement": true
+      },
+      "confirmation_behavior": "always_confirm_high_risk",
+      "error_handling_preferences": {
+        "retry_transient_failures": true,
+        "fallback_to_safe_mode": true,
+        "expose_internal_traces": false
+      }
+    },
+    "capabilities": {
+      "enabled_capabilities": [
+        "referral.application.assess",
+        "referral.attribution.verify",
+        "referral.risk.screen",
+        "referral.escalate.human"
+      ],
+      "disabled_capabilities": [],
+      "capability_limits": {
+        "max_items_per_query": 100,
+        "max_audit_lookback_days": 365
+      },
+      "supported_task_types": [
+        "referral_audit",
+        "commission_audit",
+        "withdrawal_screen",
+        "custom_tool_run"
+      ]
+    },
+    "tools": {
+      "allowed_tool_ids": [
+        "referrals.application.assess",
+        "referrals.risk.screen",
+        "referrals.commission.audit",
+        "referrals.withdrawal.screen",
+        "referrals.escalate.human"
+      ],
+      "restricted_tool_ids": [],
+      "tool_configuration": {},
+      "tool_execution_preferences": {
+        "timeout_override_ms": 30000,
+        "max_retries": 2,
+        "enforce_rate_limits": true
+      }
+    },
+    "execution": {
+      "execution_timeout": 30000,
+      "retry_policy_reference": "standard_exponential",
+      "concurrency_policy_reference": "sequential",
+      "approval_policy_reference": "gateway_risk_tier",
+      "execution_mode": "standard"
+    },
+    "context": {
+      "organization_context_policy": "strict_tenant_isolation",
+      "category_context_policy": "strict_category_boundary",
+      "data_access_scope": "business_operational_only",
+      "context_visibility_rules": {
+        "allow_cross_location": false,
+        "allow_historical_lookback_days": 90
+      }
+    },
+    "metadata": {
+      "created_at": "2026-11-04T00:00:00Z",
+      "updated_at": "2026-11-04T00:00:00Z",
+      "created_by": "system_master_seed",
+      "schema_version": "1.0.0",
+      "configuration_status": "active"
+    },
+    "agent_specific_parameters": {}
+  },
+  {
+    "identity": {
+      "agent_id": "AGT-REF-002",
+      "agent_name": "Commission Management Agent",
+      "agent_type": "operational_referral",
+      "primary_category_id": "PLATFORM-REFERRALS",
+      "configuration_id": "cfg_agt-ref-002_1_0_0",
+      "configuration_version": "1.0.0",
+      "contract_version": "1.0"
+    },
+    "general": {
+      "display_name": "Commission Management Agent",
+      "description": "Operational agent verifying Monthly/Yearly/Lifetime direct-referral rate calculations, integer-cent ledger parity, holding period transitions, and refund reversal completeness.",
+      "enabled_status": true,
+      "supported_languages": [
+        "en",
+        "fr",
+        "ur",
+        "hi"
+      ],
+      "default_locale": "en-US",
+      "timezone_behavior": "business_local"
+    },
+    "behavior": {
+      "response_style": "analytical",
+      "response_detail_level": "standard",
+      "task_handling_preferences": {
+        "auto_execute_read_only": true,
+        "require_confirmation_for_write": true,
+        "strict_schema_enforcement": true
+      },
+      "confirmation_behavior": "always_confirm_high_risk",
+      "error_handling_preferences": {
+        "retry_transient_failures": true,
+        "fallback_to_safe_mode": true,
+        "expose_internal_traces": false
+      }
+    },
+    "capabilities": {
+      "enabled_capabilities": [
+        "commission.calculation.audit",
+        "commission.holding.audit",
+        "commission.ledger.verify",
+        "commission.escalate.human"
+      ],
+      "disabled_capabilities": [],
+      "capability_limits": {
+        "max_items_per_query": 100,
+        "max_audit_lookback_days": 365
+      },
+      "supported_task_types": [
+        "referral_audit",
+        "commission_audit",
+        "withdrawal_screen",
+        "custom_tool_run"
+      ]
+    },
+    "tools": {
+      "allowed_tool_ids": [
+        "referrals.application.assess",
+        "referrals.risk.screen",
+        "referrals.commission.audit",
+        "referrals.withdrawal.screen",
+        "referrals.escalate.human"
+      ],
+      "restricted_tool_ids": [],
+      "tool_configuration": {},
+      "tool_execution_preferences": {
+        "timeout_override_ms": 30000,
+        "max_retries": 2,
+        "enforce_rate_limits": true
+      }
+    },
+    "execution": {
+      "execution_timeout": 30000,
+      "retry_policy_reference": "standard_exponential",
+      "concurrency_policy_reference": "sequential",
+      "approval_policy_reference": "gateway_risk_tier",
+      "execution_mode": "standard"
+    },
+    "context": {
+      "organization_context_policy": "strict_tenant_isolation",
+      "category_context_policy": "strict_category_boundary",
+      "data_access_scope": "business_operational_only",
+      "context_visibility_rules": {
+        "allow_cross_location": false,
+        "allow_historical_lookback_days": 90
+      }
+    },
+    "metadata": {
+      "created_at": "2026-11-04T00:00:00Z",
+      "updated_at": "2026-11-04T00:00:00Z",
+      "created_by": "system_master_seed",
+      "schema_version": "1.0.0",
+      "configuration_status": "active"
+    },
+    "agent_specific_parameters": {}
+  },
+  {
+    "identity": {
+      "agent_id": "AGT-REF-003",
+      "agent_name": "Withdrawal Management Agent",
+      "agent_type": "operational_referral",
+      "primary_category_id": "PLATFORM-REFERRALS",
+      "configuration_id": "cfg_agt-ref-003_1_0_0",
+      "configuration_version": "1.0.0",
+      "contract_version": "1.0"
+    },
+    "general": {
+      "display_name": "Withdrawal Management Agent",
+      "description": "Operational agent performing pre-payout risk screening, validating $100–$500 limits and 1-per-month cadence, tracking 3-working-day SLA deadlines, and highlighting uncertain payout states.",
+      "enabled_status": true,
+      "supported_languages": [
+        "en",
+        "fr",
+        "ur",
+        "hi"
+      ],
+      "default_locale": "en-US",
+      "timezone_behavior": "business_local"
+    },
+    "behavior": {
+      "response_style": "analytical",
+      "response_detail_level": "standard",
+      "task_handling_preferences": {
+        "auto_execute_read_only": true,
+        "require_confirmation_for_write": true,
+        "strict_schema_enforcement": true
+      },
+      "confirmation_behavior": "always_confirm_high_risk",
+      "error_handling_preferences": {
+        "retry_transient_failures": true,
+        "fallback_to_safe_mode": true,
+        "expose_internal_traces": false
+      }
+    },
+    "capabilities": {
+      "enabled_capabilities": [
+        "withdrawal.precheck.screen",
+        "withdrawal.sla.monitor",
+        "withdrawal.reconciliation.audit",
+        "withdrawal.escalate.human"
+      ],
+      "disabled_capabilities": [],
+      "capability_limits": {
+        "max_items_per_query": 100,
+        "max_audit_lookback_days": 365
+      },
+      "supported_task_types": [
+        "referral_audit",
+        "commission_audit",
+        "withdrawal_screen",
+        "custom_tool_run"
+      ]
+    },
+    "tools": {
+      "allowed_tool_ids": [
+        "referrals.application.assess",
+        "referrals.risk.screen",
+        "referrals.commission.audit",
+        "referrals.withdrawal.screen",
+        "referrals.escalate.human"
+      ],
+      "restricted_tool_ids": [],
+      "tool_configuration": {},
+      "tool_execution_preferences": {
+        "timeout_override_ms": 30000,
+        "max_retries": 2,
+        "enforce_rate_limits": true
+      }
+    },
+    "execution": {
+      "execution_timeout": 30000,
+      "retry_policy_reference": "standard_exponential",
+      "concurrency_policy_reference": "sequential",
+      "approval_policy_reference": "gateway_risk_tier",
+      "execution_mode": "standard"
+    },
+    "context": {
+      "organization_context_policy": "strict_tenant_isolation",
+      "category_context_policy": "strict_category_boundary",
+      "data_access_scope": "business_operational_only",
+      "context_visibility_rules": {
+        "allow_cross_location": false,
+        "allow_historical_lookback_days": 90
+      }
+    },
+    "metadata": {
+      "created_at": "2026-11-04T00:00:00Z",
+      "updated_at": "2026-11-04T00:00:00Z",
+      "created_by": "system_master_seed",
+      "schema_version": "1.0.0",
+      "configuration_status": "active"
+    },
+    "agent_specific_parameters": {}
   }
 ]

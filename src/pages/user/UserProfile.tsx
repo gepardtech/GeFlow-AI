@@ -639,7 +639,7 @@ export default function UserProfile() {
               variant="outline"
               size="sm"
               onClick={loadUserData}
-              className="gap-2 rounded-xl text-xs font-semibold h-9"
+              className="cta-btn-outline gap-2 rounded-xl text-xs font-semibold h-9"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Refresh
@@ -655,10 +655,10 @@ export default function UserProfile() {
                 }
               }}
               disabled={saving}
-              className={`gap-2 rounded-xl text-xs font-bold h-9 shadow-xs transition-all ${
+              className={`cta-btn gap-2 rounded-xl text-xs font-bold h-9 border-0 ${
                 isEditing
-                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                  : "bg-primary text-primary-foreground hover:bg-primary/90"
+                  ? "bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white"
+                  : "bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white"
               }`}
             >
               {saving ? (
@@ -674,22 +674,22 @@ export default function UserProfile() {
         </div>
 
         {/* User Profile Header / Overview Card */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-card via-card to-card/90 p-6 sm:p-8 shadow-sm">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-primary/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
+        <div className="premium-card card-glow-multi animate-enter relative overflow-hidden rounded-2xl p-6 sm:p-8 group">
+          <div className="absolute top-0 right-0 w-96 h-96 bg-sky-500/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
 
           <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
               {/* Avatar with upload trigger */}
               <div className="relative group shrink-0">
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-primary/20 bg-muted/60 shadow-md flex items-center justify-center text-foreground font-black text-3xl">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-sky-500/30 bg-muted/60 shadow-md shadow-sky-500/15 flex items-center justify-center text-foreground font-black text-3xl">
                   {profile.avatarUrl ? (
                     <img
                       src={profile.avatarUrl}
                       alt={profile.displayName}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover animate-float-soft"
                     />
                   ) : (
-                    <span className="bg-gradient-to-br from-primary to-secondary text-primary-foreground w-full h-full flex items-center justify-center">
+                    <span className="bg-gradient-to-br from-sky-500 to-blue-600 text-white w-full h-full flex items-center justify-center">
                       {profile.firstName.charAt(0) || "U"}
                     </span>
                   )}
@@ -697,7 +697,7 @@ export default function UserProfile() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute -bottom-1.5 -right-1.5 p-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition shadow-md"
+                  className="cta-btn absolute -bottom-1.5 -right-1.5 p-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white hover:from-sky-600 hover:to-blue-700 border-0"
                   title="Upload profile photo"
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -721,7 +721,7 @@ export default function UserProfile() {
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     Active
                   </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
                     {planLabel} Plan
                   </span>
                 </div>
@@ -729,7 +729,7 @@ export default function UserProfile() {
                 <p className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
                   <span>{profile.email}</span>
                   <span>•</span>
-                  <span className="text-primary font-bold">{userRoleLabel}</span>
+                  <span className="text-sky-600 dark:text-sky-400 font-bold">{userRoleLabel}</span>
                 </p>
 
                 <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1 flex-wrap">
@@ -752,7 +752,7 @@ export default function UserProfile() {
                 variant="outline"
                 size="sm"
                 asChild
-                className="gap-1.5 rounded-xl text-xs font-semibold h-9 border-border/80 hover:bg-muted"
+                className="cta-btn-outline gap-1.5 rounded-xl text-xs font-semibold h-9"
               >
                 <Link to="/dashboard/subscription">
                   <CreditCard className="w-3.5 h-3.5 text-sky-500" />
@@ -774,7 +774,7 @@ export default function UserProfile() {
                     size="sm"
                     onClick={handleSavePersonalInfo}
                     disabled={saving}
-                    className="gap-1.5 rounded-xl text-xs font-bold h-9 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                    className="cta-btn gap-1.5 rounded-xl text-xs font-bold h-9 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0"
                   >
                     {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     Save Changes
@@ -784,7 +784,7 @@ export default function UserProfile() {
                 <Button
                   size="sm"
                   onClick={() => setIsEditing(true)}
-                  className="gap-1.5 rounded-xl text-xs font-bold h-9 bg-sky-500 hover:bg-sky-600 text-white shadow-xs"
+                  className="cta-btn gap-1.5 rounded-xl text-xs font-bold h-9 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                 >
                   <User className="w-3.5 h-3.5" />
                   Edit Profile
@@ -796,9 +796,9 @@ export default function UserProfile() {
 
         {/* 9. Realtime Usage Summary Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-sm space-y-1">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-4 rounded-2xl space-y-1 group">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Package className="w-3.5 h-3.5 text-primary" /> Products
+              <Package className="w-3.5 h-3.5 text-sky-500 group-hover:scale-110 transition-transform" /> Products
             </span>
             <p className="text-2xl font-black text-foreground">
               {usageStats.productsCount}
@@ -806,9 +806,9 @@ export default function UserProfile() {
             <p className="text-[11px] text-muted-foreground">Catalog items in store</p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-sm space-y-1">
+          <div className="glass-card card-glow-indigo animate-enter stagger-2 p-4 rounded-2xl space-y-1 group">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-primary" /> Businesses
+              <Building2 className="w-3.5 h-3.5 text-indigo-500 group-hover:scale-110 transition-transform" /> Businesses
             </span>
             <p className="text-2xl font-black text-foreground">
               {usageStats.businessesCount}
@@ -816,9 +816,9 @@ export default function UserProfile() {
             <p className="text-[11px] text-muted-foreground">Managed organizations</p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-sm space-y-1">
+          <div className="glass-card card-glow-violet animate-enter stagger-3 p-4 rounded-2xl space-y-1 group">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-primary" /> Team Members
+              <Users className="w-3.5 h-3.5 text-violet-500 group-hover:scale-110 transition-transform" /> Team Members
             </span>
             <p className="text-2xl font-black text-foreground">
               {usageStats.teamMembersCount}
@@ -826,9 +826,9 @@ export default function UserProfile() {
             <p className="text-[11px] text-muted-foreground">Staff & operators</p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-sm space-y-1">
+          <div className="glass-card card-glow-emerald animate-enter stagger-4 p-4 rounded-2xl space-y-1 group">
             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <HardDrive className="w-3.5 h-3.5 text-primary" /> Storage
+              <HardDrive className="w-3.5 h-3.5 text-emerald-500 group-hover:scale-110 transition-transform" /> Storage
             </span>
             <p className="text-2xl font-black text-foreground">
               {usageStats.storageUsage}
@@ -881,7 +881,7 @@ export default function UserProfile() {
 
           {/* 1. Personal Information Tab */}
           <TabsContent value="personal" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-sky animate-enter rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="flex items-center justify-between pb-4 border-b border-border/60">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Personal Information</h3>
@@ -894,7 +894,7 @@ export default function UserProfile() {
                     variant="outline"
                     size="sm"
                     onClick={() => setIsEditing(true)}
-                    className="text-xs font-semibold rounded-xl h-8"
+                    className="cta-btn-outline text-xs font-semibold rounded-xl h-8"
                   >
                     Edit
                   </Button>
@@ -904,9 +904,9 @@ export default function UserProfile() {
               {/* Photo Upload Row */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-muted/30 border border-border/60">
                 <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-xl overflow-hidden border border-border bg-muted/60 flex items-center justify-center font-bold text-lg text-foreground shrink-0">
+                  <div className="w-16 h-16 rounded-xl overflow-hidden border border-sky-500/30 bg-muted/60 shadow-sm shadow-sky-500/15 flex items-center justify-center font-bold text-lg text-foreground shrink-0">
                     {profile.avatarUrl ? (
-                      <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                      <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover animate-float-soft" />
                     ) : (
                       <span>{profile.firstName.charAt(0)}</span>
                     )}
@@ -925,7 +925,7 @@ export default function UserProfile() {
                     variant="outline"
                     size="sm"
                     onClick={() => fileInputRef.current?.click()}
-                    className="rounded-xl text-xs font-semibold h-8.5 gap-1.5"
+                    className="cta-btn-outline rounded-xl text-xs font-semibold h-8.5 gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     Change Photo
@@ -1013,7 +1013,7 @@ export default function UserProfile() {
                     variant="outline"
                     size="sm"
                     onClick={() => setIsEditing(false)}
-                    className="rounded-xl text-xs font-semibold h-9"
+                    className="cta-btn-outline rounded-xl text-xs font-semibold h-9"
                   >
                     Cancel
                   </Button>
@@ -1022,7 +1022,7 @@ export default function UserProfile() {
                     size="sm"
                     onClick={handleSavePersonalInfo}
                     disabled={saving}
-                    className="rounded-xl text-xs font-semibold h-9 gap-2 shadow-sm"
+                    className="cta-btn rounded-xl text-xs font-semibold h-9 gap-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                   >
                     {saving && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                     Save Details
@@ -1034,7 +1034,7 @@ export default function UserProfile() {
 
           {/* 2 & 3. Business Information & Profile Tab */}
           <TabsContent value="business" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-indigo animate-enter rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Business Profile</h3>
@@ -1098,7 +1098,7 @@ export default function UserProfile() {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     Your Role
                   </span>
-                  <p className="text-base font-bold text-primary truncate">
+                  <p className="text-base font-bold text-sky-600 dark:text-sky-400 truncate">
                     {userRoleLabel}
                   </p>
                   <p className="text-[11px] text-muted-foreground">Store authorization level</p>
@@ -1118,7 +1118,7 @@ export default function UserProfile() {
                         setTimeout(() => setCopiedBizId(false), 2000);
                         toast({ title: "Copied!", description: "Business ID copied to clipboard." });
                       }}
-                      className="text-xs text-primary hover:underline flex items-center gap-1 font-semibold"
+                      className="text-xs text-sky-600 dark:text-sky-400 hover:underline flex items-center gap-1 font-semibold"
                     >
                       {copiedBizId ? (
                         <>
@@ -1169,10 +1169,10 @@ export default function UserProfile() {
               </div>
 
               {/* Note on Separation: Business Settings page link */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-primary/5 border border-primary/20">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-sky-500/5 border border-sky-500/20">
                 <div className="space-y-0.5">
                   <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-primary" /> Looking for Store Settings & Receipt Customization?
+                    <Sparkles className="w-3.5 h-3.5 text-sky-500" /> Looking for Store Settings & Receipt Customization?
                   </h4>
                   <p className="text-xs text-muted-foreground">
                     POS layouts, thermal receipt headers, tax percentages, and printer settings are managed in Business Settings.
@@ -1183,7 +1183,7 @@ export default function UserProfile() {
                   size="sm"
                   variant="outline"
                   onClick={() => navigate("/dashboard/settings")}
-                  className="rounded-xl text-xs font-semibold h-8.5 gap-1.5 shrink-0"
+                  className="cta-btn-outline rounded-xl text-xs font-semibold h-8.5 gap-1.5 shrink-0"
                 >
                   Go to Business Settings
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -1194,7 +1194,7 @@ export default function UserProfile() {
 
           {/* 4 & 5. Account Security & Active Sessions Tab */}
           <TabsContent value="security" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-sky animate-enter rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="pb-4 border-b border-border/60">
                 <h3 className="text-base font-bold text-foreground">Security & Login</h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -1204,11 +1204,11 @@ export default function UserProfile() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                 {/* Email status card */}
-                <div className="p-5 rounded-2xl border border-border/70 bg-muted/20 flex flex-col justify-between gap-4">
+                <div className="glass-card card-glow-emerald p-5 rounded-2xl flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        <Mail className="w-4 h-4 text-primary" /> Email Address
+                        <Mail className="w-4 h-4 text-sky-500" /> Email Address
                       </h4>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                         Verified ✓
@@ -1228,11 +1228,11 @@ export default function UserProfile() {
                 </div>
 
                 {/* Password card */}
-                <div className="p-5 rounded-2xl border border-border/70 bg-muted/20 flex flex-col justify-between gap-4">
+                <div className="glass-card card-glow-sky p-5 rounded-2xl flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        <Lock className="w-4 h-4 text-primary" /> Password
+                        <Lock className="w-4 h-4 text-sky-500" /> Password
                       </h4>
                       <span className="text-[10px] font-bold text-muted-foreground font-mono">
                         Protected
@@ -1250,7 +1250,7 @@ export default function UserProfile() {
                     variant="outline"
                     size="sm"
                     onClick={() => setIsPasswordModalOpen(true)}
-                    className="w-full text-xs font-semibold rounded-xl h-8.5 gap-1.5"
+                    className="cta-btn-outline w-full text-xs font-semibold rounded-xl h-8.5 gap-1.5"
                   >
                     <Key className="w-3.5 h-3.5" />
                     Change Password
@@ -1258,11 +1258,11 @@ export default function UserProfile() {
                 </div>
 
                 {/* 2FA Card */}
-                <div className="p-5 rounded-2xl border border-border/70 bg-muted/20 flex flex-col justify-between gap-4">
+                <div className="glass-card card-glow-violet p-5 rounded-2xl flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-bold text-foreground flex items-center gap-1.5">
-                        <Smartphone className="w-4 h-4 text-primary" /> Two-Factor Auth
+                        <Smartphone className="w-4 h-4 text-violet-500" /> Two-Factor Auth
                       </h4>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -1283,7 +1283,11 @@ export default function UserProfile() {
                     variant={twoFactorEnabled ? "outline" : "default"}
                     size="sm"
                     onClick={handleToggle2FA}
-                    className="w-full text-xs font-semibold rounded-xl h-8.5 gap-1.5 shadow-sm"
+                    className={`w-full text-xs font-semibold rounded-xl h-8.5 gap-1.5 ${
+                      twoFactorEnabled
+                        ? "cta-btn-outline"
+                        : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+                    }`}
                   >
                     <Shield className="w-3.5 h-3.5" />
                     {twoFactorEnabled ? "Disable 2FA" : "Enable 2FA"}
@@ -1293,7 +1297,7 @@ export default function UserProfile() {
             </div>
 
             {/* Active Sessions */}
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-indigo animate-enter stagger-2 rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Active Sessions</h3>
@@ -1307,7 +1311,7 @@ export default function UserProfile() {
                     variant="outline"
                     size="sm"
                     onClick={handleSignOutOtherSessions}
-                    className="text-xs font-semibold rounded-xl text-destructive hover:bg-destructive/10 h-8.5 gap-1.5"
+                    className="cta-btn-outline text-xs font-semibold rounded-xl text-destructive hover:bg-destructive/10 h-8.5 gap-1.5"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     Sign Out Other Sessions
@@ -1322,7 +1326,7 @@ export default function UserProfile() {
                     className="flex items-center justify-between p-4 rounded-xl border border-border/60 bg-muted/20"
                   >
                     <div className="flex items-center gap-3.5">
-                      <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+                      <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-500">
                         {sess.device.includes("Mobile") ? (
                           <Smartphone className="w-5 h-5" />
                         ) : (
@@ -1366,7 +1370,7 @@ export default function UserProfile() {
 
           {/* 6. Notifications Tab (GeFlow User-specific) */}
           <TabsContent value="notifications" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-amber animate-enter rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="pb-4 border-b border-border/60">
                 <h3 className="text-base font-bold text-foreground">Notification Preferences</h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -1445,7 +1449,7 @@ export default function UserProfile() {
               <div className="flex justify-end pt-4 border-t border-border/60">
                 <Button
                   onClick={handleSaveNotifications}
-                  className="rounded-xl text-xs font-semibold h-9 gap-2 shadow-sm"
+                  className="cta-btn rounded-xl text-xs font-semibold h-9 gap-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                 >
                   <Save className="w-3.5 h-3.5" /> Save Notification Preferences
                 </Button>
@@ -1455,7 +1459,7 @@ export default function UserProfile() {
 
           {/* 7. Preferences Tab */}
           <TabsContent value="preferences" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-violet animate-enter rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="pb-4 border-b border-border/60">
                 <h3 className="text-base font-bold text-foreground">Preferences</h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -1483,7 +1487,7 @@ export default function UserProfile() {
                         onClick={() => handleThemeChange(t.value as any)}
                         className={`flex items-center gap-3 p-4 rounded-xl border text-left transition-all ${
                           isSelected
-                            ? "border-primary bg-primary/10 text-primary font-bold shadow-sm"
+                            ? "border-sky-500 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold shadow-sm"
                             : "border-border/70 hover:border-border text-foreground hover:bg-muted/40"
                         }`}
                       >
@@ -1570,7 +1574,7 @@ export default function UserProfile() {
               <div className="flex justify-end pt-4 border-t border-border/60">
                 <Button
                   onClick={handleSavePreferences}
-                  className="rounded-xl text-xs font-semibold h-9 gap-2 shadow-sm"
+                  className="cta-btn rounded-xl text-xs font-semibold h-9 gap-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                 >
                   <Save className="w-3.5 h-3.5" /> Save Preferences
                 </Button>
@@ -1580,7 +1584,7 @@ export default function UserProfile() {
 
           {/* 8. Subscription Tab */}
           <TabsContent value="subscription" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-indigo animate-enter rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Subscription & Billing</h3>
@@ -1592,7 +1596,7 @@ export default function UserProfile() {
                 <Button
                   size="sm"
                   onClick={() => navigate("/dashboard/subscription")}
-                  className="rounded-xl text-xs font-semibold h-8.5 gap-1.5 shadow-sm"
+                  className="cta-btn rounded-xl text-xs font-semibold h-8.5 gap-1.5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                 >
                   <CreditCard className="w-3.5 h-3.5" />
                   {planId === "free" ? "Upgrade Plan" : "Manage Subscription"}
@@ -1604,7 +1608,7 @@ export default function UserProfile() {
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     Current Plan
                   </span>
-                  <p className="text-lg font-black text-primary capitalize">
+                  <p className="text-lg font-black text-sky-600 dark:text-sky-400 capitalize">
                     {planLabel}
                   </p>
                   <p className="text-[11px] text-muted-foreground">Platform license tier</p>
@@ -1645,7 +1649,7 @@ export default function UserProfile() {
 
           {/* 10. Account Activity Tab */}
           <TabsContent value="activity" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-emerald animate-enter rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="pb-4 border-b border-border/60 flex items-center justify-between">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Recent Account Activity</h3>
@@ -1664,7 +1668,7 @@ export default function UserProfile() {
                     key={item.id}
                     className="flex items-start gap-3.5 p-3.5 rounded-xl border border-border/60 bg-muted/20 hover:bg-muted/40 transition-colors"
                   >
-                    <div className="p-2 rounded-lg bg-primary/10 text-primary shrink-0 mt-0.5">
+                    <div className="p-2 rounded-lg bg-sky-500/10 text-sky-500 shrink-0 mt-0.5">
                       {item.icon === "product" && <Package className="w-4 h-4" />}
                       {item.icon === "business" && <Building2 className="w-4 h-4" />}
                       {item.icon === "password" && <Lock className="w-4 h-4" />}
@@ -1689,7 +1693,7 @@ export default function UserProfile() {
 
           {/* 11. Danger Zone Tab */}
           <TabsContent value="danger" className="space-y-6 mt-0">
-            <div className="bg-card border border-rose-500/30 dark:border-rose-900/50 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-rose animate-enter border-rose-500/30 dark:border-rose-900/50 rounded-2xl p-6 sm:p-7 space-y-6">
               <div className="pb-4 border-b border-rose-500/20">
                 <h3 className="text-base font-bold text-rose-600 dark:text-rose-400 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4" /> Danger Zone
@@ -1715,7 +1719,7 @@ export default function UserProfile() {
                       await supabase.auth.signOut();
                       navigate("/login");
                     }}
-                    className="rounded-xl text-xs font-semibold h-8.5 shrink-0"
+                    className="cta-btn-outline rounded-xl text-xs font-semibold h-8.5 shrink-0"
                   >
                     Sign Out Everywhere
                   </Button>
@@ -1733,7 +1737,7 @@ export default function UserProfile() {
                     variant="outline"
                     size="sm"
                     onClick={() => setIsDeactivateOpen(true)}
-                    className="border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl text-xs font-semibold h-8.5 shrink-0"
+                    className="cta-btn-outline border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl text-xs font-semibold h-8.5 shrink-0"
                   >
                     Deactivate Account
                   </Button>
@@ -1753,7 +1757,7 @@ export default function UserProfile() {
                     variant="destructive"
                     size="sm"
                     onClick={() => setIsDeleteOpen(true)}
-                    className="rounded-xl text-xs font-semibold h-8.5 shrink-0"
+                    className="cta-btn rounded-xl text-xs font-semibold h-8.5 shrink-0 bg-rose-600 hover:bg-rose-700 text-white border-0"
                   >
                     Delete Account
                   </Button>
@@ -1823,7 +1827,7 @@ export default function UserProfile() {
               size="sm"
               onClick={handleUpdatePassword}
               disabled={passwordUpdating || newPassword.length < 8 || newPassword !== confirmPassword}
-              className="rounded-xl text-xs font-semibold gap-2"
+              className="cta-btn rounded-xl text-xs font-semibold gap-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
             >
               {passwordUpdating && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
               Update Password

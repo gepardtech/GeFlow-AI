@@ -98,6 +98,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
       strength: string;
       purchase_cost: string;
       retail_price: string;
+      stock_units: string;
       description: string;
     }>({
       product_name: "",
@@ -109,8 +110,52 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
       strength: "",
       purchase_cost: "",
       retail_price: "",
+      stock_units: "",
       description: "",
     });
+
+    // Track fields manually modified or cleared by user in the Review pane
+    const [editedFields, setEditedFields] = useState<Record<string, boolean>>({});
+
+    const hasNonEmptyValue = (val: unknown): boolean => {
+      if (val === null || val === undefined) return false;
+      if (typeof val === "string") return val.trim().length > 0;
+      if (typeof val === "number") return !Number.isNaN(val);
+      return Boolean(val);
+    };
+
+    const getFieldConfidenceDetail = (fieldKey: string, currentValue: unknown) => {
+      if (editedFields[fieldKey]) return undefined;
+      if (!hasNonEmptyValue(currentValue)) return undefined;
+      const detail = suggestion?.field_confidence_details?.[fieldKey];
+      if (!detail) return undefined;
+      if (
+        detail.confidence_level !== "high" &&
+        detail.confidence_level !== "medium" &&
+        detail.confidence_level !== "low"
+      ) {
+        return undefined;
+      }
+      if (!hasNonEmptyValue(detail.value) && detail.source !== "user") {
+        return undefined;
+      }
+      return detail;
+    };
+
+    const updateEditableField = (
+      fieldKey: string,
+      patch: Partial<typeof editableValues>,
+      alsoResetFields: string[] = []
+    ) => {
+      setEditableValues((prev) => ({ ...prev, ...patch }));
+      setEditedFields((prev) => {
+        const next = { ...prev, [fieldKey]: true };
+        alsoResetFields.forEach((k) => {
+          next[k] = true;
+        });
+        return next;
+      });
+    };
 
     // Sync input text if currentProductName changes and user hasn't typed a custom prompt
     useEffect(() => {
@@ -144,6 +189,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
       setIsAnalyzing(true);
       setErrorMessage(null);
       setShowDetailedReview(false);
+      setEditedFields({});
 
       try {
         // Step 1: Understanding specifications
@@ -271,6 +317,63 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
           }
         : selectedFields;
 
+      const sanitizedDetails = { ...(suggestion.field_confidence_details || {}) };
+      const sanitizedSources = { ...(suggestion.field_sources || {}) };
+
+      const syncEditedOrEmptyField = (fieldKey: string, value: unknown, enabled: boolean) => {
+        if (!enabled || !hasNonEmptyValue(value)) {
+          delete sanitizedDetails[fieldKey];
+          return;
+        }
+        if (editedFields[fieldKey]) {
+          sanitizedSources[fieldKey] = "user";
+          delete sanitizedDetails[fieldKey];
+        }
+      };
+
+      syncEditedOrEmptyField(
+        "product_name",
+        fieldsToApply.product_name ? editableValues.product_name : null,
+        !!fieldsToApply.product_name
+      );
+      syncEditedOrEmptyField(
+        "primary_category",
+        fieldsToApply.category ? editableValues.primary_category_id : null,
+        !!fieldsToApply.category
+      );
+      syncEditedOrEmptyField(
+        "subcategory",
+        fieldsToApply.subcategory ? editableValues.subcategory_id : null,
+        !!fieldsToApply.subcategory
+      );
+      syncEditedOrEmptyField(
+        "stock_unit",
+        fieldsToApply.uom ? editableValues.stock_unit : null,
+        !!fieldsToApply.uom
+      );
+      syncEditedOrEmptyField(
+        "pack_size",
+        fieldsToApply.packaging && editableValues.pack_size ? Number(editableValues.pack_size) : null,
+        !!fieldsToApply.packaging
+      );
+      syncEditedOrEmptyField(
+        "strength",
+        fieldsToApply.strength ? editableValues.strength : null,
+        !!fieldsToApply.strength
+      );
+      syncEditedOrEmptyField(
+        "description",
+        editableValues.description || suggestion.identification.description,
+        true
+      );
+      syncEditedOrEmptyField(
+        "pricing",
+        fieldsToApply.pricing && (editableValues.purchase_cost || editableValues.retail_price)
+          ? { cost: editableValues.purchase_cost, price: editableValues.retail_price }
+          : null,
+        !!fieldsToApply.pricing
+      );
+
       // Construct applied suggestion using editable values
       const updatedSuggestion: ProductSuggestion = {
         ...suggestion,
@@ -330,17 +433,18 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
               : (suggestion.extracted_business_data?.stock_units ?? null),
           user_supplied: false,
         },
+        field_confidence_details: sanitizedDetails,
+        field_sources: sanitizedSources,
       };
 
       onApplySuggestion(updatedSuggestion, fieldsToApply);
     };
 
     const handleSelectCategoryOption = (catId: string) => {
-      setEditableValues((prev) => ({
-        ...prev,
+      updateEditableField("primary_category", {
         primary_category_id: catId,
         subcategory_id: "",
-      }));
+      }, ["subcategory"]);
     };
 
     const vData = suggestion?.verification;
@@ -348,11 +452,17 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
     // Helper for confidence badge
     const renderConfidenceBadge = () => {
       if (!suggestion) return null;
+      if (
+        typeof suggestion.overall_confidence !== "number" ||
+        !Number.isFinite(suggestion.overall_confidence) ||
+        suggestion.overall_confidence <= 0
+      ) {
+        return null;
+      }
       return (
         <AIConfidenceBadge
           id="ai-overall-confidence-badge"
           score={suggestion.overall_confidence}
-          field="Overall Reliability"
           reason={
             suggestion.needs_review
               ? "One or more fields have low confidence or require manual administrative confirmation"
@@ -389,7 +499,8 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
     return (
       <div
         id="ai-product-intelligence-card"
-        className="rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/[0.04] via-card to-background p-4 shadow-sm space-y-3.5 transition-all"
+        data-ai-demo="true"
+        className="rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/[0.04] via-card to-background p-4 shadow-sm space-y-3.5"
       >
         {/* Top Header */}
         <div className="flex items-center justify-between gap-3">
@@ -453,6 +564,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
                       setInputText("");
                       setSuggestion(null);
                       setErrorMessage(null);
+                      setEditedFields({});
                     }}
                     className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
                     aria-label="Clear input"
@@ -492,7 +604,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
             {isAnalyzing && (
               <div
                 id="ai-loading-state"
-                className="p-3.5 rounded-xl bg-sky-500/5 border border-sky-500/20 space-y-2.5 animate-in fade-in duration-200"
+                className="p-3.5 rounded-xl bg-sky-500/5 border border-sky-500/20 space-y-2.5"
               >
                 <div className="flex items-center gap-2 text-xs font-bold text-sky-600 dark:text-sky-400">
                   <Sparkles className="w-4 h-4 animate-spin text-sky-500" />
@@ -501,19 +613,19 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                   <div className="flex items-center gap-2 text-muted-foreground">
-                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
                     <span>Understanding product specifications</span>
                   </div>
                   <div className="flex items-center gap-2 text-muted-foreground">
-                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
                     <span>Checking admin taxonomy &amp; categories</span>
                   </div>
                   <div className="flex items-center gap-2 text-muted-foreground">
-                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
                     <span>Identifying unit of measurement &amp; packaging</span>
                   </div>
                   <div className="flex items-center gap-2 text-muted-foreground">
-                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
                     <span>Preparing structured suggestions</span>
                   </div>
                 </div>
@@ -524,7 +636,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
             {errorMessage && (
               <div
                 id="ai-error-notice"
-                className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 flex items-start justify-between gap-2 animate-in fade-in"
+                className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 flex items-start justify-between gap-2"
               >
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
@@ -549,7 +661,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
             {suggestion && !isAnalyzing && (
               <div
                 id="ai-suggestions-card"
-                className="rounded-xl border border-sky-500/30 bg-card p-4 space-y-4 shadow-sm animate-in fade-in duration-200"
+                className="rounded-xl border border-sky-500/30 bg-card p-4 space-y-4 shadow-sm"
               >
                 {/* Header with Title & Confidence */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
@@ -573,142 +685,183 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
                 {/* Structured Suggestion Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 text-xs">
                   {/* Category Field */}
-                  <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground gap-1">
-                      <span>Category</span>
-                      <div className="flex items-center gap-1">
-                        {suggestion.field_confidence_details?.["primary_category"] && (
-                          <AIConfidenceBadge
-                            detail={suggestion.field_confidence_details["primary_category"]}
-                            size="sm"
-                          />
-                        )}
-                        {isCategoryMatchedInAdmin ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 text-[10px]">
-                            <Check className="w-3 h-3" /> Configured
-                          </span>
-                        ) : (
-                          <span className="text-amber-600 dark:text-amber-400 flex items-center gap-0.5 text-[10px]">
-                            <AlertTriangle className="w-3 h-3" /> Needs Review
-                          </span>
-                        )}
+                  {(() => {
+                    const catDisplayVal = isCategoryMatchedInAdmin
+                      ? matchedCategoryName
+                      : suggestion.classification?.primary_category_name;
+                    const catDetail = getFieldConfidenceDetail("primary_category", catDisplayVal);
+                    return (
+                      <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          <span className="min-w-0 break-words leading-tight">Category</span>
+                          <div className="flex flex-wrap items-center gap-1 shrink-0 max-w-full">
+                            {catDetail && (
+                              <AIConfidenceBadge
+                                detail={catDetail}
+                                value={catDisplayVal}
+                                size="sm"
+                              />
+                            )}
+                            {isCategoryMatchedInAdmin ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 text-[10px] whitespace-nowrap">
+                                <Check className="w-3 h-3 shrink-0" /> Configured
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400 flex items-center gap-0.5 text-[10px] whitespace-nowrap">
+                                <AlertTriangle className="w-3 h-3 shrink-0" /> Needs Review
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <p className="font-semibold text-foreground truncate">
+                          {matchedCategoryName || "Needs Review"}
+                        </p>
                       </div>
-                    </div>
-                    <p className="font-semibold text-foreground truncate">
-                      {matchedCategoryName || "Needs Review"}
-                    </p>
-                  </div>
+                    );
+                  })()}
 
                   {/* Subcategory Field */}
-                  <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground gap-1">
-                      <span>Subcategory</span>
-                      <div className="flex items-center gap-1">
-                        {suggestion.field_confidence_details?.["subcategory"] && (
-                          <AIConfidenceBadge
-                            detail={suggestion.field_confidence_details["subcategory"]}
-                            size="sm"
-                          />
-                        )}
-                        {isSubcategoryMatchedInAdmin ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 text-[10px]">
-                            <Check className="w-3 h-3" /> Configured
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground text-[9px]">Optional / Review</span>
-                        )}
+                  {(() => {
+                    const subDisplayVal = editableValues.subcategory_id ? matchedSubcategoryName : "";
+                    const subDetail = getFieldConfidenceDetail("subcategory", subDisplayVal);
+                    return (
+                      <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          <span className="min-w-0 break-words leading-tight">Subcategory</span>
+                          <div className="flex flex-wrap items-center gap-1 shrink-0 max-w-full">
+                            {subDetail && (
+                              <AIConfidenceBadge
+                                detail={subDetail}
+                                value={subDisplayVal}
+                                size="sm"
+                              />
+                            )}
+                            {isSubcategoryMatchedInAdmin ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 text-[10px] whitespace-nowrap">
+                                <Check className="w-3 h-3 shrink-0" /> Configured
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground text-[9px] whitespace-nowrap">Optional / Review</span>
+                            )}
+                          </div>
+                        </div>
+                        <p className="font-semibold text-foreground truncate">
+                          {subDisplayVal || "Not assigned"}
+                        </p>
                       </div>
-                    </div>
-                    <p className="font-semibold text-foreground truncate">
-                      {matchedSubcategoryName || "Not assigned"}
-                    </p>
-                  </div>
+                    );
+                  })()}
 
                   {/* Unit of Measure (UOM) */}
-                  <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground gap-1">
-                      <span>Base UOM</span>
-                      <div className="flex items-center gap-1">
-                        {suggestion.field_confidence_details?.["stock_unit"] && (
-                          <AIConfidenceBadge
-                            detail={suggestion.field_confidence_details["stock_unit"]}
-                            size="sm"
-                          />
-                        )}
-                        {isUomAllowedInAdmin ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 text-[10px]">
-                            <Check className="w-3 h-3" /> Validated
-                          </span>
-                        ) : (
-                          <span className="text-amber-600 dark:text-amber-400 flex items-center gap-0.5 text-[10px]">
-                            <AlertTriangle className="w-3 h-3" /> Needs Review
-                          </span>
-                        )}
+                  {(() => {
+                    const uomDetail = getFieldConfidenceDetail("stock_unit", editableValues.stock_unit);
+                    return (
+                      <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          <span className="min-w-0 break-words leading-tight">Base UOM</span>
+                          <div className="flex flex-wrap items-center gap-1 shrink-0 max-w-full">
+                            {uomDetail && (
+                              <AIConfidenceBadge
+                                detail={uomDetail}
+                                value={editableValues.stock_unit}
+                                size="sm"
+                              />
+                            )}
+                            {isUomAllowedInAdmin ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5 text-[10px] whitespace-nowrap">
+                                <Check className="w-3 h-3 shrink-0" /> Validated
+                              </span>
+                            ) : (
+                              <span className="text-amber-600 dark:text-amber-400 flex items-center gap-0.5 text-[10px] whitespace-nowrap">
+                                <AlertTriangle className="w-3 h-3 shrink-0" /> Needs Review
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <p className="font-semibold text-foreground capitalize truncate">
+                          {editableValues.stock_unit || "Piece"}
+                        </p>
                       </div>
-                    </div>
-                    <p className="font-semibold text-foreground capitalize">
-                      {editableValues.stock_unit || "Piece"}
-                    </p>
-                  </div>
+                    );
+                  })()}
 
                   {/* Packaging & Pack Size */}
-                  <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground gap-1">
-                      <span>Packaging &amp; Pack Size</span>
-                      <div className="flex items-center gap-1">
-                        {suggestion.field_confidence_details?.["pack_size"] && (
-                          <AIConfidenceBadge
-                            detail={suggestion.field_confidence_details["pack_size"]}
-                            size="sm"
-                          />
-                        )}
-                        <Package className="w-3 h-3 text-sky-500" />
+                  {(() => {
+                    const packDetail = getFieldConfidenceDetail("pack_size", editableValues.pack_size);
+                    return (
+                      <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          <span className="min-w-0 break-words leading-tight">Packaging &amp; Pack Size</span>
+                          <div className="flex flex-wrap items-center gap-1 shrink-0 max-w-full">
+                            {packDetail && (
+                              <AIConfidenceBadge
+                                detail={packDetail}
+                                value={editableValues.pack_size}
+                                size="sm"
+                              />
+                            )}
+                            <Package className="w-3 h-3 text-sky-500 shrink-0" />
+                          </div>
+                        </div>
+                        <p className="font-semibold text-foreground truncate">
+                          {editableValues.pack_size
+                            ? `${editableValues.package_type || "Pack"} = ${editableValues.pack_size} ${editableValues.stock_unit || "Units"}`
+                            : editableValues.package_type || "Single Unit"}
+                        </p>
                       </div>
-                    </div>
-                    <p className="font-semibold text-foreground">
-                      {editableValues.pack_size
-                        ? `${editableValues.package_type || "Pack"} = ${editableValues.pack_size} ${editableValues.stock_unit || "Units"}`
-                        : editableValues.package_type || "Single Unit"}
-                    </p>
-                  </div>
+                    );
+                  })()}
 
                   {/* Strength */}
-                  <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground gap-1">
-                      <span>Strength / Dosage</span>
-                      <div className="flex items-center gap-1">
-                        {suggestion.field_confidence_details?.["strength"] && (
-                          <AIConfidenceBadge
-                            detail={suggestion.field_confidence_details["strength"]}
-                            size="sm"
-                          />
-                        )}
-                        <Tag className="w-3 h-3 text-sky-500" />
+                  {(() => {
+                    const strengthDetail = getFieldConfidenceDetail("strength", editableValues.strength);
+                    return (
+                      <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          <span className="min-w-0 break-words leading-tight">Strength / Dosage</span>
+                          <div className="flex flex-wrap items-center gap-1 shrink-0 max-w-full">
+                            {strengthDetail && (
+                              <AIConfidenceBadge
+                                detail={strengthDetail}
+                                value={editableValues.strength}
+                                size="sm"
+                              />
+                            )}
+                            <Tag className="w-3 h-3 text-sky-500 shrink-0" />
+                          </div>
+                        </div>
+                        <p className="font-semibold text-foreground truncate">
+                          {editableValues.strength || "Not identified"}
+                        </p>
                       </div>
-                    </div>
-                    <p className="font-semibold text-foreground">
-                      {editableValues.strength || "Not identified"}
-                    </p>
-                  </div>
+                    );
+                  })()}
 
                   {/* Product Type / Specifications */}
-                  <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground gap-1">
-                      <span>Product Nature</span>
-                      <div className="flex items-center gap-1">
-                        {suggestion.field_confidence_details?.["product_name"] && (
-                          <AIConfidenceBadge
-                            detail={suggestion.field_confidence_details["product_name"]}
-                            size="sm"
-                          />
-                        )}
-                        <Info className="w-3 h-3 text-sky-500" />
+                  {(() => {
+                    const productTypeVal = suggestion.identification?.product_type;
+                    const productTypeDetail = getFieldConfidenceDetail("product_type", productTypeVal);
+                    return (
+                      <div className="p-2.5 rounded-lg bg-muted/40 border border-border/60 space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          <span className="min-w-0 break-words leading-tight">Product Nature</span>
+                          <div className="flex flex-wrap items-center gap-1 shrink-0 max-w-full">
+                            {productTypeDetail && (
+                              <AIConfidenceBadge
+                                detail={productTypeDetail}
+                                value={productTypeVal}
+                                size="sm"
+                              />
+                            )}
+                            <Info className="w-3 h-3 text-sky-500 shrink-0" />
+                          </div>
+                        </div>
+                        <p className="font-semibold text-foreground truncate">
+                          {productTypeVal || "Standard Merchandise"}
+                        </p>
                       </div>
-                    </div>
-                    <p className="font-semibold text-foreground truncate">
-                      {suggestion.identification?.product_type || "Standard Merchandise"}
-                    </p>
-                  </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Multiple Category Matches / Alternatives (Section 18) */}
@@ -740,7 +893,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
                 {showDetailedReview && (
                   <div
                     id="ai-detailed-review-pane"
-                    className="p-3.5 rounded-xl bg-muted/20 border border-border/80 space-y-3 text-xs animate-in fade-in"
+                    className="p-3.5 rounded-xl bg-muted/20 border border-border/80 space-y-3 text-xs"
                   >
                     <div className="flex items-center justify-between border-b border-border/60 pb-2">
                       <div className="flex items-center gap-1.5 font-bold text-foreground">
@@ -769,219 +922,261 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
                     {/* Editable Review Fields */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* Name */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selectedFields.product_name}
+                      {(() => {
+                        const nameDetail = getFieldConfidenceDetail("product_name", editableValues.product_name);
+                        return (
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <label className="min-w-0 text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1.5 cursor-pointer leading-tight">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFields.product_name}
+                                  onChange={(e) =>
+                                    setSelectedFields((p) => ({ ...p, product_name: e.target.checked }))
+                                  }
+                                  className="rounded text-sky-500 shrink-0"
+                                />
+                                <span className="break-words">Product Title</span>
+                              </label>
+                              {nameDetail && (
+                                <AIConfidenceBadge
+                                  detail={nameDetail}
+                                  value={editableValues.product_name}
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+                            <Input
+                              value={editableValues.product_name}
                               onChange={(e) =>
-                                setSelectedFields((p) => ({ ...p, product_name: e.target.checked }))
+                                updateEditableField("product_name", { product_name: e.target.value })
                               }
-                              className="rounded text-sky-500"
+                              className="h-8 text-xs font-semibold bg-background"
                             />
-                            Product Title
-                          </label>
-                          {suggestion.field_confidence_details?.["product_name"] && (
-                            <AIConfidenceBadge
-                              detail={suggestion.field_confidence_details["product_name"]}
-                              size="sm"
-                            />
-                          )}
-                        </div>
-                        <Input
-                          value={editableValues.product_name}
-                          onChange={(e) =>
-                            setEditableValues((p) => ({ ...p, product_name: e.target.value }))
-                          }
-                          className="h-8 text-xs font-semibold bg-background"
-                        />
-                      </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Primary Category */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selectedFields.category}
+                      {(() => {
+                        const catDetail = getFieldConfidenceDetail(
+                          "primary_category",
+                          editableValues.primary_category_id || suggestion.classification?.primary_category_name
+                        );
+                        return (
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <label className="min-w-0 text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1.5 cursor-pointer leading-tight">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFields.category}
+                                  onChange={(e) =>
+                                    setSelectedFields((p) => ({ ...p, category: e.target.checked }))
+                                  }
+                                  className="rounded text-sky-500 shrink-0"
+                                />
+                                <span className="break-words">Admin Category</span>
+                              </label>
+                              {catDetail && (
+                                <AIConfidenceBadge
+                                  detail={catDetail}
+                                  value={editableValues.primary_category_id || suggestion.classification?.primary_category_name}
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+                            <select
+                              value={editableValues.primary_category_id}
                               onChange={(e) =>
-                                setSelectedFields((p) => ({ ...p, category: e.target.checked }))
+                                updateEditableField(
+                                  "primary_category",
+                                  {
+                                    primary_category_id: e.target.value,
+                                    subcategory_id: "",
+                                  },
+                                  ["subcategory"]
+                                )
                               }
-                              className="rounded text-sky-500"
-                            />
-                            Admin Category
-                          </label>
-                          {suggestion.field_confidence_details?.["primary_category"] && (
-                            <AIConfidenceBadge
-                              detail={suggestion.field_confidence_details["primary_category"]}
-                              size="sm"
-                            />
-                          )}
-                        </div>
-                        <select
-                          value={editableValues.primary_category_id}
-                          onChange={(e) =>
-                            setEditableValues((p) => ({
-                              ...p,
-                              primary_category_id: e.target.value,
-                              subcategory_id: "",
-                            }))
-                          }
-                          className="h-8 w-full text-xs font-medium bg-background border border-input rounded-md px-2"
-                        >
-                          <option value="">-- Select Configured Category --</option>
-                          {categoryContext.allowedPrimaryCategories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                              className="h-8 w-full text-xs font-medium bg-background border border-input rounded-md px-2"
+                            >
+                              <option value="">-- Select Configured Category --</option>
+                              {categoryContext.allowedPrimaryCategories.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })()}
 
                       {/* Subcategory */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selectedFields.subcategory}
+                      {(() => {
+                        const subDetail = getFieldConfidenceDetail("subcategory", editableValues.subcategory_id);
+                        return (
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <label className="min-w-0 text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1.5 cursor-pointer leading-tight">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFields.subcategory}
+                                  onChange={(e) =>
+                                    setSelectedFields((p) => ({ ...p, subcategory: e.target.checked }))
+                                  }
+                                  className="rounded text-sky-500 shrink-0"
+                                />
+                                <span className="break-words">Subcategory</span>
+                              </label>
+                              {subDetail && (
+                                <AIConfidenceBadge
+                                  detail={subDetail}
+                                  value={editableValues.subcategory_id}
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+                            <select
+                              value={editableValues.subcategory_id}
                               onChange={(e) =>
-                                setSelectedFields((p) => ({ ...p, subcategory: e.target.checked }))
+                                updateEditableField("subcategory", { subcategory_id: e.target.value })
                               }
-                              className="rounded text-sky-500"
-                            />
-                            Subcategory
-                          </label>
-                          {suggestion.field_confidence_details?.["subcategory"] && (
-                            <AIConfidenceBadge
-                              detail={suggestion.field_confidence_details["subcategory"]}
-                              size="sm"
-                            />
-                          )}
-                        </div>
-                        <select
-                          value={editableValues.subcategory_id}
-                          onChange={(e) =>
-                            setEditableValues((p) => ({ ...p, subcategory_id: e.target.value }))
-                          }
-                          disabled={!editableValues.primary_category_id}
-                          className="h-8 w-full text-xs font-medium bg-background border border-input rounded-md px-2 disabled:opacity-50"
-                        >
-                          <option value="">-- None / Select Subcategory --</option>
-                          {(categoryContext.allowedSubcategories || [])
-                            .filter(
-                              (s) => !s.parentId || s.parentId === editableValues.primary_category_id
-                            )
-                            .map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
+                              disabled={!editableValues.primary_category_id}
+                              className="h-8 w-full text-xs font-medium bg-background border border-input rounded-md px-2 disabled:opacity-50"
+                            >
+                              <option value="">-- None / Select Subcategory --</option>
+                              {(categoryContext.allowedSubcategories || [])
+                                .filter(
+                                  (s) => !s.parentId || s.parentId === editableValues.primary_category_id
+                                )
+                                .map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        );
+                      })()}
 
                       {/* Base Unit */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selectedFields.uom}
-                              onChange={(e) => setSelectedFields((p) => ({ ...p, uom: e.target.checked }))}
-                              className="rounded text-sky-500"
+                      {(() => {
+                        const uomDetail = getFieldConfidenceDetail("stock_unit", editableValues.stock_unit);
+                        return (
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <label className="min-w-0 text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1.5 cursor-pointer leading-tight">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFields.uom}
+                                  onChange={(e) => setSelectedFields((p) => ({ ...p, uom: e.target.checked }))}
+                                  className="rounded text-sky-500 shrink-0"
+                                />
+                                <span className="break-words">Base UOM (Stock Unit)</span>
+                              </label>
+                              {uomDetail && (
+                                <AIConfidenceBadge
+                                  detail={uomDetail}
+                                  value={editableValues.stock_unit}
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+                            <Input
+                              value={editableValues.stock_unit}
+                              onChange={(e) =>
+                                updateEditableField("stock_unit", { stock_unit: e.target.value })
+                              }
+                              placeholder="e.g. tablet, bottle, piece"
+                              className="h-8 text-xs bg-background capitalize"
                             />
-                            Base UOM (Stock Unit)
-                          </label>
-                          {suggestion.field_confidence_details?.["stock_unit"] && (
-                            <AIConfidenceBadge
-                              detail={suggestion.field_confidence_details["stock_unit"]}
-                              size="sm"
-                            />
-                          )}
-                        </div>
-                        <Input
-                          value={editableValues.stock_unit}
-                          onChange={(e) =>
-                            setEditableValues((p) => ({ ...p, stock_unit: e.target.value }))
-                          }
-                          placeholder="e.g. tablet, bottle, piece"
-                          className="h-8 text-xs bg-background capitalize"
-                        />
-                      </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Packaging & Pack Size */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selectedFields.packaging}
-                              onChange={(e) =>
-                                setSelectedFields((p) => ({ ...p, packaging: e.target.checked }))
-                              }
-                              className="rounded text-sky-500"
-                            />
-                            Packaging &amp; Units Per Pack
-                          </label>
-                          {suggestion.field_confidence_details?.["pack_size"] && (
-                            <AIConfidenceBadge
-                              detail={suggestion.field_confidence_details["pack_size"]}
-                              size="sm"
-                            />
-                          )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <Input
-                            value={editableValues.package_type}
-                            onChange={(e) =>
-                              setEditableValues((p) => ({ ...p, package_type: e.target.value }))
-                            }
-                            placeholder="Package (e.g. Box)"
-                            className="h-8 text-xs bg-background"
-                          />
-                          <Input
-                            type="number"
-                            value={editableValues.pack_size}
-                            onChange={(e) =>
-                              setEditableValues((p) => ({ ...p, pack_size: e.target.value }))
-                            }
-                            placeholder="Units (e.g. 20)"
-                            className="h-8 text-xs bg-background"
-                          />
-                        </div>
-                      </div>
+                      {(() => {
+                        const packDetail = getFieldConfidenceDetail("pack_size", editableValues.pack_size);
+                        return (
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <label className="min-w-0 text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1.5 cursor-pointer leading-tight">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFields.packaging}
+                                  onChange={(e) =>
+                                    setSelectedFields((p) => ({ ...p, packaging: e.target.checked }))
+                                  }
+                                  className="rounded text-sky-500 shrink-0"
+                                />
+                                <span className="break-words">Packaging &amp; Units Per Pack</span>
+                              </label>
+                              {packDetail && (
+                                <AIConfidenceBadge
+                                  detail={packDetail}
+                                  value={editableValues.pack_size}
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <Input
+                                value={editableValues.package_type}
+                                onChange={(e) =>
+                                  updateEditableField("pack_size", { package_type: e.target.value })
+                                }
+                                placeholder="Package (e.g. Box)"
+                                className="h-8 text-xs bg-background"
+                              />
+                              <Input
+                                type="number"
+                                value={editableValues.pack_size}
+                                onChange={(e) =>
+                                  updateEditableField("pack_size", { pack_size: e.target.value })
+                                }
+                                placeholder="Units (e.g. 20)"
+                                className="h-8 text-xs bg-background"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Strength */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={selectedFields.strength}
+                      {(() => {
+                        const strengthDetail = getFieldConfidenceDetail("strength", editableValues.strength);
+                        return (
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <label className="min-w-0 text-[10px] font-bold text-muted-foreground uppercase flex items-center gap-1.5 cursor-pointer leading-tight">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFields.strength}
+                                  onChange={(e) =>
+                                    setSelectedFields((p) => ({ ...p, strength: e.target.checked }))
+                                  }
+                                  className="rounded text-sky-500 shrink-0"
+                                />
+                                <span className="break-words">Strength Formulation</span>
+                              </label>
+                              {strengthDetail && (
+                                <AIConfidenceBadge
+                                  detail={strengthDetail}
+                                  value={editableValues.strength}
+                                  size="sm"
+                                />
+                              )}
+                            </div>
+                            <Input
+                              value={editableValues.strength}
                               onChange={(e) =>
-                                setSelectedFields((p) => ({ ...p, strength: e.target.checked }))
+                                updateEditableField("strength", { strength: e.target.value })
                               }
-                              className="rounded text-sky-500"
+                              placeholder="Strength (e.g. 500mg)"
+                              className="h-8 text-xs bg-background"
                             />
-                            Strength Formulation
-                          </label>
-                          {suggestion.field_confidence_details?.["strength"] && (
-                            <AIConfidenceBadge
-                              detail={suggestion.field_confidence_details["strength"]}
-                              size="sm"
-                            />
-                          )}
-                        </div>
-                        <Input
-                          value={editableValues.strength}
-                          onChange={(e) =>
-                            setEditableValues((p) => ({ ...p, strength: e.target.value }))
-                          }
-                          placeholder="Strength (e.g. 500mg)"
-                          className="h-8 text-xs bg-background"
-                        />
-                      </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 )}
@@ -1008,6 +1203,7 @@ export const AIProductIntelligenceAssistant = forwardRef<AIProductIntelligenceAs
                       size="sm"
                       onClick={() => {
                         setSuggestion(null);
+                        setEditedFields({});
                         if (onDismiss) onDismiss();
                       }}
                       className="h-8 text-xs text-muted-foreground hover:text-foreground"

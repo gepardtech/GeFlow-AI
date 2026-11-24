@@ -34,14 +34,16 @@ const ChartTooltip = ({ active, payload, label, valuePrefix = "", valueSuffix = 
   );
 };
 
-const StatCard = ({ label, value, sub, subClass = "text-emerald-500", icon: Icon, iconClass, accent, onClick }: any) => (
+const StatCard = ({ label, value, sub, subClass = "text-emerald-500", icon: Icon, iconClass, iconBg = "bg-sky-500/15", accent = "card-glow-sky", delayClass = "stagger-1", onClick }: any) => (
   <button
     onClick={onClick}
-    className={`text-left bg-card border border-border rounded-2xl p-5 transition-all hover:-translate-y-1 hover:shadow-xl ${accent} cursor-pointer w-full`}
+    className={`text-left glass-card ${accent} animate-enter ${delayClass} p-5 cursor-pointer w-full group`}
   >
     <div className="flex items-start justify-between mb-3">
       <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{label}</p>
-      <Icon className={`h-4 w-4 ${iconClass}`} />
+      <div className={`h-8 w-8 rounded-xl ${iconBg} flex items-center justify-center group-hover:scale-110 transition-transform`}>
+        <Icon className={`h-4 w-4 ${iconClass}`} />
+      </div>
     </div>
     <p className="text-2xl font-bold">{value}</p>
     <p className={`text-[10px] font-bold tracking-widest mt-1 ${subClass}`}>{sub}</p>
@@ -95,7 +97,11 @@ const Admin = () => {
     let userProfiles: any[] = prof || [];
     if (!prof || prof.length === 0) {
       try {
-        const uRes = await fetch("/api/admin/users-overview");
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        const uRes = await fetch("/api/admin/users-overview", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (uRes.ok) {
           const uJson = await uRes.json();
           if (uJson.success && Array.isArray(uJson.users) && uJson.users.length > 0) {
@@ -183,18 +189,34 @@ const Admin = () => {
   if (!isAdmin) return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Checking access...</div>;
 
   // Real metrics
+  const resolvePlanPrice = (plan?: string | null) => {
+    const p = String(plan || "free").toLowerCase();
+    if (p.includes("lifetime") || p === "unlimited" || p === "free") return 0;
+    if (p.includes("standard")) return PLAN_PRICES.standard;
+    if (p.includes("premium")) return PLAN_PRICES.premium;
+    return PLAN_PRICES[p] ?? 0;
+  };
   const totalUsers = users.length;
-  const activeUsers = users.filter((u) => Date.now() - new Date(u.created_at).getTime() < 24 * 60 * 60 * 1000).length;
-  const newSignups = users.filter((u) => Date.now() - new Date(u.created_at).getTime() < 7 * 24 * 60 * 60 * 1000).length;
-  const mrr = users.reduce((sum, u) => sum + (PLAN_PRICES[u.plan] ?? 0), 0);
+  const activeUsers = users.filter((u) => Date.now() - new Date(u.created_at || 0).getTime() < 24 * 60 * 60 * 1000).length;
+  const newSignups = users.filter((u) => Date.now() - new Date(u.created_at || 0).getTime() < 7 * 24 * 60 * 60 * 1000).length;
+  const mrr = users.reduce((sum, u) => sum + resolvePlanPrice(u.plan), 0);
   const totalAiUsage = users.reduce((sum, u) => sum + (u.usage ?? 0), 0);
   const unreadTickets = submissions.filter((s) => !s.is_read).length;
 
   const planDist = {
-    free: users.filter((u) => u.plan === "free").length,
-    standard: users.filter((u) => u.plan === "standard").length,
-    premium: users.filter((u) => u.plan === "premium").length,
-    unlimited: users.filter((u) => u.plan === "unlimited" || u.plan === "lifetime").length,
+    free: users.filter((u) => !u.plan || String(u.plan).toLowerCase() === "free").length,
+    standard: users.filter((u) => {
+      const p = String(u.plan || "").toLowerCase();
+      return p.includes("standard") && !p.includes("lifetime");
+    }).length,
+    premium: users.filter((u) => {
+      const p = String(u.plan || "").toLowerCase();
+      return p.includes("premium") && !p.includes("lifetime");
+    }).length,
+    unlimited: users.filter((u) => {
+      const p = String(u.plan || "").toLowerCase();
+      return p === "unlimited" || p.includes("lifetime");
+    }).length,
   };
   const planTotal = Math.max(1, Object.values(planDist).reduce((a, b) => a + b, 0));
 
@@ -206,7 +228,7 @@ const Admin = () => {
     day.setHours(0, 0, 0, 0);
     const next = new Date(day); next.setDate(next.getDate() + 1);
     const v = users.filter((u) => {
-      const t = new Date(u.created_at).getTime();
+      const t = new Date(u.created_at || 0).getTime();
       return t >= day.getTime() && t < next.getTime();
     }).reduce((s, u) => s + (u.usage ?? 0) + 1, 0);
     return { d: dayLabels[day.getDay()], v };
@@ -217,9 +239,9 @@ const Admin = () => {
     const d = new Date(); d.setMonth(d.getMonth() - (5 - i));
     const m = d.toLocaleString("default", { month: "short" });
     const v = users.filter((u) => {
-      const ud = new Date(u.created_at);
+      const ud = new Date(u.created_at || 0);
       return ud.getMonth() === d.getMonth() && ud.getFullYear() === d.getFullYear();
-    }).reduce((s, u) => s + (PLAN_PRICES[u.plan] ?? 0), 0);
+    }).reduce((s, u) => s + resolvePlanPrice(u.plan), 0);
     return { m, v };
   });
 
@@ -237,7 +259,7 @@ const Admin = () => {
   // Top 5 businesses by composite engagement: listings + AI usage (real businesses table)
   const topBusinesses = [...businesses]
     .map((b) => ({
-      name: b.business_name,
+      name: b.business_name || "Unnamed Store",
       score: (b.listed_products ?? 0) * 2 + (b.usage ?? 0),
       listings: b.listed_products ?? 0,
       usage: b.usage ?? 0,
@@ -258,17 +280,22 @@ const Admin = () => {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
-        <StatCard label="TOTAL USERS" value={totalUsers.toLocaleString()} sub={`▲ +${newSignups} THIS WEEK`} icon={Users} iconClass="text-blue-400" accent="hover:shadow-blue-500/20" onClick={() => navigate("/admin/users")} />
-        <StatCard label="ACTIVE USERS (24H)" value={activeUsers.toString()} sub="LIVE" icon={Monitor} iconClass="text-emerald-400" accent="hover:shadow-emerald-500/20" onClick={() => navigate("/admin/users?filter=active")} />
-        <StatCard label="MRR" value={`$${mrr.toLocaleString()}`} sub={mrr > 0 ? "STABLE" : "NO REVENUE"} subClass={mrr > 0 ? "text-emerald-500" : "text-muted-foreground"} icon={DollarSign} iconClass="text-amber-400" accent="hover:shadow-amber-500/20" onClick={() => navigate("/admin/billing")} />
-        <StatCard label="AI USAGE (CALLS)" value={totalAiUsage.toLocaleString()} sub="OPTIMIZED" icon={Zap} iconClass="text-purple-400" accent="hover:shadow-purple-500/20" onClick={() => navigate("/admin/analytics")} />
-        <StatCard label="SYSTEM HEALTH" value="99.98%" sub="OPERATIONAL" icon={Activity} iconClass="text-blue-400" accent="hover:shadow-sky-500/20" onClick={() => navigate("/admin/analytics")} />
-        <StatCard label="SUPPORT TICKETS" value={submissions.length.toString()} sub={`${unreadTickets} UNREAD`} subClass={unreadTickets > 0 ? "text-rose-500" : "text-muted-foreground"} icon={MessageSquare} iconClass="text-rose-400" accent="hover:shadow-rose-500/20" onClick={() => navigate("/admin/support")} />
+        <StatCard label="TOTAL USERS" value={totalUsers.toLocaleString()} sub={`▲ +${newSignups} THIS WEEK`} icon={Users} iconClass="text-sky-500" iconBg="bg-sky-500/15" accent="card-glow-sky" delayClass="stagger-1" onClick={() => navigate("/admin/users")} />
+        <StatCard label="ACTIVE USERS (24H)" value={activeUsers.toString()} sub="LIVE" icon={Monitor} iconClass="text-emerald-500" iconBg="bg-emerald-500/15" accent="card-glow-emerald" delayClass="stagger-2" onClick={() => navigate("/admin/users?filter=active")} />
+        <StatCard label="MRR" value={`$${mrr.toLocaleString()}`} sub={mrr > 0 ? "STABLE" : "NO REVENUE"} subClass={mrr > 0 ? "text-emerald-500" : "text-muted-foreground"} icon={DollarSign} iconClass="text-amber-500" iconBg="bg-amber-500/15" accent="card-glow-amber" delayClass="stagger-3" onClick={() => navigate("/admin/billing")} />
+        <StatCard label="AI USAGE (CALLS)" value={totalAiUsage.toLocaleString()} sub="OPTIMIZED" icon={Zap} iconClass="text-violet-500" iconBg="bg-violet-500/15" accent="card-glow-violet" delayClass="stagger-4" onClick={() => navigate("/admin/analytics")} />
+        <StatCard label="SYSTEM HEALTH" value="99.98%" sub="OPERATIONAL" icon={Activity} iconClass="text-indigo-500" iconBg="bg-indigo-500/15" accent="card-glow-indigo" delayClass="stagger-5" onClick={() => navigate("/admin/analytics")} />
+        <StatCard label="SUPPORT TICKETS" value={submissions.length.toString()} sub={`${unreadTickets} UNREAD`} subClass={unreadTickets > 0 ? "text-rose-500" : "text-muted-foreground"} icon={MessageSquare} iconClass="text-rose-500" iconBg="bg-rose-500/15" accent="card-glow-rose" delayClass="stagger-6" onClick={() => navigate("/admin/support")} />
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6 mb-6">
-        <div className="bg-card border border-border rounded-2xl p-6 hover:shadow-lg hover:shadow-purple-500/10 transition-all">
-          <h3 className="font-bold text-base mb-4 inline-flex items-center gap-2">AI Activity (Last 7 Days) <Zap className="h-4 w-4 text-purple-400" /></h3>
+        <div className="premium-card card-glow-violet p-6 group">
+          <h3 className="font-bold text-base mb-4 inline-flex items-center gap-2">
+            <span className="h-8 w-8 rounded-xl bg-violet-500/15 text-violet-500 inline-flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Zap className="h-4 w-4" />
+            </span>
+            AI Activity (Last 7 Days)
+          </h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={aiData} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
@@ -280,8 +307,13 @@ const Admin = () => {
             </ResponsiveContainer>
           </div>
         </div>
-        <div className="bg-card border border-border rounded-2xl p-6 hover:shadow-lg hover:shadow-emerald-500/10 transition-all">
-          <h3 className="font-bold text-base mb-4 inline-flex items-center gap-2">Revenue Velocity (6 Months) <DollarSign className="h-4 w-4 text-emerald-400" /></h3>
+        <div className="premium-card card-glow-emerald p-6 group">
+          <h3 className="font-bold text-base mb-4 inline-flex items-center gap-2">
+            <span className="h-8 w-8 rounded-xl bg-emerald-500/15 text-emerald-500 inline-flex items-center justify-center group-hover:scale-110 transition-transform">
+              <DollarSign className="h-4 w-4" />
+            </span>
+            Revenue Velocity (6 Months)
+          </h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={revData} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
@@ -304,13 +336,15 @@ const Admin = () => {
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Plan Distribution — interactive pie */}
         <div onClick={() => navigate("/admin/billing")} role="button" tabIndex={0}
-          className="text-left bg-card border border-border rounded-2xl p-6 hover:shadow-xl hover:shadow-violet-500/15 hover:-translate-y-1 transition-all cursor-pointer">
+          className="text-left premium-card card-glow-violet p-6 cursor-pointer group">
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="font-bold text-base">Plan Distribution</h3>
               <p className="text-xs text-muted-foreground">Mix of active subscriptions</p>
             </div>
-            <CreditCard className="h-4 w-4 text-violet-500" />
+            <div className="h-9 w-9 rounded-xl bg-violet-500/15 text-violet-500 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <CreditCard className="h-4 w-4" />
+            </div>
           </div>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -333,13 +367,15 @@ const Admin = () => {
 
         {/* User Growth Engine — area chart */}
         <div onClick={() => navigate("/admin/users")} role="button" tabIndex={0}
-          className="text-left bg-card border border-border rounded-2xl p-6 hover:shadow-xl hover:shadow-blue-500/15 hover:-translate-y-1 transition-all cursor-pointer">
+          className="text-left premium-card card-glow-sky p-6 cursor-pointer group">
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="font-bold text-base">User Growth Engine</h3>
               <p className="text-xs text-muted-foreground">Signups · last 7 days</p>
             </div>
-            <Users className="h-4 w-4 text-blue-500" />
+            <div className="h-9 w-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Users className="h-4 w-4" />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3 mb-3">
             <div className="bg-blue-500/5 rounded-xl p-3">
@@ -370,13 +406,15 @@ const Admin = () => {
 
         {/* Top Business Engagement — top 5 by listings + AI usage */}
         <div onClick={() => navigate("/admin/businesses")} role="button" tabIndex={0}
-          className="text-left bg-card border border-border rounded-2xl p-6 hover:shadow-xl hover:shadow-amber-500/15 hover:-translate-y-1 transition-all cursor-pointer">
+          className="text-left premium-card card-glow-amber p-6 cursor-pointer group">
           <div className="flex items-center justify-between mb-3">
             <div>
               <h3 className="font-bold text-base">Top Business Engagement</h3>
               <p className="text-xs text-muted-foreground">Top 5 by listings · sells · margin</p>
             </div>
-            <Building2 className="h-4 w-4 text-amber-500" />
+            <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Building2 className="h-4 w-4" />
+            </div>
           </div>
           {topBusinesses.length === 0 ? (
             <div className="h-56 flex items-center justify-center text-xs text-muted-foreground">No businesses yet</div>
@@ -402,10 +440,10 @@ const Admin = () => {
         onClick={() => navigate("/admin/logs")}
         role="button"
         tabIndex={0}
-        className="mt-6 bg-gradient-to-r from-sky-500/10 via-primary/5 to-purple-500/10 border border-primary/20 rounded-2xl p-5 hover:shadow-lg hover:shadow-primary/10 transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+        className="mt-6 glass-card card-glow-sky bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-violet-500/10 border border-sky-500/25 p-5 cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group"
       >
         <div className="flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
             <ScrollText className="h-5 w-5" />
           </div>
           <div>
@@ -427,27 +465,27 @@ const Admin = () => {
             e.stopPropagation();
             navigate("/admin/logs");
           }}
-          className="text-xs font-bold text-primary hover:underline flex items-center gap-1.5 flex-shrink-0 bg-background px-3 py-1.5 rounded-xl border border-border shadow-2xs"
+          className="cta-btn bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center gap-1.5 flex-shrink-0 px-4 py-2 rounded-xl shadow-md shadow-sky-500/20"
         >
           Open Logs Console →
         </button>
       </div>
 
       {!loading && submissions.length > 0 && (
-        <div className="mt-6 bg-card border border-border rounded-2xl p-6 hover:shadow-lg hover:shadow-primary/10 transition-all">
+        <div className="mt-6 premium-card card-glow-indigo p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-bold text-lg">Recent Messages</h3>
-            <button onClick={() => navigate("/admin/support")} className="text-xs font-bold text-sky-500 hover:underline">View all →</button>
+            <button onClick={() => navigate("/admin/support")} className="cta-btn-outline text-xs font-bold text-sky-600 dark:text-sky-400 px-3 py-1.5 rounded-xl border border-border">View all →</button>
           </div>
           <div className="space-y-2">
             {submissions.slice(0, 3).map((s) => (
               <div key={s.id} className="flex items-start gap-3 p-3 rounded-xl bg-muted/30 hover:bg-muted/60 transition-colors">
-                <MessageSquare className="h-4 w-4 text-primary mt-0.5" />
+                <MessageSquare className="h-4 w-4 text-sky-500 mt-0.5" />
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-sm">{s.name} <span className="text-muted-foreground font-normal">• {s.email}</span></p>
                   <p className="text-xs text-muted-foreground truncate">{s.message}</p>
                 </div>
-                {!s.is_read && <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">NEW</span>}
+                {!s.is_read && <span className="text-[10px] font-bold text-sky-600 dark:text-sky-400 bg-sky-500/15 px-2 py-0.5 rounded-full">NEW</span>}
               </div>
             ))}
           </div>

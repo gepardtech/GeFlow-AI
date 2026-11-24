@@ -74,11 +74,20 @@ export class AgentAuditService {
   }
 
   private persistLedger(): void {
+    if (process.env.VITEST) return;
     try {
       fs.writeFileSync(AUDIT_LEDGER_FILE, JSON.stringify(this.ledger, null, 2), "utf-8");
     } catch (e) {
       console.error("[AgentAuditService] Failed to persist audit ledger to disk:", e);
     }
+  }
+
+  private scrubStringSecrets(val: string): string {
+    return val
+      .replace(/AIza[0-9A-Za-z_-]{15,}/g, "[REDACTED_API_KEY]")
+      .replace(/sk-[0-9A-Za-z_-]{16,}/g, "[REDACTED_API_KEY]")
+      .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+      .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?/g, "[REDACTED_JWT]");
   }
 
   /**
@@ -87,15 +96,20 @@ export class AgentAuditService {
   private sanitizeMetadata(data?: Record<string, any>): Record<string, any> {
     if (!data || typeof data !== "object") return {};
     const sanitized: Record<string, any> = {};
-    const sensitiveKeys = ["password", "secret", "token", "authorization", "key", "access_token"];
+    const sensitiveKeys = ["password", "secret", "token", "authorization", "key", "access_token", "cookie", "credential"];
+
+    const sanitizeVal = (val: any): any => {
+      if (typeof val === "string") return this.scrubStringSecrets(val);
+      if (Array.isArray(val)) return val.map((item) => sanitizeVal(item));
+      if (val && typeof val === "object") return this.sanitizeMetadata(val);
+      return val;
+    };
 
     for (const [k, v] of Object.entries(data)) {
       if (sensitiveKeys.some((s) => k.toLowerCase().includes(s))) {
         sanitized[k] = "[REDACTED]";
-      } else if (v && typeof v === "object" && !Array.isArray(v)) {
-        sanitized[k] = this.sanitizeMetadata(v);
       } else {
-        sanitized[k] = v;
+        sanitized[k] = sanitizeVal(v);
       }
     }
     return sanitized;
@@ -254,6 +268,94 @@ export class AgentAuditService {
     const total = records.length;
     const offset = Math.max(0, filter.offset || 0);
     const limit = Math.min(100, Math.max(1, filter.limit || 50));
+    const paginated = records.slice(offset, offset + limit);
+
+    return {
+      events: paginated,
+      total,
+      offset,
+      limit,
+    };
+  }
+
+  /**
+   * Cross-organization platform admin query for Agent Management audit inspection.
+   * Requires verified platform admin authorization enforced by the caller/router.
+   */
+  public getPlatformAuditEvents(filter: {
+    business_id?: string;
+    agent_id?: string;
+    category_id?: string;
+    execution_id?: string;
+    event_category?: AuditEventCategory;
+    event_type?: string;
+    actor_id?: string;
+    result_status?: string;
+    start_date?: string;
+    end_date?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }): { events: AgentAuditEventRecord[]; total: number; offset: number; limit: number } {
+    let records = [...this.ledger];
+
+    if (filter.business_id) {
+      records = records.filter((r) => r.business_id === filter.business_id);
+    }
+    if (filter.agent_id) {
+      const cleanAgent = filter.agent_id.trim().toUpperCase();
+      records = records.filter((r) => (r.agent_id || "").toUpperCase() === cleanAgent);
+    }
+    if (filter.category_id) {
+      const cleanCat = filter.category_id.trim().toUpperCase();
+      records = records.filter((r) => (r.category_id || "").toUpperCase() === cleanCat);
+    }
+    if (filter.execution_id) {
+      records = records.filter((r) => r.execution_id === filter.execution_id);
+    }
+    if (filter.event_category) {
+      records = records.filter((r) => r.event_category === filter.event_category);
+    }
+    if (filter.event_type) {
+      records = records.filter((r) => r.event_type === filter.event_type);
+    }
+    if (filter.actor_id) {
+      records = records.filter((r) => r.actor_id === filter.actor_id);
+    }
+    if (filter.result_status) {
+      records = records.filter((r) => r.result_status === filter.result_status);
+    }
+    if (filter.start_date) {
+      const startMs = new Date(filter.start_date).getTime();
+      if (!Number.isNaN(startMs)) {
+        records = records.filter((r) => new Date(r.event_timestamp).getTime() >= startMs);
+      }
+    }
+    if (filter.end_date) {
+      const endMs = new Date(filter.end_date).getTime();
+      if (!Number.isNaN(endMs)) {
+        records = records.filter((r) => new Date(r.event_timestamp).getTime() <= endMs);
+      }
+    }
+    if (filter.search) {
+      const q = filter.search.toLowerCase().trim();
+      records = records.filter(
+        (r) =>
+          (r.agent_id || "").toLowerCase().includes(q) ||
+          (r.action || "").toLowerCase().includes(q) ||
+          (r.actor_email || "").toLowerCase().includes(q) ||
+          (r.actor_id || "").toLowerCase().includes(q) ||
+          (r.business_id || "").toLowerCase().includes(q) ||
+          (r.event_type || "").toLowerCase().includes(q) ||
+          (r.correlation_id || "").toLowerCase().includes(q)
+      );
+    }
+
+    records.sort((a, b) => new Date(b.event_timestamp).getTime() - new Date(a.event_timestamp).getTime());
+
+    const total = records.length;
+    const offset = Math.max(0, filter.offset || 0);
+    const limit = Math.min(200, Math.max(1, filter.limit || 50));
     const paginated = records.slice(offset, offset + limit);
 
     return {

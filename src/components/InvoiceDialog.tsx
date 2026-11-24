@@ -164,15 +164,15 @@ const InvoiceDialog = ({ open, onClose, onContinue, invoice }: Props) => {
             </div>
             <div className="border-t border-border pt-3 flex justify-between items-center">
               <span className="font-bold">Total Paid</span>
-              <span className="text-2xl font-bold text-primary">{cur}{invoice.total.toFixed(2)}</span>
+              <span className="text-2xl font-bold text-sky-600 dark:text-sky-400">{cur}{invoice.total.toFixed(2)}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Button onClick={handleDownload} variant="outline" className="h-12 font-bold gap-2">
+            <Button onClick={handleDownload} variant="outline" className="h-12 font-bold gap-2 cta-btn-outline rounded-xl">
               <Download className="h-4 w-4" /> Download PDF
             </Button>
-            <Button onClick={onContinue} className="h-12 font-bold gap-2 bg-primary text-primary-foreground hover:bg-primary/90">
+            <Button onClick={onContinue} className="h-12 font-bold gap-2 cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 rounded-xl">
               Continue <ArrowRight className="h-4 w-4" />
             </Button>
           </div>

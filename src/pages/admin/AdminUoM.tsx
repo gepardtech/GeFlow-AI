@@ -504,7 +504,7 @@ export default function AdminUoM() {
               size="sm"
               onClick={loadUoms}
               disabled={loading}
-              className="h-9 text-xs gap-1.5"
+              className="cta-btn-outline h-9 text-xs gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
@@ -512,7 +512,7 @@ export default function AdminUoM() {
             <Button
               onClick={() => openCreateModal()}
               size="sm"
-              className="h-9 text-xs gap-1.5 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs"
+              className="cta-btn h-9 text-xs gap-1.5 font-semibold bg-sky-500 hover:bg-sky-600 text-white shadow-md shadow-sky-500/25"
             >
               <Plus className="w-4 h-4" />
               <span>+ Add UoM</span>
@@ -523,10 +523,10 @@ export default function AdminUoM() {
         {/* 3. Realtime Statistics Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* Card 1: Total UoMs */}
-          <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs space-y-1">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 group rounded-xl p-4 space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Total UoMs</span>
-              <div className="h-7 w-7 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                 <Boxes className="h-4 w-4" />
               </div>
             </div>
@@ -537,10 +537,10 @@ export default function AdminUoM() {
           </div>
 
           {/* Card 2: Main UoMs */}
-          <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs space-y-1">
+          <div className="glass-card card-glow-violet animate-enter stagger-2 group rounded-xl p-4 space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Main UoMs</span>
-              <div className="h-7 w-7 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                 <FolderTree className="h-4 w-4" />
               </div>
             </div>
@@ -551,10 +551,10 @@ export default function AdminUoM() {
           </div>
 
           {/* Card 3: Sub UoMs */}
-          <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs space-y-1">
+          <div className="glass-card card-glow-emerald animate-enter stagger-3 group rounded-xl p-4 space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Sub UoMs</span>
-              <div className="h-7 w-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                 <Package className="h-4 w-4" />
               </div>
             </div>
@@ -565,10 +565,10 @@ export default function AdminUoM() {
           </div>
 
           {/* Card 4: Business Categories */}
-          <div className="rounded-xl border border-border/80 bg-card p-4 shadow-2xs space-y-1">
+          <div className="glass-card card-glow-amber animate-enter stagger-4 group rounded-xl p-4 space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Business Categories</span>
-              <div className="h-7 w-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <div className="h-7 w-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                 <Building2 className="h-4 w-4" />
               </div>
             </div>
@@ -580,7 +580,7 @@ export default function AdminUoM() {
         </div>
 
         {/* 4. Controls: Search, Filters & View Toggle */}
-        <div className="rounded-xl border border-border/80 bg-card p-3 sm:p-4 shadow-2xs space-y-3">
+        <div className="premium-card card-glow-indigo rounded-xl p-3 sm:p-4 space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {/* Left: Search input */}
             <div className="relative flex-1 min-w-[240px]">
@@ -719,9 +719,9 @@ export default function AdminUoM() {
 
         {/* Bulk Action Bar (when selected) */}
         {selectedIds.size > 0 && (
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-primary/10 border border-primary/20 animate-in fade-in-50 duration-200">
-            <div className="flex items-center gap-2 text-xs font-semibold text-primary">
-              <span className="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px]">
+          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-sky-500/10 border border-sky-500/25 animate-enter">
+            <div className="flex items-center gap-2 text-xs font-semibold text-sky-600 dark:text-sky-400">
+              <span className="h-5 w-5 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px]">
                 {selectedIds.size}
               </span>
               <span>UoMs selected</span>
@@ -768,7 +768,7 @@ export default function AdminUoM() {
         )}
 
         {/* 5. Main UoM Tree / List Table */}
-        <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-2xs">
+        <div className="premium-card card-glow-sky rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -1348,7 +1348,7 @@ export default function AdminUoM() {
                 type="submit"
                 size="sm"
                 disabled={submitting}
-                className="h-8 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
+                className="cta-btn h-8 text-xs font-semibold bg-sky-500 hover:bg-sky-600 text-white"
               >
                 {submitting ? "Saving..." : editingUom ? "Update UoM" : "Create UoM"}
               </Button>
@@ -1581,7 +1581,7 @@ export default function AdminUoM() {
               size="sm"
               onClick={handleApplyBulkCategories}
               disabled={selectedBulkCategories.length === 0}
-              className="h-8 text-xs font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
+              className="cta-btn h-8 text-xs font-semibold bg-sky-500 hover:bg-sky-600 text-white"
             >
               Appoint Categories
             </Button>

@@ -667,28 +667,26 @@ export function requireOrgCategoryAuth(options: {
       const userHeader = req.headers["x-user-id"] as string;
       const emailHeader = (req.headers["x-user-email"] as string) || "";
 
-      let userId = userHeader;
-      let userEmail = emailHeader;
+      let userId: string | undefined;
+      let userEmail = "";
 
-      // Extract from Bearer token if header is not present
-      if (!userId && authHeader && authHeader.startsWith("Bearer ")) {
-        const token = authHeader.substring(7).trim();
-        try {
-          const parts = token.split(".");
-          if (parts.length === 3) {
-            const payload = JSON.parse(Buffer.from(parts[1], "base64").toString());
-            userId = payload.sub;
-            userEmail = payload.email || "";
-          }
-        } catch {
-          // invalid token
-        }
+      const allowTestHeaderAuth =
+        process.env.DISABLE_TEST_HEADER_AUTH !== "true" &&
+        (process.env.VITEST === "true" || process.env.NODE_ENV === "test");
+
+      if (allowTestHeaderAuth && userHeader) {
+        userId = userHeader;
+        userEmail = emailHeader;
       }
 
-      // If running dev locally without auth, use dev local session
-      if (!userId && process.env.NODE_ENV !== "production") {
-        userId = "dev-local-user";
-        userEmail = "dev@geflow.local";
+      // Extract from verified Bearer token
+      if (!userId && authHeader && authHeader.startsWith("Bearer ")) {
+        const { verifyUserToken } = await import("../supabase");
+        const verified = await verifyUserToken(authHeader);
+        if (verified?.id) {
+          userId = verified.id;
+          userEmail = verified.email || "";
+        }
       }
 
       if (!userId) {
@@ -746,33 +744,23 @@ export function requireOrgCategoryAuth(options: {
 export async function resolveRequestUser(
   req: Request
 ): Promise<{ userId: string; email?: string } | null> {
+  const allowTestHeaderAuth =
+    process.env.DISABLE_TEST_HEADER_AUTH !== "true" &&
+    (process.env.VITEST === "true" || process.env.NODE_ENV === "test");
+
   const userHeader = req.headers["x-user-id"] as string;
   const emailHeader = (req.headers["x-user-email"] as string) || "";
-  if (userHeader) {
+  if (allowTestHeaderAuth && userHeader) {
     return { userId: userHeader, email: emailHeader };
   }
 
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.substring(7).trim();
-    if (token) {
-      try {
-        const parts = token.split(".");
-        if (parts.length === 3) {
-          const payload = JSON.parse(Buffer.from(parts[1], "base64").toString());
-          if (payload?.sub) {
-            return { userId: payload.sub, email: payload.email || emailHeader };
-          }
-        }
-      } catch {
-        // Fall through
-      }
+    const { verifyUserToken } = await import("../supabase");
+    const verified = await verifyUserToken(authHeader);
+    if (verified?.id) {
+      return { userId: verified.id, email: verified.email || undefined };
     }
-  }
-
-  // Fallback in non-production development mode
-  if (process.env.NODE_ENV !== "production") {
-    return { userId: "dev-local-user", email: "dev@geflow.local" };
   }
 
   return null;

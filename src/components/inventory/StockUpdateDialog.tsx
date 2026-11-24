@@ -11,6 +11,7 @@ import { Loader2, Boxes, Scale } from "lucide-react";
 import { computeProductStock } from "@/lib/uomRegistry";
 import { recordStockMovement } from "@/lib/stockMovementService";
 import { adjustSyncedStock } from "@/lib/businessSync";
+import { triggerStockAlertIfNeeded } from "@/lib/stockAlertService";
 
 interface Props {
   open: boolean;
@@ -125,11 +126,32 @@ const StockUpdateDialog = ({ open, onOpenChange, product, onSaved }: Props) => {
         /* Handled via server-side service-role */
       }
 
-      // 3. Dispatch events to refresh all panels (Inventory, Low Stock, POS, Reports)
+      // 3. Evaluate & fire immediate zero-stock / low-stock alarm
+      const alertRes = await triggerStockAlertIfNeeded({
+        businessId: product.business_id,
+        productId: product.id,
+        productName: product.name,
+        prevStock: currentBaseUnits,
+        nextStock: projectedBaseUnits,
+        minStockAlert: product.min_stock_alert,
+        uomLabel: stockInfo.subUnitName?.toLowerCase() || "unit",
+        source: "stock_update",
+        userId: user?.id,
+      });
+
+      // 4. Dispatch events to refresh all panels (Inventory, Low Stock, POS, Reports)
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("geflow:stock-updated", { detail: { businessId: product.business_id, productId: product.id, newStock: projectedBaseUnits } }));
         window.dispatchEvent(new CustomEvent("geflow:products-updated", { detail: { businessId: product.business_id } }));
         window.dispatchEvent(new CustomEvent("panel:refresh"));
+      }
+
+      if (alertRes.triggered && alertRes.evaluation.alertType === "zero_stock") {
+        toast({
+          title: alertRes.evaluation.title || `🚨 Zero Stock Alarm: ${product.name}`,
+          description: alertRes.evaluation.description,
+          variant: "destructive",
+        });
       }
 
       toast({

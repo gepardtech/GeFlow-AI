@@ -256,7 +256,7 @@ export default function AdminNewsletter() {
             <Button
               size="sm"
               onClick={() => setActiveTab("broadcast")}
-              className="gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold"
+              className="cta-btn gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold shadow-md shadow-sky-500/20"
             >
               <Send className="h-4 w-4" />
               New Broadcast
@@ -266,10 +266,10 @@ export default function AdminNewsletter() {
 
         {/* Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl border border-border bg-card shadow-sm">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-4 group">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Subscribers</span>
-              <span className="p-2 rounded-xl bg-sky-500/10 text-sky-500">
+              <span className="p-2 rounded-xl bg-sky-500/10 text-sky-500 group-hover:scale-110 transition-transform">
                 <Users className="h-4 w-4" />
               </span>
             </div>
@@ -279,10 +279,10 @@ export default function AdminNewsletter() {
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border bg-card shadow-sm">
+          <div className="glass-card card-glow-emerald animate-enter stagger-2 p-4 group">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Emails Delivered</span>
-              <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
+              <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 group-hover:scale-110 transition-transform">
                 <CheckCircle2 className="h-4 w-4" />
               </span>
             </div>
@@ -292,10 +292,10 @@ export default function AdminNewsletter() {
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border bg-card shadow-sm">
+          <div className="glass-card card-glow-violet animate-enter stagger-3 p-4 group">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Broadcast Updates</span>
-              <span className="p-2 rounded-xl bg-purple-500/10 text-purple-500">
+              <span className="p-2 rounded-xl bg-purple-500/10 text-purple-500 group-hover:scale-110 transition-transform">
                 <Megaphone className="h-4 w-4" />
               </span>
             </div>
@@ -305,10 +305,10 @@ export default function AdminNewsletter() {
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl border border-border bg-card shadow-sm">
+          <div className="glass-card card-glow-amber animate-enter stagger-4 p-4 group">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Automated Delivery</span>
-              <span className="p-2 rounded-xl bg-amber-500/10 text-amber-500">
+              <span className="p-2 rounded-xl bg-amber-500/10 text-amber-500 group-hover:scale-110 transition-transform">
                 <Zap className="h-4 w-4" />
               </span>
             </div>
@@ -377,7 +377,7 @@ export default function AdminNewsletter() {
               </div>
             </div>
 
-            <div className="border border-border rounded-2xl bg-card overflow-hidden shadow-sm">
+            <div className="premium-card card-glow-sky overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-muted/50 border-b border-border text-xs font-bold text-muted-foreground uppercase tracking-wider">
@@ -515,7 +515,7 @@ export default function AdminNewsletter() {
               {/* Template Editor */}
               {editingTemplate ? (
                 <div className="lg:col-span-2 space-y-6">
-                  <div className="p-6 rounded-2xl border border-border bg-card shadow-sm space-y-5">
+                  <div className="p-6 premium-card card-glow-sky space-y-5">
                     <div className="flex items-center justify-between border-b border-border pb-4">
                       <div>
                         <h2 className="text-lg font-bold">Edit "{editingTemplate.name}"</h2>
@@ -526,7 +526,7 @@ export default function AdminNewsletter() {
                       <Button
                         onClick={handleSaveTemplate}
                         disabled={savingTemplate}
-                        className="bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-semibold gap-1.5"
+                        className="cta-btn bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-semibold gap-1.5"
                       >
                         {savingTemplate ? (
                           <RefreshCw className="h-4 w-4 animate-spin" />
@@ -724,7 +724,7 @@ export default function AdminNewsletter() {
 
               {/* Compose & Send Form */}
               <div className="lg:col-span-2 space-y-4">
-                <div className="p-6 rounded-2xl border border-border bg-card shadow-sm space-y-5">
+                <div className="p-6 premium-card card-glow-indigo space-y-5">
                   <div className="flex items-center justify-between border-b border-border pb-4">
                     <div>
                       <h2 className="text-lg font-bold">Dispatch Newsletter Broadcast</h2>
@@ -735,7 +735,7 @@ export default function AdminNewsletter() {
                     <Button
                       onClick={handleSendBroadcast}
                       disabled={broadcasting}
-                      className="bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-semibold gap-1.5"
+                      className="cta-btn bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-semibold gap-1.5"
                     >
                       {broadcasting ? (
                         <RefreshCw className="h-4 w-4 animate-spin" />

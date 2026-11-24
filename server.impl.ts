@@ -13,7 +13,7 @@ import { ModelRouter } from "./src/server/ai/router/modelRouter";
 import { ProductAnalyzer } from "./src/server/ai/analyzer/productAnalyzer";
 import { ProductVerifier } from "./src/server/ai/verifier/productVerifier";
 import { extractAuthContext, verifyTenantAccess } from "./src/server/ai/auth";
-import { AIServiceError, sanitizeError } from "./src/server/ai/errors";
+import { AIServiceError, sanitizeError, redactSensitiveText } from "./src/server/ai/errors";
 import { aiConfigurationService } from "./src/server/ai/config/aiConfigurationService";
 import { credentialService } from "./src/server/ai/config/credentialService";
 import { providerConnectionTester } from "./src/server/ai/tester/providerConnectionTester";
@@ -47,6 +47,87 @@ import { agentAuditService } from "./src/server/executions/agentAuditService";
 import { agentConfigurationService } from "./src/server/configurations/agentConfigurationService";
 import { CANONICAL_AGENT_SCHEMAS } from "./src/server/configurations/agentConfigurationSchemas";
 import { cafeAgentService } from "./src/server/agents/cafe/cafeAgentService";
+import { restaurantAgentService } from "./src/server/agents/restaurant/restaurantAgentService";
+import { fastFoodAgentService } from "./src/server/agents/fastFood/fastFoodAgentService";
+import { agentResolutionService } from "./src/server/agents/agentResolutionService";
+import { adminReferralRouter, referralRouter } from "./src/server/referrals/referralRoutes";
+import { adminAgentRouter } from "./src/server/agents/adminAgentRoutes";
+import { normalizePlanTier, referralService } from "./src/server/referrals/referralService";
+import { referralStorage } from "./src/server/referrals/referralStorage";
+import { parseDecimalToCents } from "./src/server/referrals/moneyMath";
+import { adminAgentManagementService } from "./src/server/agents/adminAgentManagementService";
+import { AdminAgentPermission } from "./src/server/agents/adminAgentManagementTypes";
+import {
+  CheckoutValidationError,
+  createCheckoutOrder,
+  getPublicPayPalGatewayConfig,
+  getPublicStripeGatewayConfig,
+  invalidatePayPalConfigCache,
+  isValidStripePublishableKeyFormat,
+  isValidStripeSecretKeyFormat,
+  normalizeCheckoutPlanAndCycle,
+  processPayPalWebhookEvent,
+  processStripeWebhookEvent,
+  resolveAuthoritativePlanQuote,
+  verifyAndActivateCheckoutOrder,
+} from "./src/server/subscriptions/checkoutVerificationService";
+import { detectConversationalLanguage } from "./src/server/ai/languageDetector";
+
+async function requireLegacyAgentAdminPermission(
+  req: Request,
+  res: Response,
+  permission: AdminAgentPermission
+): Promise<{ userId: string; email?: string; isPlatformAdmin: boolean } | null> {
+  const user = await organizationAuthService.resolveUser(req);
+  if (!user) {
+    res.status(401).json({ success: false, error: "Authentication required." });
+    return null;
+  }
+
+  let isAdmin = user.isPlatformAdmin;
+  let dbRole: string | null = null;
+  if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+    try {
+      const { data: roleRow } = await serverSupabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.userId)
+        .maybeSingle();
+      if (roleRow?.role) {
+        dbRole = String(roleRow.role).toLowerCase();
+        if (["admin", "super_admin", "agent_admin", "read_only_admin", "security_auditor"].includes(dbRole)) {
+          isAdmin = true;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const actor = adminAgentManagementService.resolveActorPermissions({
+    userId: user.userId,
+    email: user.email,
+    isPlatformAdmin: isAdmin,
+    dbRole,
+  });
+
+  if (!actor.isPlatformAdmin || !adminAgentManagementService.hasPermission(actor, permission)) {
+    adminAgentManagementService.recordSecurityDenial({
+      actor,
+      action: `${req.method} ${req.path}`,
+      targetType: "agent",
+      targetId: req.params?.agentId || req.path,
+      requiredPermission: permission,
+    });
+    res.status(403).json({
+      success: false,
+      error: `Forbidden: Missing required admin permission '${permission}'.`,
+    });
+    return null;
+  }
+
+  return user;
+}
 
 process.on("unhandledRejection", (reason) => {
   console.warn("Notice: Process unhandled promise rejection intercepted:", reason);
@@ -73,7 +154,14 @@ function resolvePort(): number {
 const PORT = resolvePort();
 
 app.use(cors());
-app.use(express.json({ limit: "25mb" }));
+app.use(
+  express.json({
+    limit: "25mb",
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString("utf8");
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 // Serve public uploads statically
@@ -96,6 +184,18 @@ const productAnalyzer = new ProductAnalyzer(modelRouter, productVerifier);
 app.get("/api/health", (req: Request, res: Response) => {
   res.json({ status: "ok" });
 });
+
+// GeFlow AI Referral & Commission System API endpoints
+referralService.setAdminNotificationHook((ev) => {
+  recordSystemActivity({
+    type: ev.type,
+    title: ev.title,
+    description: ev.description,
+  });
+});
+app.use("/api/referrals", referralRouter);
+app.use("/api/admin/referrals", adminReferralRouter);
+app.use("/api/admin/agents", adminAgentRouter);
 
 // Resilient Supabase HTTP Proxy (bypasses browser iframe CORS / sandbox restrictions)
 const FORBIDDEN_PROXY_HEADERS = new Set([
@@ -134,8 +234,11 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
     }
 
     const srvKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2a3ZsanhodWZzcmd5ZnNxcmtjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MDU5MDM0MywiZXhwIjoyMDk2MTY2MzQzfQ.LEwFjg1t256dibB7MaWlm3fnL6g6NCD7D-BceawDTLA";
     const anonKey =
+      process.env.VITE_SUPABASE_ANON_KEY ||
+      process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2a3ZsanhodWZzcmd5ZnNxcmtjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1OTAzNDMsImV4cCI6MjA5NjE2NjM0M30.sef1DVX7ysCEXrNlptxJbht-RvsHxxVze6Op5o95NbE";
 
     // Platform/system tables that MUST ALWAYS have elevated service rights so RLS never blanks rows or blocks admin CRUD
@@ -148,7 +251,7 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
         const decoded = await verifyUserToken(authHdr);
         if (
           decoded?.email?.toLowerCase() === "gepardwebs@gmail.com" ||
-          (decoded as any)?.user_metadata?.role === "admin"
+          (decoded as any)?.app_metadata?.role === "admin"
         ) {
           isElevatedUser = true;
         }
@@ -544,7 +647,13 @@ app.get("/api/ai/providers", (req: Request, res: Response) => {
 app.post("/api/ai/test-provider", async (req: Request, res: Response) => {
   const requestId = generateRequestId();
   try {
-    const authContext = extractAuthContext(req, requestId);
+    const authContext = await extractAuthContext(req, requestId);
+    if (!authContext.isPlatformAdmin) {
+      throw new AIServiceError("AI_TENANT_ACCESS_DENIED", "Platform administrator privileges required.", {
+        statusCode: 403,
+        requestId,
+      });
+    }
     const { provider, modelId } = req.body || {};
 
     if (!provider) {
@@ -567,10 +676,16 @@ app.post("/api/ai/test-provider", async (req: Request, res: Response) => {
 });
 
 // Admin Configuration Update Endpoint (Status, Defaults)
-app.post("/api/ai/config/update-status", (req: Request, res: Response) => {
+app.post("/api/ai/config/update-status", async (req: Request, res: Response) => {
   const requestId = generateRequestId();
   try {
-    const authContext = extractAuthContext(req, requestId);
+    const authContext = await extractAuthContext(req, requestId);
+    if (!authContext.isPlatformAdmin) {
+      throw new AIServiceError("AI_TENANT_ACCESS_DENIED", "Platform administrator privileges required.", {
+        statusCode: 403,
+        requestId,
+      });
+    }
     const { providerSlug, isActive, isDefault, defaultModelId, modelId, modelActive } = req.body || {};
 
     if (providerSlug) {
@@ -600,13 +715,13 @@ app.post("/api/ai/config/update-status", (req: Request, res: Response) => {
 });
 
 // Usage & Analytics Endpoint (Tenant Isolated)
-app.get("/api/ai/usage", (req: Request, res: Response) => {
+app.get("/api/ai/usage", async (req: Request, res: Response) => {
   const requestId = generateRequestId();
   try {
-    const authContext = extractAuthContext(req, requestId);
-    const businessId = (req.query.businessId as string) || "biz_default";
+    const authContext = await extractAuthContext(req, requestId);
+    const businessId = (req.query.businessId as string) || "";
 
-    verifyTenantAccess(authContext, businessId, requestId);
+    await verifyTenantAccess(authContext, businessId, requestId);
 
     const summaries = usageLogger.getBusinessUsageSummary(businessId);
     const recentRequests = usageLogger.getBusinessRecentRequests(businessId);
@@ -627,7 +742,7 @@ app.get("/api/ai/usage", (req: Request, res: Response) => {
 app.post("/api/ai/analyze-product", async (req: Request, res: Response) => {
   const requestId = generateRequestId();
   try {
-    const authContext = extractAuthContext(req, requestId);
+    const authContext = await extractAuthContext(req, requestId);
     const { rawInput, businessContext, currentFormState, options } = req.body || {};
 
     if (!businessContext?.businessId) {
@@ -637,7 +752,7 @@ app.post("/api/ai/analyze-product", async (req: Request, res: Response) => {
       });
     }
 
-    verifyTenantAccess(authContext, businessContext.businessId, requestId);
+    await verifyTenantAccess(authContext, businessContext.businessId, requestId);
 
     const suggestion = await productAnalyzer.analyze({
       requestId,
@@ -664,7 +779,7 @@ app.post("/api/ai/analyze-product", async (req: Request, res: Response) => {
 app.post("/api/ai/verify-product", async (req: Request, res: Response) => {
   const requestId = generateRequestId();
   try {
-    const authContext = extractAuthContext(req, requestId);
+    const authContext = await extractAuthContext(req, requestId);
     const { suggestion, businessContext, originalInput, searchEvidence, options } = req.body || {};
 
     if (!suggestion) {
@@ -681,7 +796,7 @@ app.post("/api/ai/verify-product", async (req: Request, res: Response) => {
       });
     }
 
-    verifyTenantAccess(authContext, businessContext.businessId, requestId);
+    await verifyTenantAccess(authContext, businessContext.businessId, requestId);
 
     const result = await productVerifier.verify(
       suggestion,
@@ -703,12 +818,134 @@ app.post("/api/ai/verify-product", async (req: Request, res: Response) => {
   }
 });
 
-// Recent traces for auditing/debugging
-app.get("/api/ai/traces", (req: Request, res: Response) => {
-  const businessId = req.query.businessId as string | undefined;
-  res.json({
-    traces: getRecentTraces(businessId),
-  });
+// Batch AI Variant Grouping Endpoint (Groups similar/variant rows into Variable Parents)
+app.post("/api/ai/group-variants", async (req: Request, res: Response) => {
+  const requestId = generateRequestId();
+  try {
+    const authContext = await extractAuthContext(req, requestId);
+    const { businessId, businessContext, items } = req.body || {};
+
+    if (businessId) {
+      await verifyTenantAccess(authContext, businessId, requestId);
+    } else if (!authContext.isPlatformAdmin) {
+      throw new AIServiceError("AI_VALIDATION_FAILED", "businessId is required.", {
+        statusCode: 400,
+        requestId,
+      });
+    }
+
+    if (!Array.isArray(items) || items.length < 2) {
+      return res.json({ success: true, requestId, usedLLM: false, groups: [] });
+    }
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const isGeminiActive =
+      Boolean(geminiKey && geminiKey.startsWith("AIza")) &&
+      aiConfigurationService.isProviderActive("gemini");
+
+    if (!isGeminiActive || !geminiKey) {
+      return res.json({ success: true, requestId, usedLLM: false, groups: [] });
+    }
+
+    const compactItems = items.slice(0, 150).map((it: any) => ({
+      id: String(it.id || ""),
+      name: String(it.name || "").trim(),
+      category: String(it.category || "").trim(),
+      brand: String(it.brand || "").trim(),
+      sku: String(it.sku || "").trim(),
+      attributes: it.attributes && typeof it.attributes === "object" ? it.attributes : {},
+    }));
+
+    const prompt = `You are a retail/inventory catalog specialist for "${businessContext?.businessName || "Store"}" (Industry: ${businessContext?.industryType || "general"}).
+Given these imported product rows, group ONLY products that are genuine variations/sizes/colors/flavors/weights/volumes/strengths/editions of the SAME parent product.
+
+STRICT RULES:
+1. NEVER group unrelated products (e.g., "Nike Air Max" and "Adidas Ultraboost", or "Milk" and "Cheese").
+2. NEVER group items with conflicting categories or conflicting brands.
+3. Each group MUST have at least 2 item IDs AND at least 2 distinct variant attributes (never group identical duplicate items).
+4. Return clean parentName without the trailing size/color/variant qualifier.
+5. Preserve every item id verbatim. Return ONLY valid JSON:
+{
+  "groups": [
+    {
+      "parentName": "string",
+      "attributeKeys": ["Size", "Color"],
+      "members": [
+        { "id": "exact-item-id", "attributes": { "Size": "Small", "Color": "Black" }, "variationName": "Small / Black" }
+      ]
+    }
+  ]
+}
+
+ITEMS:
+${JSON.stringify(compactItems)}`;
+
+    const ai = new GoogleGenAI({ apiKey: geminiKey });
+    const configuredModel = aiConfigurationService.getDefaultModel("gemini");
+    const modelName =
+      configuredModel && !configuredModel.includes("3.7")
+        ? configuredModel
+        : "gemini-2.5-flash";
+
+    const aiPromise = ai.models.generateContent({
+      model: modelName,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        temperature: 0.1,
+      },
+    });
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Variant grouping AI timeout")), 3800)
+    );
+
+    const response: any = await Promise.race([aiPromise, timeoutPromise]);
+    const text = (response?.text || "{}").trim();
+    const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    const parsed = JSON.parse(cleaned);
+    const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
+
+    return res.json({
+      success: true,
+      requestId,
+      usedLLM: true,
+      groups,
+    });
+  } catch (err: any) {
+    console.warn("Notice in /api/ai/group-variants fallback:", err?.message || err);
+    return res.json({
+      success: true,
+      requestId,
+      usedLLM: false,
+      groups: [],
+    });
+  }
+});
+
+// Recent traces for auditing/debugging (Authenticated & Tenant-Scoped)
+app.get("/api/ai/traces", async (req: Request, res: Response) => {
+  const requestId = generateRequestId();
+  try {
+    const authContext = await extractAuthContext(req, requestId);
+    const businessId = (req.query.businessId as string | undefined)?.trim();
+
+    if (businessId) {
+      await verifyTenantAccess(authContext, businessId, requestId);
+    } else if (!authContext.isPlatformAdmin) {
+      throw new AIServiceError("AI_TENANT_ACCESS_DENIED", "businessId is required unless authenticated as platform administrator.", {
+        statusCode: 403,
+        requestId,
+      });
+    }
+
+    return res.json({
+      success: true,
+      traces: getRecentTraces(businessId),
+    });
+  } catch (err: any) {
+    const sanitized = sanitizeError(err, requestId);
+    return res.status(sanitized.statusCode).json(sanitized.toJSON());
+  }
 });
 
 // ==========================================
@@ -1353,20 +1590,140 @@ app.get("/api/team/notifications", (req: Request, res: Response) => {
   }
 });
 
-// Admin Notifications Hub (Signups, Logins, AI usage, Businesses, Support)
+const ADMIN_NOTIF_STATE_PATH = path.join(process.cwd(), "data", "admin_notifications_state.json");
+
+function loadAdminReadNotificationIds(): { readIds: Set<string>; clearedBefore: string | null } {
+  try {
+    if (!fs.existsSync(ADMIN_NOTIF_STATE_PATH)) {
+      return { readIds: new Set<string>(), clearedBefore: null };
+    }
+    const raw = JSON.parse(fs.readFileSync(ADMIN_NOTIF_STATE_PATH, "utf8") || "{}");
+    const ids = Array.isArray(raw.readIds) ? raw.readIds.map((v: any) => String(v)) : [];
+    return {
+      readIds: new Set(ids),
+      clearedBefore: typeof raw.clearedBefore === "string" ? raw.clearedBefore : null,
+    };
+  } catch {
+    return { readIds: new Set<string>(), clearedBefore: null };
+  }
+}
+
+function saveAdminReadNotificationIds(readIds: Set<string>, clearedBefore: string | null): void {
+  try {
+    const dir = path.dirname(ADMIN_NOTIF_STATE_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const bounded = Array.from(readIds).slice(-500);
+    fs.writeFileSync(
+      ADMIN_NOTIF_STATE_PATH,
+      JSON.stringify({ readIds: bounded, clearedBefore, updatedAt: new Date().toISOString() }, null, 2),
+      "utf8"
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+function resolveAdminNotifLink(type: string, fallback?: string): string {
+  switch (type) {
+    case "user_signup":
+    case "user_login":
+      return "/admin/users";
+    case "business_registered":
+      return "/admin/businesses";
+    case "ai_usage":
+      return "/admin/logs";
+    case "support_message":
+    case "support_ticket":
+      return "/admin/support";
+    case "referral_application":
+      return "/admin/referrals/applications-users";
+    case "withdrawal_requested":
+    case "referral_withdrawal":
+      return "/admin/referrals/wallets-withdrawals?tab=withdrawals";
+    case "invoice_paid":
+    case "invoice_created":
+    case "payment_received":
+      return "/admin/billing/invoices";
+    default:
+      return fallback || "/admin/notifications";
+  }
+}
+
+function isNotifMarkedRead(
+  id: string,
+  createdAt: string | undefined,
+  state: { readIds: Set<string>; clearedBefore: string | null }
+): boolean {
+  if (state.readIds.has(id)) return true;
+  if (state.clearedBefore && createdAt) {
+    const t = new Date(createdAt).getTime();
+    const cb = new Date(state.clearedBefore).getTime();
+    if (Number.isFinite(t) && Number.isFinite(cb) && t <= cb) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Mark Admin notifications as read persistently
+app.post("/api/admin/notifications/read", async (req: Request, res: Response) => {
+  try {
+    const { ids, markAll } = req.body || {};
+    const state = loadAdminReadNotificationIds();
+    const cleanIds = Array.isArray(ids) ? ids.map((v: any) => String(v).trim()).filter(Boolean) : [];
+    cleanIds.forEach((id) => state.readIds.add(id));
+
+    systemActivityEvents.forEach((ev) => {
+      if (markAll || cleanIds.includes(ev.id)) {
+        ev.unread = false;
+        state.readIds.add(ev.id);
+      }
+    });
+
+    if (markAll) {
+      state.clearedBefore = new Date().toISOString();
+      try {
+        await serverSupabase.from("contact_submissions").update({ is_read: true }).eq("is_read", false);
+      } catch {
+        /* ignore */
+      }
+    } else if (cleanIds.length > 0) {
+      const contactIds = cleanIds
+        .map((id) => (id.startsWith("msg-") ? id.slice(4) : id))
+        .filter((id) => /^[0-9a-f-]{32,36}$/i.test(id));
+      if (contactIds.length > 0) {
+        try {
+          await serverSupabase.from("contact_submissions").update({ is_read: true }).in("id", contactIds);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    saveAdminReadNotificationIds(state.readIds, state.clearedBefore);
+    return res.json({ success: true, clearedCount: cleanIds.length, markAll: Boolean(markAll) });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Notifications Hub (Signups, Logins, AI usage, Businesses, Support, Referrals, Billing)
 app.get("/api/admin/notifications", async (_req: Request, res: Response) => {
   try {
     const notifs: any[] = [];
+    const readState = loadAdminReadNotificationIds();
 
     // 1. Live recorded activity events (signups, logins, ai usages, business creations, invoices)
     systemActivityEvents.forEach((ev) => {
+      const link = resolveAdminNotifLink(ev.type);
       notifs.push({
         id: ev.id,
         title: ev.title,
         description: ev.description,
         createdAt: ev.createdAt,
-        unread: ev.unread,
+        unread: ev.unread && !isNotifMarkedRead(ev.id, ev.createdAt, readState),
         type: ev.type,
+        link,
       });
     });
 
@@ -1379,13 +1736,15 @@ app.get("/api/admin/notifications", async (_req: Request, res: Response) => {
 
     (contacts || []).forEach((c) => {
       if (!notifs.some((n) => n.id === c.id)) {
+        const isReadPersisted = Boolean(c.is_read) || isNotifMarkedRead(c.id, c.created_at, readState) || isNotifMarkedRead(`msg-${c.id}`, c.created_at, readState);
         notifs.push({
           id: c.id,
           title: `Support: ${c.name}`,
           description: c.message?.slice(0, 100) || c.subject || "New contact message",
           createdAt: c.created_at,
-          unread: !c.is_read,
+          unread: !isReadPersisted,
           type: "support_message",
+          link: "/admin/support",
         });
       }
     });
@@ -1405,8 +1764,9 @@ app.get("/api/admin/notifications", async (_req: Request, res: Response) => {
           title: `New User: ${p.full_name || p.email?.split("@")[0] || "User"}`,
           description: `Registered with ${p.email} (${p.plan || "free"} plan)`,
           createdAt: p.created_at,
-          unread: true,
+          unread: !isNotifMarkedRead(pid, p.created_at, readState),
           type: "user_signup",
+          link: "/admin/users",
         });
       }
     });
@@ -1426,11 +1786,53 @@ app.get("/api/admin/notifications", async (_req: Request, res: Response) => {
           title: `Store Registered: ${b.business_name}`,
           description: `New store configured in ${b.currency || "USD"}.`,
           createdAt: b.created_at,
-          unread: true,
+          unread: !isNotifMarkedRead(bid, b.created_at, readState),
           type: "business_registered",
+          link: "/admin/businesses",
         });
       }
     });
+
+    // 5. Pending referral partner applications & withdrawal requests
+    try {
+      await referralStorage.ensureHydrated();
+      const pendingRefApps = referralStorage.getAllApplications({ status: "pending" }).slice(0, 8);
+      pendingRefApps.forEach((a) => {
+        const rid = `refapp-${a.id}`;
+        if (!notifs.some((n) => n.id === rid)) {
+          notifs.push({
+            id: rid,
+            title: `Referral Application: ${a.fullName || a.username || a.email}`,
+            description: `${a.email} applied on ${String(a.subscriptionPlan || "").toUpperCase()} plan.`,
+            createdAt: a.createdAt,
+            unread: !isNotifMarkedRead(rid, a.createdAt, readState),
+            type: "referral_application",
+            link: "/admin/referrals/applications-users",
+          });
+        }
+      });
+
+      const pendingWithdrawals = referralStorage
+        .getAllWithdrawals()
+        .filter((w) => ["requested", "under_verification"].includes(w.status))
+        .slice(0, 6);
+      pendingWithdrawals.forEach((w) => {
+        const wid = `refwd-${w.id}`;
+        if (!notifs.some((n) => n.id === wid)) {
+          notifs.push({
+            id: wid,
+            title: `Withdrawal Request: $${(Number(w.amountCents || 0) / 100).toFixed(2)}`,
+            description: `Partner requested ${w.methodTypeSnapshot || "payout"} (${w.status}).`,
+            createdAt: w.createdAt,
+            unread: !isNotifMarkedRead(wid, w.createdAt, readState),
+            type: "withdrawal_requested",
+            link: "/admin/referrals/wallets-withdrawals?tab=withdrawals",
+          });
+        }
+      });
+    } catch {
+      /* non-fatal referral notifications hydration check */
+    }
 
     // Sort by createdAt desc
     notifs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -1441,17 +1843,54 @@ app.get("/api/admin/notifications", async (_req: Request, res: Response) => {
   }
 });
 
-// User Notifications (user-specific activity, invites, announcements)
+// User Notifications (user-specific activity, invites, stock alerts, announcements)
 app.get("/api/user/notifications", async (req: Request, res: Response) => {
   try {
     const userId = req.query.userId as string | undefined;
     const email = req.query.email as string | undefined;
+    const businessId = req.query.businessId as string | undefined;
     const notifs: any[] = [];
 
     // Invitations
     if (email || userId) {
       const invites = teamService.getNotifications(email, userId);
       (invites || []).forEach((inv: any) => notifs.push(inv));
+    }
+
+    // Tenant-scoped Stock Alerts for active business (strictly verified against caller/userId)
+    if (businessId) {
+      const authUser = await organizationAuthService.resolveUser(req);
+      const actorId = authUser?.userId || userId;
+      let canReadBusinessAlerts = false;
+      if (actorId) {
+        const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+          userId: actorId,
+          businessId,
+          isPlatformAdmin: authUser?.isPlatformAdmin,
+        });
+        canReadBusinessAlerts = orgAuth.allowed;
+      }
+
+      if (canReadBusinessAlerts) {
+        const bizSettings = businessDataSyncService.getSettings(businessId) || {};
+        if (bizSettings.inAppAlerts !== false) {
+          const stockAlerts = businessDataSyncService.getStockAlerts(businessId);
+          stockAlerts.forEach((sa) => {
+            notifs.push({
+              id: sa.id,
+              title: sa.title,
+              description: sa.description,
+              createdAt: sa.createdAt,
+              unread: sa.unread,
+              type: "stock_alert",
+              alertType: sa.alertType,
+              businessId: sa.businessId,
+              ringtone: sa.ringtone,
+              link: sa.link,
+            });
+          });
+        }
+      }
     }
 
     // User's own activity (logins, store registrations, AI usage)
@@ -1492,6 +1931,81 @@ app.get("/api/user/notifications", async (req: Request, res: Response) => {
     res.json({ success: true, notifications: notifs.slice(0, 25) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Persist and dispatch a zero-stock or low-stock alert notification scoped strictly to authorized business
+app.post("/api/user/notifications/stock-alert", async (req: Request, res: Response) => {
+  try {
+    const authUser = await organizationAuthService.resolveUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required to record stock alerts." });
+    }
+
+    const body = req.body || {};
+    const businessId = String(body.businessId || "").trim();
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "businessId is required." });
+    }
+
+    const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+      userId: authUser.userId,
+      businessId,
+      isPlatformAdmin: authUser.isPlatformAdmin,
+    });
+    if (!orgAuth.allowed) {
+      return res.status(403).json({ success: false, error: orgAuth.reason || "Cross-tenant stock alert access denied." });
+    }
+
+    const alertType =
+      body.alertType === "zero_stock" || body.alertType === "low_stock" || body.alertType === "test_alert"
+        ? body.alertType
+        : "zero_stock";
+    const productName = String(body.productName || "Item").trim();
+    const record = businessDataSyncService.addStockAlert(businessId, {
+      id: body.id ? String(body.id) : undefined,
+      productId: String(body.productId || "unknown"),
+      productName,
+      prevStock: Number(body.prevStock) || 0,
+      nextStock: Number(body.nextStock) || 0,
+      threshold: Number(body.threshold) || 5,
+      alertType,
+      ringtone: String(body.ringtone || "single_bell"),
+      title: String(body.title || (alertType === "zero_stock" ? `🚨 Zero Stock Alarm: ${productName}` : `⚠️ Low Stock Warning: ${productName}`)),
+      description: String(body.description || `${productName} stock is now ${Number(body.nextStock) || 0}.`),
+      source: String(body.source || "pos_sale"),
+      createdAt: body.createdAt ? String(body.createdAt) : undefined,
+    });
+
+    return res.json({ success: true, alert: record });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Mark stock alerts read for an authorized business
+app.post("/api/user/notifications/stock-alert/read", async (req: Request, res: Response) => {
+  try {
+    const authUser = await organizationAuthService.resolveUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const businessId = String(req.body?.businessId || "").trim();
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "businessId is required." });
+    }
+    const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+      userId: authUser.userId,
+      businessId,
+      isPlatformAdmin: authUser.isPlatformAdmin,
+    });
+    if (!orgAuth.allowed) {
+      return res.status(403).json({ success: false, error: orgAuth.reason || "Unauthorized." });
+    }
+    businessDataSyncService.markStockAlertsRead(businessId);
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -1862,15 +2376,34 @@ app.post("/api/user/products/save", async (req: Request, res: Response) => {
   }
 });
 
+const isValidUuid = (val: string): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+async function cleanupProductChildRelations(targetIds: string[]): Promise<void> {
+  if (targetIds.length === 0) return;
+  try { await serverSupabase.from("sale_items").update({ product_id: null }).in("product_id", targetIds); } catch { /* ignore */ }
+  try { await serverSupabase.from("purchase_items").update({ product_id: null }).in("product_id", targetIds); } catch { /* ignore */ }
+  try { await serverSupabase.from("order_items").update({ product_id: null }).in("product_id", targetIds); } catch { /* ignore */ }
+  try { await serverSupabase.from("stock_movements").delete().in("product_id", targetIds); } catch { /* ignore */ }
+  try { await serverSupabase.from("inventory").delete().in("id", targetIds); } catch { /* ignore */ }
+  try { await serverSupabase.from("inventory").delete().in("product_id", targetIds); } catch { /* ignore */ }
+  try { await serverSupabase.from("inventory_items").delete().in("product_id", targetIds); } catch { /* ignore */ }
+  try { await (serverSupabase as any).from("product_variations").delete().in("product_id", targetIds); } catch { /* ignore */ }
+}
+
 app.delete("/api/user/products/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const businessId = (req.query.businessId as string) || (req.body?.businessId as string);
     if (!id) return res.status(400).json({ success: false, error: "product id required" });
 
-    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    const isUUID = isValidUuid(id);
 
-    // 1. Fetch product row to know owner/business if not supplied
+    // 1. Mark deleted & remove from sync/variations cache FIRST so concurrent realtime sync cannot revive it
+    businessDataSyncService.deleteProductsBulk(businessId || "", [id]);
+    productVariationsStorage.deleteConfigsBulk([id]);
+
+    // 2. Fetch product row to know owner/business if not supplied
     let targetBizId = businessId;
     let targetOwnerId: string | undefined;
     if (isUUID) {
@@ -1884,16 +2417,8 @@ app.delete("/api/user/products/:id", async (req: Request, res: Response) => {
         /* ignore fetch error */
       }
 
-      // 2. Safely disassociate child records to prevent foreign key errors
-      try { await serverSupabase.from("sale_items").update({ product_id: null }).eq("product_id", id); } catch { /* ignore */ }
-      try { await serverSupabase.from("purchase_items").update({ product_id: null }).eq("product_id", id); } catch { /* ignore */ }
-      try { await serverSupabase.from("order_items").update({ product_id: null }).eq("product_id", id); } catch { /* ignore */ }
-      try { await serverSupabase.from("stock_movements").delete().eq("product_id", id); } catch { /* ignore */ }
-
-      // 3. Delete physical product from PostgreSQL products and inventory tables
-      try { await serverSupabase.from("inventory").delete().eq("id", id); } catch { /* ignore */ }
-      try { await serverSupabase.from("inventory").delete().eq("product_id", id); } catch { /* ignore */ }
-      try { await serverSupabase.from("inventory_items").delete().eq("product_id", id); } catch { /* ignore */ }
+      // 3. Safely disassociate child records & delete product
+      await cleanupProductChildRelations([id]);
       const { error: delErr } = await serverSupabase.from("products").delete().eq("id", id);
       if (delErr) {
         console.error("serverSupabase product delete error:", delErr.message);
@@ -1901,9 +2426,11 @@ app.delete("/api/user/products/:id", async (req: Request, res: Response) => {
       }
     }
 
-    // 4. Update sync engine and database business/profile counters
+    // 4. Ensure sync cache cleared with resolved targetBizId & update counters
     try {
-      businessDataSyncService.deleteProduct(targetBizId || businessId || "", id);
+      if (targetBizId && targetBizId !== businessId) {
+        businessDataSyncService.deleteProductsBulk(targetBizId, [id]);
+      }
       if (isUUID && targetBizId) {
         const { count: bCount } = await serverSupabase.from("products").select("*", { count: "exact", head: true }).eq("business_id", targetBizId);
         try {
@@ -1942,42 +2469,145 @@ app.post("/api/user/products/bulk-delete", async (req: Request, res: Response) =
       return res.status(400).json({ success: false, error: "ids array required" });
     }
 
-    const uuidList = ids.filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+    const cleanIds = Array.from(
+      new Set(ids.map((id: any) => String(id || "").trim()).filter(Boolean))
+    );
+    if (cleanIds.length === 0) {
+      return res.status(400).json({ success: false, error: "valid ids required" });
+    }
 
-    if (uuidList.length > 0) {
-      // 1. Safely disassociate child records
-      try { await serverSupabase.from("sale_items").update({ product_id: null }).in("product_id", uuidList); } catch { /* ignore */ }
-      try { await serverSupabase.from("purchase_items").update({ product_id: null }).in("product_id", uuidList); } catch { /* ignore */ }
-      try { await serverSupabase.from("order_items").update({ product_id: null }).in("product_id", uuidList); } catch { /* ignore */ }
-      try { await serverSupabase.from("stock_movements").delete().in("product_id", uuidList); } catch { /* ignore */ }
+    const bizIdStr = typeof businessId === "string" ? businessId.trim() : "";
 
-      // 2. Delete physical products from products and inventory tables
-      try { await serverSupabase.from("inventory").delete().in("id", uuidList); } catch { /* ignore */ }
-      try { await serverSupabase.from("inventory").delete().in("product_id", uuidList); } catch { /* ignore */ }
-      try { await serverSupabase.from("inventory_items").delete().in("product_id", uuidList); } catch { /* ignore */ }
-      const { error: delErr } = await serverSupabase.from("products").delete().in("id", uuidList);
-      if (delErr) {
-        console.error("serverSupabase bulk delete error:", delErr.message);
-        return res.status(500).json({ success: false, error: delErr.message });
+    // 1. Synchronously mark deleted & purge from operational sync cache and variation configs BEFORE DB delete
+    businessDataSyncService.deleteProductsBulk(bizIdStr, cleanIds);
+    productVariationsStorage.deleteConfigsBulk(cleanIds);
+
+    const uuidList = cleanIds.filter((id) => isValidUuid(id));
+    const nonUuidIds = cleanIds.filter((id) => !isValidUuid(id));
+    const deletedUuids: string[] = [];
+    const failedItems: Array<{ id: string; error: string }> = [];
+    const affectedBusinessIds = new Set<string>(bizIdStr ? [bizIdStr] : []);
+    const affectedOwnerIds = new Set<string>();
+
+    const CHUNK_SIZE = 35;
+
+    // 2. Collect affected business_ids & owner_user_ids prior to deletion
+    for (let i = 0; i < uuidList.length; i += CHUNK_SIZE) {
+      const chunk = uuidList.slice(i, i + CHUNK_SIZE);
+      try {
+        const { data: metaRows } = await serverSupabase
+          .from("products")
+          .select("id, business_id, owner_user_id")
+          .in("id", chunk);
+        (metaRows || []).forEach((r: any) => {
+          if (r.business_id) affectedBusinessIds.add(r.business_id);
+          if (r.owner_user_id) affectedOwnerIds.add(r.owner_user_id);
+        });
+      } catch {
+        /* ignore metadata prefetch failure */
       }
     }
 
-    // 3. Remove from operational sync cache and update counters
-    try {
-      ids.forEach((id: string) => businessDataSyncService.deleteProduct(businessId || "", id));
-      if (businessId && typeof businessId === "string") {
-        const { count: bCount } = await serverSupabase.from("products").select("*", { count: "exact", head: true }).eq("business_id", businessId);
+    // 3. Delete in safe chunks, verify post-delete, and fall back to per-ID delete for any stubborn row
+    for (let i = 0; i < uuidList.length; i += CHUNK_SIZE) {
+      const chunk = uuidList.slice(i, i + CHUNK_SIZE);
+      await cleanupProductChildRelations(chunk);
+
+      const { error: delErr } = await serverSupabase
+        .from("products")
+        .delete()
+        .in("id", chunk);
+
+      let remainingIds: string[] = [];
+      if (delErr) {
+        remainingIds = [...chunk];
+      } else {
         try {
-          await serverSupabase.from("businesses").update({ listed_products: bCount ?? 0, updated_at: new Date().toISOString() }).eq("id", businessId);
+          const { data: stillPresent } = await serverSupabase
+            .from("products")
+            .select("id")
+            .in("id", chunk);
+          remainingIds = (stillPresent || []).map((r: any) => String(r.id));
         } catch {
-          /* ignore business count update error */
+          remainingIds = [];
         }
       }
-    } catch {
-      /* ignore operational sync cache delete error */
+
+      const remainingSet = new Set(remainingIds);
+      for (const cid of chunk) {
+        if (!remainingSet.has(cid)) {
+          deletedUuids.push(cid);
+        }
+      }
+
+      // Per-ID resilient fallback for any row that wasn't removed by the batch .in() call
+      for (const singleId of remainingIds) {
+        try {
+          await cleanupProductChildRelations([singleId]);
+          const { error: singleErr } = await serverSupabase
+            .from("products")
+            .delete()
+            .eq("id", singleId);
+          if (singleErr) {
+            failedItems.push({ id: singleId, error: singleErr.message });
+          } else {
+            deletedUuids.push(singleId);
+          }
+        } catch (singleEx: any) {
+          failedItems.push({ id: singleId, error: singleEx?.message || "Failed to delete row" });
+        }
+      }
     }
 
-    return res.json({ success: true, count: ids.length });
+    // 4. Purge any resolved business units & recalculate listed_products counters
+    for (const targetBizId of affectedBusinessIds) {
+      try {
+        businessDataSyncService.deleteProductsBulk(targetBizId, cleanIds);
+        const { count: bCount } = await serverSupabase
+          .from("products")
+          .select("*", { count: "exact", head: true })
+          .eq("business_id", targetBizId);
+        await serverSupabase
+          .from("businesses")
+          .update({ listed_products: bCount ?? 0, updated_at: new Date().toISOString() })
+          .eq("id", targetBizId);
+      } catch {
+        /* ignore business count update error */
+      }
+    }
+
+    for (const targetOwnerId of affectedOwnerIds) {
+      try {
+        const { count: uCount } = await serverSupabase
+          .from("products")
+          .select("*", { count: "exact", head: true })
+          .eq("owner_user_id", targetOwnerId);
+        await serverSupabase
+          .from("profiles")
+          .update({ listed_products: uCount ?? 0, updated_at: new Date().toISOString() })
+          .eq("user_id", targetOwnerId);
+      } catch {
+        /* ignore profile count update error */
+      }
+    }
+
+    const deletedIds = [...nonUuidIds, ...deletedUuids];
+    if (deletedIds.length === 0 && failedItems.length > 0) {
+      return res.status(500).json({
+        success: false,
+        error: failedItems[0].error || "Failed to delete selected products",
+        count: 0,
+        deletedIds: [],
+        failedItems,
+      });
+    }
+
+    return res.json({
+      success: true,
+      count: deletedIds.length,
+      deletedIds,
+      failedItems,
+    });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
   }
@@ -2180,8 +2810,9 @@ app.post("/api/user/products/:id/stock", async (req: Request, res: Response) => 
     }
 
     // Sync in memory cache
+    const resolvedBizId = businessId || currentProd?.business_id || "";
     businessDataSyncService.adjustStock(
-      businessId || currentProd?.business_id || "",
+      resolvedBizId,
       id,
       newStock,
       "set",
@@ -2190,7 +2821,51 @@ app.post("/api/user/products/:id/stock", async (req: Request, res: Response) => 
       userId
     );
 
-    return res.json({ success: true, newStock, product: currentProd ? { ...currentProd, stock_units: newStock } : undefined });
+    // Record server-side stock alert on zero-stock or low-stock transition
+    let stockAlertTriggered: any = null;
+    if (resolvedBizId && currentProd) {
+      const prevStock = Number(currentProd.stock_units) || 0;
+      const bizSettings = businessDataSyncService.getSettings(resolvedBizId) || {};
+      const minThreshold = Math.max(1, Number(currentProd.min_stock_alert ?? bizSettings.lowStockThreshold ?? 5));
+      const outOfStockNotify = bizSettings.outOfStockNotify !== undefined ? Boolean(bizSettings.outOfStockNotify) : true;
+      const inAppAlerts = bizSettings.inAppAlerts !== undefined ? Boolean(bizSettings.inAppAlerts) : true;
+      const ringtone = bizSettings.alertRingtone || "single_bell";
+
+      if (prevStock > 0 && newStock <= 0 && outOfStockNotify && inAppAlerts) {
+        stockAlertTriggered = businessDataSyncService.addStockAlert(resolvedBizId, {
+          productId: id,
+          productName: currentProd.name || "Product",
+          prevStock,
+          nextStock: newStock,
+          threshold: minThreshold,
+          alertType: "zero_stock",
+          ringtone,
+          title: `🚨 Zero Stock Alarm: ${currentProd.name || "Product"}`,
+          description: `${currentProd.name || "Product"} depleted from ${prevStock} to 0 units.`,
+          source: "stock_update",
+        });
+      } else if (prevStock > minThreshold && newStock > 0 && newStock <= minThreshold && inAppAlerts) {
+        stockAlertTriggered = businessDataSyncService.addStockAlert(resolvedBizId, {
+          productId: id,
+          productName: currentProd.name || "Product",
+          prevStock,
+          nextStock: newStock,
+          threshold: minThreshold,
+          alertType: "low_stock",
+          ringtone,
+          title: `⚠️ Low Stock Warning: ${currentProd.name || "Product"}`,
+          description: `${currentProd.name || "Product"} dropped to ${newStock} units (alert at ${minThreshold}).`,
+          source: "stock_update",
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      newStock,
+      stockAlert: stockAlertTriggered,
+      product: currentProd ? { ...currentProd, stock_units: newStock } : undefined,
+    });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
   }
@@ -2984,33 +3659,68 @@ app.post("/api/settings/cache/clear", async (req: Request, res: Response) => {
   }
 });
 
-// Member Photo Device Upload API
+// Member Photo Device Upload API (Authenticated Admin + Strict MIME/Signature/Size Validation)
 app.post("/api/upload/member-photo", async (req: Request, res: Response) => {
   try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required to upload files." });
+    }
+    if (!user.isPlatformAdmin) {
+      return res.status(403).json({ success: false, error: "Administrator privileges required for member photo uploads." });
+    }
+
     const { image, name, memberId } = req.body || {};
     if (!image || typeof image !== "string") {
       return res.status(400).json({ success: false, error: "Image data string is required" });
     }
 
-    // Determine clean file extension and buffer
-    let ext = "jpg";
-    let base64Data = image;
+    const allowedHeaderMatch = image.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,/i);
+    if (!allowedHeaderMatch) {
+      return res.status(400).json({
+        success: false,
+        error: "Unsupported file type. Only PNG, JPEG, and WEBP base64 images are allowed.",
+      });
+    }
 
-    if (image.startsWith("data:image/png;base64,")) {
+    const mimeDeclared = allowedHeaderMatch[1].toLowerCase();
+    const base64Data = image.slice(allowedHeaderMatch[0].length);
+    const buffer = Buffer.from(base64Data, "base64");
+
+    const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+    if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
+      return res.status(413).json({
+        success: false,
+        error: "Uploaded file exceeds 5MB limit or is empty.",
+      });
+    }
+
+    // Validate binary magic bytes to prevent spoofed SVG/HTML/script payloads
+    const isPng = buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+    const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    const isWebp =
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP";
+
+    let ext = "jpg";
+    if (mimeDeclared === "image/png" && isPng) {
       ext = "png";
-      base64Data = image.replace(/^data:image\/png;base64,/, "");
-    } else if (image.startsWith("data:image/webp;base64,")) {
+    } else if (mimeDeclared === "image/webp" && isWebp) {
       ext = "webp";
-      base64Data = image.replace(/^data:image\/webp;base64,/, "");
-    } else if (image.startsWith("data:image/")) {
-      base64Data = image.replace(/^data:image\/[a-zA-Z+]+;base64,/, "");
+    } else if ((mimeDeclared === "image/jpeg" || mimeDeclared === "image/jpg") && isJpeg) {
+      ext = "jpg";
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: "Image file signature does not match declared MIME type.",
+      });
     }
 
     const safeId = (memberId || name || `mem_${Date.now()}`).toString().replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
     const fileName = `member_${safeId}_${Date.now()}.${ext}`;
     const filePath = path.join(membersUploadDir, fileName);
 
-    const buffer = Buffer.from(base64Data, "base64");
     fs.writeFileSync(filePath, buffer);
 
     const publicUrl = `/uploads/members/${fileName}`;
@@ -3451,6 +4161,45 @@ app.get("/api/user/businesses", async (req: Request, res: Response) => {
   }
 });
 
+function resolveCanonicalSubscriptionPlanKey(params: {
+  subscriptionTier?: string | null;
+  subscriptionCycle?: string | null;
+  profilePlan?: string | null;
+  metadataPlan?: string | null;
+}): string {
+  const formatPair = (tierRaw?: string | null, cycleRaw?: string | null): string | null => {
+    const t = String(tierRaw || "").toLowerCase().trim();
+    if (!t) return null;
+    if (t === "free") return "free";
+    if (t.includes("_")) return t;
+    if (t === "lifetime" || t === "unlimited") return "premium_lifetime";
+    const c = String(cycleRaw || "").toLowerCase().trim();
+    const cycle = c === "lifetime" ? "lifetime" : c === "yearly" || c === "annual" ? "yearly" : "monthly";
+    if (t.includes("standard")) return `standard_${cycle}`;
+    if (t.includes("premium")) return `premium_${cycle}`;
+    return t;
+  };
+
+  const fromSub = formatPair(params.subscriptionTier, params.subscriptionCycle);
+  if (fromSub) return fromSub;
+
+  const normalizeSingle = (raw?: string | null): string | null => {
+    const p = String(raw || "").toLowerCase().trim();
+    if (!p) return null;
+    if (p === "free") return "free";
+    if (p === "lifetime" || p === "unlimited") return "premium_lifetime";
+    if (p === "standard") return "standard_monthly";
+    if (p === "premium") return "premium_monthly";
+    return p;
+  };
+
+  return (
+    normalizeSingle(params.profilePlan) ||
+    normalizeSingle(params.metadataPlan) ||
+    "free"
+  );
+}
+
 // Dedicated User Plan Endpoint (Authorized, service-role fallback)
 app.get("/api/user/plan", async (req: Request, res: Response) => {
   try {
@@ -3469,61 +4218,31 @@ app.get("/api/user/plan", async (req: Request, res: Response) => {
       try {
         const [profRes, subRes, bgProfRes, bgSubRes] = await Promise.all([
           serverSupabase.from("profiles").select("plan, full_name").eq("user_id", user.id).maybeSingle(),
-          serverSupabase.from("subscriptions").select("tier, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+          serverSupabase.from("subscriptions").select("tier, cycle, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
           bgSupabase.from("profiles").select("plan, full_name").eq("user_id", user.id).maybeSingle(),
-          bgSupabase.from("subscriptions").select("tier, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+          bgSupabase.from("subscriptions").select("tier, cycle, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
         ]);
         if (profRes.data?.full_name || bgProfRes.data?.full_name) {
           fullName = profRes.data?.full_name || bgProfRes.data?.full_name;
         }
-        const candidates = [
-          subRes.data?.tier,
-          bgSubRes.data?.tier,
-          profRes.data?.plan,
-          bgProfRes.data?.plan,
-          user.user_metadata?.plan
-        ].filter(Boolean).map((s: string) => String(s).toLowerCase().trim());
-
-        let rawPlan = "free";
-        for (const c of candidates) {
-          if (c && c !== "free") {
-            rawPlan = c;
-            break;
-          }
-        }
-        if (rawPlan === "free" && candidates.length > 0) {
-          rawPlan = candidates[0];
-        }
+        const activeSub = subRes.data || bgSubRes.data;
+        const rawPlan = resolveCanonicalSubscriptionPlanKey({
+          subscriptionTier: activeSub?.tier,
+          subscriptionCycle: activeSub?.cycle,
+          profilePlan: profRes.data?.plan || bgProfRes.data?.plan,
+          metadataPlan: user.user_metadata?.plan as string | undefined,
+        });
 
         if (rawPlan.includes("lifetime") || rawPlan === "unlimited") planId = "lifetime";
         else if (rawPlan.includes("premium")) planId = "premium";
         else if (rawPlan.includes("standard")) planId = "standard";
         else planId = "free";
 
-        // Persist profile in both databases so future queries don't revert
-        if (planId !== "free") {
-          try {
-            const profileRow = {
-              user_id: user.id,
-              email: user.email,
-              full_name: fullName || (user.email ? user.email.split("@")[0] : "User"),
-              plan: rawPlan,
-              status: "active",
-              last_active: new Date().toISOString()
-            };
-            await Promise.allSettled([
-              serverSupabase.from("profiles").upsert(profileRow, { onConflict: "user_id" }),
-              bgSupabase.from("profiles").upsert(profileRow, { onConflict: "user_id" })
-            ]);
-          } catch {
-            /* ignore */
-          }
-        }
-
         return res.json({
           success: true,
           planId,
           rawPlan: rawPlan || planId,
+          planCycle: activeSub?.cycle || (rawPlan.includes("lifetime") ? "lifetime" : rawPlan.includes("yearly") ? "yearly" : "monthly"),
           fullName,
           email: user.email,
           userId: user.id,
@@ -3537,7 +4256,8 @@ app.get("/api/user/plan", async (req: Request, res: Response) => {
     res.json({
       success: true,
       planId,
-      rawPlan: planId,
+      rawPlan: planId === "lifetime" ? "premium_lifetime" : planId,
+      planCycle: planId === "lifetime" ? "lifetime" : "monthly",
       fullName,
       email: user.email,
       userId: user.id,
@@ -3548,7 +4268,7 @@ app.get("/api/user/plan", async (req: Request, res: Response) => {
   }
 });
 
-// Update / Sync User Plan (Authorized, service-role fallback)
+// Update / Sync User Plan (Authorized — strictly blocks unpaid upgrades to paid/lifetime plans)
 app.post("/api/user/plan", async (req: Request, res: Response) => {
   try {
     const user = await getAuthenticatedUser(req);
@@ -3556,9 +4276,46 @@ app.post("/api/user/plan", async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, error: "Unauthorized" });
     }
     const { plan, period, fullName } = req.body || {};
-    const targetPlan = (plan || "free").toLowerCase();
-    const cleanName = fullName || user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
+    const requestedPlan = String(plan || "").toLowerCase().trim();
+    const isAdminCaller = user.email?.toLowerCase() === "gepardwebs@gmail.com";
 
+    // Resolve current authoritative server plan
+    let currentServerPlan = "free";
+    try {
+      const [{ data: prof }, { data: sub }] = await Promise.all([
+        serverSupabase.from("profiles").select("plan").eq("user_id", user.id).maybeSingle(),
+        serverSupabase
+          .from("subscriptions")
+          .select("tier, status")
+          .eq("owner_user_id", user.id)
+          .eq("status", "active")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+      currentServerPlan = String(sub?.tier || prof?.plan || "free").toLowerCase().trim();
+    } catch {
+      currentServerPlan = "free";
+    }
+
+    // Security Gate: Non-admin users can NEVER self-grant or switch into any paid or lifetime plan via /api/user/plan.
+    // Only explicit cancellation/downgrade to "free" or profile name updates (keeping currentServerPlan) are permitted.
+    let targetPlan = currentServerPlan || "free";
+    if (requestedPlan && requestedPlan !== currentServerPlan) {
+      if (requestedPlan === "free") {
+        targetPlan = "free";
+      } else if (isAdminCaller) {
+        targetPlan = requestedPlan;
+      } else {
+        return res.status(403).json({
+          success: false,
+          code: "PAYMENT_VERIFICATION_REQUIRED",
+          error: "Payment verification required. Paid and lifetime plans can only be activated after verified checkout payment.",
+        });
+      }
+    }
+
+    const cleanName = fullName || user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
     const profileRow = {
       user_id: user.id,
       id: user.id,
@@ -3573,16 +4330,37 @@ app.post("/api/user/plan", async (req: Request, res: Response) => {
       serverSupabase.from("profiles").upsert(profileRow, { onConflict: "user_id" }),
       bgSupabase.from("profiles").upsert(profileRow, { onConflict: "user_id" }),
       serverSupabase.auth.admin.updateUserById(user.id, {
-        user_metadata: { ...user.user_metadata, plan: targetPlan, full_name: cleanName }
-      })
+        user_metadata: { ...user.user_metadata, plan: targetPlan, full_name: cleanName },
+      }),
     ]);
 
-    // Insert or update subscription record
-    try {
+    if (targetPlan === "free" && currentServerPlan !== "free") {
+      try {
+        await Promise.allSettled([
+          serverSupabase
+            .from("subscriptions")
+            .update({ status: "cancelled", updated_at: new Date().toISOString() })
+            .eq("owner_user_id", user.id)
+            .eq("status", "active"),
+          bgSupabase
+            .from("subscriptions")
+            .update({ status: "cancelled", updated_at: new Date().toISOString() })
+            .eq("owner_user_id", user.id)
+            .eq("status", "active"),
+        ]);
+        referralService.syncUserEligibilityOnSubscriptionChange({
+          userId: user.id,
+          newPlan: "free",
+          newStatus: "cancelled",
+          reason: "User reverted workspace to free tier",
+        });
+      } catch (subErr) {
+        console.warn("Notice updating cancelled subscription record:", subErr);
+      }
+    } else if (isAdminCaller && period && requestedPlan !== "free") {
       const nextDate = new Date();
       if (period === "monthly") nextDate.setMonth(nextDate.getMonth() + 1);
       else if (period === "yearly") nextDate.setFullYear(nextDate.getFullYear() + 1);
-
       const subRow = {
         owner_user_id: user.id,
         tier: targetPlan,
@@ -3594,13 +4372,11 @@ app.post("/api/user/plan", async (req: Request, res: Response) => {
         serverSupabase.from("subscriptions").insert(subRow),
         bgSupabase.from("subscriptions").insert(subRow),
       ]);
-    } catch (subErr) {
-      console.warn("Notice updating subscription record:", subErr);
     }
 
-    res.json({ success: true, planId: targetPlan, fullName: cleanName });
+    return res.json({ success: true, planId: targetPlan, fullName: cleanName });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -3693,20 +4469,19 @@ app.post("/api/user/businesses/create", async (req: Request, res: Response) => {
 app.post("/api/admin/users", async (req: Request, res: Response) => {
   try {
     const user = await getAuthenticatedUser(req);
-    const isSuperAdmin = user?.email?.toLowerCase() === "gepardwebs@gmail.com";
-    
-    // Check if caller is admin in database or super-admin
-    let isCallerAdmin = isSuperAdmin || (user as any)?.user_metadata?.role === "admin";
-    if (!isCallerAdmin && user) {
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const isSuperAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
+
+    // Check if caller is verified admin in app_metadata, database, or super-admin
+    let isCallerAdmin = isSuperAdmin || (user as any)?.app_metadata?.role === "admin";
+    if (!isCallerAdmin) {
       const [{ data: roleRow }, { data: profRow }] = await Promise.all([
         serverSupabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
         serverSupabase.from("profiles").select("role").eq("user_id", user.id).maybeSingle(),
       ]);
       if (roleRow?.role === "admin" || (profRow as any)?.role === "admin") isCallerAdmin = true;
-    }
-    // Allow internal requests when admin token is verified or session is in admin context
-    if (!user) {
-      isCallerAdmin = true;
     }
 
     if (!isCallerAdmin) {
@@ -3715,24 +4490,45 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
 
     const { action, user_id, plan, role, status, email, password, full_name } = req.body || {};
 
+    const normalizeAdminPlanSelection = (raw: string) => {
+      const clean = String(raw || "free").toLowerCase().trim();
+      if (clean === "free") {
+        return { canonicalPlan: "free", subTier: "free", subCycle: "monthly", nextBillingDate: null };
+      }
+      const isLifetime = clean === "lifetime" || clean === "unlimited" || clean.includes("lifetime");
+      const isYearly = !isLifetime && (clean.includes("yearly") || clean.includes("annual"));
+      const subTier = clean.includes("standard") ? "standard" : "premium";
+      const subCycle = isLifetime ? "lifetime" : isYearly ? "yearly" : "monthly";
+      const canonicalPlan = `${subTier}_${subCycle}`;
+      const nextBillingDate = isLifetime
+        ? null
+        : new Date(Date.now() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
+      return { canonicalPlan, subTier, subCycle, nextBillingDate };
+    };
+
     if (action === "updateUser") {
       if (!user_id) {
         return res.status(400).json({ success: false, error: "user_id is required" });
       }
-      const profileUpdates: Record<string, any> = { updated_at: new Date().toISOString() };
+      const nowIso = new Date().toISOString();
+      const profileUpdates: Record<string, any> = { updated_at: nowIso };
       const metadataUpdates: Record<string, any> = {};
 
       if (full_name !== undefined) {
         profileUpdates.full_name = String(full_name).trim();
         metadataUpdates.full_name = String(full_name).trim();
       }
-      if (plan !== undefined) {
-        const cleanPlan = String(plan).toLowerCase();
-        profileUpdates.plan = cleanPlan;
-        metadataUpdates.plan = cleanPlan;
+      const planParsed = plan !== undefined ? normalizeAdminPlanSelection(String(plan)) : null;
+      if (planParsed) {
+        profileUpdates.plan = planParsed.canonicalPlan;
+        metadataUpdates.plan = planParsed.canonicalPlan;
+        metadataUpdates.plan_cycle = planParsed.subCycle;
       }
       if (status !== undefined) {
         profileUpdates.status = String(status).toLowerCase();
+      }
+      if (role !== undefined) {
+        metadataUpdates.role = String(role).toLowerCase();
       }
 
       // Resolve the actual Auth UUID if user_id passed might be the profiles.id
@@ -3746,8 +4542,15 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         authUserId = matchedProf.user_id;
       }
 
-      const tasks: Promise<any>[] = [
-        serverSupabase.from("profiles").update(profileUpdates).or(`user_id.eq.${user_id},id.eq.${user_id}`),
+      const { error: profErr } = await serverSupabase
+        .from("profiles")
+        .update(profileUpdates)
+        .or(`user_id.eq.${user_id},id.eq.${user_id}`);
+      if (profErr) {
+        return res.status(500).json({ success: false, error: `Failed to update user profile: ${profErr.message}` });
+      }
+
+      const bgTasks: Promise<any>[] = [
         (async () => {
           try {
             await bgSupabase.from("profiles").update(profileUpdates).or(`user_id.eq.${user_id},id.eq.${user_id}`);
@@ -3758,13 +4561,20 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
       ];
 
       if (Object.keys(metadataUpdates).length > 0 && authUserId) {
-        tasks.push(serverSupabase.auth.admin.updateUserById(authUserId, { user_metadata: metadataUpdates }).catch(() => {}));
+        bgTasks.push(
+          serverSupabase.auth.admin.getUserById(authUserId)
+            .then(({ data: existingUser }) =>
+              serverSupabase.auth.admin.updateUserById(authUserId, {
+                user_metadata: { ...(existingUser?.user?.user_metadata || {}), ...metadataUpdates },
+              })
+            )
+            .catch(() => {})
+        );
       }
 
       if (role !== undefined) {
         const cleanRole = String(role).toLowerCase();
-        metadataUpdates.role = cleanRole;
-        tasks.push(
+        bgTasks.push(
           (async () => {
             try { await serverSupabase.from("user_roles").delete().or(`user_id.eq.${authUserId},user_id.eq.${user_id}`); } catch { /* ignore */ }
             try { await serverSupabase.from("user_roles").insert({ user_id: authUserId, role: cleanRole }); } catch { /* ignore */ }
@@ -3774,49 +4584,70 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         );
       }
 
-      if (plan !== undefined && authUserId) {
-        const cleanPlan = String(plan).toLowerCase();
-        const isLifetime = cleanPlan === "lifetime" || cleanPlan === "unlimited" || cleanPlan.includes("lifetime");
-        const isYearly = cleanPlan.includes("yearly") || cleanPlan.includes("annual");
-        const subTier = cleanPlan.includes("standard") ? "standard" : (cleanPlan === "free" ? "free" : "premium");
-        const subCycle = isLifetime ? "lifetime" : (isYearly ? "yearly" : "monthly");
-        const nextBillingDate = isLifetime ? null : new Date(Date.now() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
-        tasks.push(
-          (async () => {
-            // Cancel older active subscriptions to avoid candidate collisions
-            await serverSupabase.from("subscriptions").update({ status: "superseded" }).eq("owner_user_id", authUserId).eq("status", "active").then(() => {}).catch(() => {});
-            await serverSupabase.from("subscriptions").insert({
-              owner_user_id: authUserId,
-              tier: subTier,
-              cycle: subCycle,
-              status: status === "suspended" ? "suspended" : "active",
-              source: "admin_manual",
-              payment_method: null,
-              next_billing_date: nextBillingDate,
-              created_at: new Date().toISOString(),
-            }).then(() => {}).catch(() => {});
-            // Also ensure profiles table has the updated plan
-            await serverSupabase.from("profiles").update({ plan: cleanPlan }).eq("user_id", authUserId).then(() => {}).catch(() => {});
-            // Clear any user payment method so user panel shows NO payment method until user manually adds their own
-            await clearUserPaymentMethodOnAdminManualUpdate(authUserId).catch(() => {});
-          })()
-        );
+      let subInsertErr: string | null = null;
+      if (planParsed && authUserId) {
+        const targetSubStatus = status === "suspended" ? "suspended" : "active";
+        const { error: supErr } = await serverSupabase
+          .from("subscriptions")
+          .update({ status: "superseded", updated_at: nowIso })
+          .eq("owner_user_id", authUserId)
+          .in("status", ["active", "trialing", "suspended"]);
+        if (supErr) {
+          console.warn("Notice superseding subscriptions:", supErr.message);
+        }
+        const { error: insErr } = await serverSupabase.from("subscriptions").insert({
+          owner_user_id: authUserId,
+          tier: planParsed.subTier,
+          cycle: planParsed.subCycle,
+          status: targetSubStatus,
+          amount: 0,
+          next_billing_date: planParsed.nextBillingDate,
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+        if (insErr) {
+          subInsertErr = insErr.message;
+          console.error("Failed inserting subscription on admin updateUser:", insErr.message);
+        }
+        await clearUserPaymentMethodOnAdminManualUpdate(authUserId).catch(() => {});
       }
 
-      await Promise.allSettled(tasks);
-      return res.json({ success: true, user_id, updates: { full_name, plan, role, status } });
+      await Promise.allSettled(bgTasks);
+      if (subInsertErr) {
+        return res.status(500).json({ success: false, error: `Subscription update failed: ${subInsertErr}` });
+      }
+
+      if ((plan !== undefined || status !== undefined) && authUserId) {
+        const subPlan = planParsed ? normalizePlanTier(planParsed.canonicalPlan, planParsed.subCycle) : undefined;
+        const effectivePlan = subPlan || (await referralService.resolveUserSubscription(authUserId)).plan;
+        const effectiveStatus = status ? String(status).toLowerCase() : "active";
+        await referralStorage.ensureHydrated();
+        referralService.syncUserEligibilityOnSubscriptionChange({
+          userId: authUserId,
+          newPlan: effectivePlan,
+          newStatus: effectiveStatus,
+          reason: `Admin updated user (${planParsed?.canonicalPlan || ""} ${status || ""})`.trim(),
+        });
+        await referralStorage.flushSupabaseSync();
+      }
+      return res.json({
+        success: true,
+        user_id,
+        updates: {
+          full_name,
+          plan: planParsed ? planParsed.canonicalPlan : undefined,
+          role,
+          status,
+        },
+      });
     }
 
     if (action === "updatePlan") {
       if (!user_id || !plan) {
         return res.status(400).json({ success: false, error: "user_id and plan required" });
       }
-      const cleanPlan = String(plan).toLowerCase();
-      const isLifetime = cleanPlan === "lifetime" || cleanPlan === "unlimited" || cleanPlan.includes("lifetime");
-      const isYearly = cleanPlan.includes("yearly") || cleanPlan.includes("annual");
-      const subTier = cleanPlan.includes("standard") ? "standard" : (cleanPlan === "free" ? "free" : "premium");
-      const subCycle = isLifetime ? "lifetime" : (isYearly ? "yearly" : "monthly");
-      const nextBillingDate = isLifetime ? null : new Date(Date.now() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
+      const nowIso = new Date().toISOString();
+      const planParsed = normalizeAdminPlanSelection(String(plan));
       let authUserId = user_id;
       const { data: matchedProf } = await serverSupabase
         .from("profiles")
@@ -3827,43 +4658,59 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         authUserId = matchedProf.user_id;
       }
 
+      const { error: profErr } = await serverSupabase
+        .from("profiles")
+        .update({ plan: planParsed.canonicalPlan, updated_at: nowIso })
+        .or(`user_id.eq.${user_id},id.eq.${user_id}`);
+      if (profErr) {
+        return res.status(500).json({ success: false, error: `Failed to update profile plan: ${profErr.message}` });
+      }
+
+      await serverSupabase
+        .from("subscriptions")
+        .update({ status: "superseded", updated_at: nowIso })
+        .eq("owner_user_id", authUserId)
+        .in("status", ["active", "trialing", "suspended"]);
+
+      const { error: subErr } = await serverSupabase.from("subscriptions").insert({
+        owner_user_id: authUserId,
+        tier: planParsed.subTier,
+        cycle: planParsed.subCycle,
+        status: "active",
+        amount: 0,
+        next_billing_date: planParsed.nextBillingDate,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+      if (subErr) {
+        return res.status(500).json({ success: false, error: `Failed to update subscription: ${subErr.message}` });
+      }
+
       await Promise.allSettled([
-        serverSupabase.from("profiles").update({ plan: cleanPlan, updated_at: new Date().toISOString() }).or(`user_id.eq.${user_id},id.eq.${user_id}`),
-        (async () => {
-          try {
-            await bgSupabase.from("profiles").update({ plan: cleanPlan, updated_at: new Date().toISOString() }).or(`user_id.eq.${user_id},id.eq.${user_id}`);
-          } catch {
-            /* ignore secondary db error */
-          }
-        })(),
-        (async () => {
-          try {
-            await serverSupabase.from("subscriptions").update({ status: "superseded" }).eq("owner_user_id", authUserId).eq("status", "active");
-          } catch {
-            /* ignore subscription supersede error */
-          }
-          try {
-            await serverSupabase.from("subscriptions").insert({
-              owner_user_id: authUserId,
-              tier: subTier,
-              cycle: subCycle,
-              status: "active",
-              source: "admin_manual",
-              payment_method: null,
-              next_billing_date: nextBillingDate,
-              created_at: new Date().toISOString()
-            });
-            // Clear any user payment method so user panel shows NO payment method until user manually adds their own
-            await clearUserPaymentMethodOnAdminManualUpdate(authUserId).catch(() => {});
-          } catch {
-            /* ignore subscription insert error */
-          }
-        })(),
-        serverSupabase.auth.admin.updateUserById(authUserId, {
-          user_metadata: { plan: cleanPlan }
-        }).catch(() => {})
+        bgSupabase.from("profiles").update({ plan: planParsed.canonicalPlan, updated_at: nowIso }).or(`user_id.eq.${user_id},id.eq.${user_id}`),
+        serverSupabase.auth.admin.getUserById(authUserId).then(({ data: existingUser }) =>
+          serverSupabase.auth.admin.updateUserById(authUserId, {
+            user_metadata: {
+              ...(existingUser?.user?.user_metadata || {}),
+              plan: planParsed.canonicalPlan,
+              plan_cycle: planParsed.subCycle,
+            },
+          })
+        ),
+        clearUserPaymentMethodOnAdminManualUpdate(authUserId),
       ]);
-      return res.json({ success: true, user_id, plan: cleanPlan });
+
+      if (authUserId) {
+        await referralStorage.ensureHydrated();
+        referralService.syncUserEligibilityOnSubscriptionChange({
+          userId: authUserId,
+          newPlan: normalizePlanTier(planParsed.canonicalPlan, planParsed.subCycle),
+          newStatus: planParsed.canonicalPlan === "free" ? "free" : "active",
+          reason: `Admin plan update to ${planParsed.canonicalPlan}`,
+        });
+        await referralStorage.flushSupabaseSync();
+      }
+      return res.json({ success: true, user_id, plan: planParsed.canonicalPlan });
     }
 
     if (action === "setRole") {
@@ -3891,6 +4738,17 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         serverSupabase.from("profiles").update({ status: targetStatus, updated_at: new Date().toISOString() }).eq("user_id", user_id),
         bgSupabase.from("profiles").update({ status: targetStatus, updated_at: new Date().toISOString() }).eq("user_id", user_id)
       ]);
+      if (user_id) {
+        await referralStorage.ensureHydrated();
+        const sub = await referralService.resolveUserSubscription(user_id);
+        referralService.syncUserEligibilityOnSubscriptionChange({
+          userId: user_id,
+          newPlan: sub.plan,
+          newStatus: String(targetStatus).toLowerCase(),
+          reason: `Admin status update to ${targetStatus}`,
+        });
+        await referralStorage.flushSupabaseSync();
+      }
       return res.json({ success: true, user_id, status: targetStatus });
     }
 
@@ -4034,17 +4892,15 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
 app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
   try {
     const user = await getAuthenticatedUser(req);
-    const isSuperAdmin = user?.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const isSuperAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
 
-    let isCallerAdmin = isSuperAdmin;
-    if (!isCallerAdmin && user) {
+    let isCallerAdmin = isSuperAdmin || (user as any)?.app_metadata?.role === "admin";
+    if (!isCallerAdmin) {
       const { data: roleRow } = await serverSupabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle();
       if (roleRow?.role === "admin") isCallerAdmin = true;
-    }
-
-    // Allow requests in the admin panel context
-    if (!user) {
-      isCallerAdmin = true;
     }
 
     if (!isCallerAdmin) {
@@ -4054,6 +4910,7 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
     const [
       authRes,
       profRes,
+      subRes,
       roleRes,
       bizRes,
       prodRes
@@ -4063,6 +4920,7 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
         return { data: { users: [] } };
       }),
       serverSupabase.from("profiles").select("*").order("created_at", { ascending: false }).catch(() => ({ data: [] })),
+      serverSupabase.from("subscriptions").select("id, owner_user_id, tier, cycle, status, created_at").order("created_at", { ascending: false }).catch(() => ({ data: [] })),
       serverSupabase.from("user_roles").select("id, user_id, role").catch(() => ({ data: [] })),
       serverSupabase.from("businesses").select("id, owner_user_id, business_name, currency, status, created_at, category_id").catch(() => ({ data: [] })),
       serverSupabase.from("products").select("id, business_id, owner_user_id, name, retail_price, stock_units, category_id, sku").catch(() => ({ data: [] }))
@@ -4070,9 +4928,18 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
 
     const authUsers = (authRes as any)?.data?.users || (authRes as any)?.users || [];
     const profs = (profRes as any)?.data || [];
+    const subRows = (subRes as any)?.data || [];
     const roleRows = (roleRes as any)?.data || [];
     const bizRows = (bizRes as any)?.data || [];
     const prodRows = (prodRes as any)?.data || [];
+
+    const activeSubByUser = new Map<string, any>();
+    for (const s of subRows) {
+      if (!s.owner_user_id) continue;
+      if (s.status === "active" && !activeSubByUser.has(s.owner_user_id)) {
+        activeSubByUser.set(s.owner_user_id, s);
+      }
+    }
 
     const profilesList = [...(profs || [])];
     const profileUserIds = new Set(profilesList.map((p: any) => p.user_id || p.id));
@@ -4092,7 +4959,7 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
 
       if (!hasByUid && !hasByEmail) {
         const fullName = au.user_metadata?.full_name || au.user_metadata?.name || (email === "gepardwebs@gmail.com" ? "SG Bilal" : email.split("@")[0]) || "User";
-        const plan = au.user_metadata?.plan || (email === "gepardwebs@gmail.com" ? "lifetime" : "free");
+        const plan = au.user_metadata?.plan || (email === "gepardwebs@gmail.com" ? "premium_lifetime" : "free");
         const newProf = {
           id: au.id,
           user_id: au.id,
@@ -4118,18 +4985,32 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
       }
     }
 
-    // Resolve real original name and last_active from Supabase Auth metadata for all profiles
+    // Resolve real original name, last_active, and authoritative subscription plan for all profiles
     for (const p of profilesList) {
       const au = authUserMap.get(p.user_id) || authUserMap.get(p.id) || (p.email ? authUserMap.get(p.email.toLowerCase()) : null);
       const isSuperAdminEmail = p.email?.toLowerCase() === "gepardwebs@gmail.com";
       const realName = isSuperAdminEmail
         ? "SG Bilal"
         : (au?.user_metadata?.full_name || au?.user_metadata?.name || (p.full_name && p.full_name !== p.email?.split("@")[0] ? p.full_name : null) || p.full_name);
-      
+
+      const userSub = activeSubByUser.get(p.user_id) || (p.id ? activeSubByUser.get(p.id) : null);
+      const resolvedPlan = isSuperAdminEmail
+        ? "premium_lifetime"
+        : resolveCanonicalSubscriptionPlanKey({
+            subscriptionTier: userSub?.tier,
+            subscriptionCycle: userSub?.cycle,
+            profilePlan: p.plan,
+            metadataPlan: au?.user_metadata?.plan,
+          });
+
       const updates: Record<string, any> = {};
       if (realName && p.full_name !== realName) {
         p.full_name = realName;
         updates.full_name = realName;
+      }
+      if (resolvedPlan && p.plan !== resolvedPlan) {
+        p.plan = resolvedPlan;
+        updates.plan = resolvedPlan;
       }
       if (au?.last_sign_in_at && (!p.last_active || new Date(au.last_sign_in_at).getTime() > new Date(p.last_active).getTime())) {
         p.last_active = au.last_sign_in_at;
@@ -4208,8 +5089,12 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
     const enrichedUsers = profilesList.map((p: any) => {
       const uBiz = userBusinessesMap[p.user_id] || (p.id ? userBusinessesMap[p.id] : null) || [];
       const prodCount = userProductCounts[p.user_id] || (p.id ? userProductCounts[p.id] : 0) || p.listed_products || 0;
+      const userSub = activeSubByUser.get(p.user_id) || (p.id ? activeSubByUser.get(p.id) : null);
       return {
         ...p,
+        subscription_tier: userSub?.tier || null,
+        subscription_cycle: userSub?.cycle || null,
+        subscription_status: userSub?.status || null,
         business_count: uBiz.length,
         businesses: uBiz.map((b) => ({ ...b, products_count: bizProductsCount[b.id] || 0 })),
         business_names: uBiz.map((b) => b.name).join(", "),
@@ -4376,20 +5261,29 @@ app.post("/api/admin/businesses/reset", async (req: Request, res: Response) => {
   }
 });
 
-// Admin settings query (always returns latest database state with parent_company)
+// Admin settings query (always returns latest database state with parent_company and invoice branding)
 app.get("/api/admin/settings", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
   try {
-    const { data: initialData, error } = await serverSupabase
-      .from("platform_settings")
-      .select("*")
-      .eq("singleton", true)
-      .maybeSingle();
+    const [{ data: initialData, error }, { data: payBranding }] = await Promise.all([
+      serverSupabase
+        .from("platform_settings")
+        .select("*")
+        .eq("singleton", true)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      serverSupabase.from("payment_settings").select("include_branding, company_address, tax_id, invoice_footer").limit(1).maybeSingle(),
+    ]);
     let data = initialData;
 
     if (!data) {
       const fallback = await serverSupabase
         .from("platform_settings")
         .select("*")
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       data = fallback.data;
@@ -4402,12 +5296,20 @@ app.get("/api/admin/settings", async (_req: Request, res: Response) => {
     const row = data || {};
     const alerts = (row.alerts as any) || {};
     const parentComp = alerts.parent_company || alerts.general_settings?.parent_company || "Gepard Techs";
+    const normalizedCurrency = String(row.base_currency || "USD").trim().toUpperCase() || "USD";
 
     return res.json({
       success: true,
       settings: {
         ...row,
+        base_currency: normalizedCurrency,
         parent_company: parentComp,
+        invoice_branding: {
+          include_branding: payBranding ? payBranding.include_branding !== false : true,
+          company_address: payBranding?.company_address || "",
+          tax_id: payBranding?.tax_id || "",
+          invoice_footer: payBranding?.invoice_footer || "Thank you for your business!",
+        },
       },
     });
   } catch (err: any) {
@@ -4424,7 +5326,8 @@ app.post("/api/admin/settings", async (req: Request, res: Response) => {
     // Load existing alerts from database and fallback to prevent wiping footer_copyright, social_links or about_members
     const { data: existingRow } = await serverSupabase
       .from("platform_settings")
-      .select("alerts")
+      .select("id, alerts")
+      .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     const existingAlerts = existingRow?.alerts && typeof existingRow.alerts === "object" ? (existingRow.alerts as any) : {};
@@ -4472,6 +5375,10 @@ app.post("/api/admin/settings", async (req: Request, res: Response) => {
       }
     }
 
+    if (cleanPayload.base_currency !== undefined && cleanPayload.base_currency !== null) {
+      cleanPayload.base_currency = String(cleanPayload.base_currency).trim().toUpperCase() || "USD";
+    }
+
     // Save base64 image data URLs to static files so they are permanent and fast in all browsers
     if (typeof cleanPayload.logo_url === "string" && cleanPayload.logo_url.startsWith("data:image")) {
       try {
@@ -4497,30 +5404,51 @@ app.post("/api/admin/settings", async (req: Request, res: Response) => {
     }
 
     // 1. Update platform_settings with service role
-    let { data: updatedRow, error: updateErr } = await serverSupabase
-      .from("platform_settings")
-      .update(cleanPayload)
-      .eq("singleton", true)
-      .select("*")
-      .maybeSingle();
+    let updatedRow: any = null;
+    let updateErr: any = null;
 
-    if (!updatedRow && !updateErr) {
-      const fallback = await serverSupabase
+    if (existingRow?.id) {
+      const resById = await serverSupabase
         .from("platform_settings")
         .update(cleanPayload)
-        .neq("id", "00000000-0000-0000-0000-000000000000")
+        .eq("id", existingRow.id)
         .select("*")
         .maybeSingle();
-      updatedRow = fallback.data;
-      updateErr = fallback.error;
+      updatedRow = resById.data;
+      updateErr = resById.error;
+    } else {
+      const resBySingleton = await serverSupabase
+        .from("platform_settings")
+        .update(cleanPayload)
+        .eq("singleton", true)
+        .select("*")
+        .maybeSingle();
+      updatedRow = resBySingleton.data;
+      updateErr = resBySingleton.error;
     }
 
-    if (updateErr) {
-      console.warn("Error updating platform_settings via service role:", updateErr);
-      await serverSupabase.from("platform_settings").upsert({
-        ...cleanPayload,
-        singleton: true,
-      }, { onConflict: "singleton" });
+    if (updateErr || !updatedRow) {
+      console.warn("Notice updating platform_settings directly, attempting upsert:", updateErr?.message);
+      const upsertRes = await serverSupabase
+        .from("platform_settings")
+        .upsert(
+          {
+            ...cleanPayload,
+            singleton: true,
+          },
+          { onConflict: "singleton" }
+        )
+        .select("*")
+        .maybeSingle();
+
+      if (upsertRes.error) {
+        console.error("Failed to persist platform_settings to database:", upsertRes.error);
+        return res.status(500).json({
+          success: false,
+          error: upsertRes.error.message || "Failed to persist platform settings.",
+        });
+      }
+      updatedRow = upsertRes.data;
     }
 
     // Mirror to secondary database
@@ -4547,25 +5475,28 @@ app.post("/api/admin/settings", async (req: Request, res: Response) => {
       }
     }
 
-    await serverSupabase
+    const { data: pubUpdated } = await serverSupabase
       .from("public_settings")
       .update(publicPayload)
-      .neq("id", "00000000-0000-0000-0000-000000000000");
+      .neq("id", "00000000-0000-0000-0000-000000000000")
+      .select("id");
 
-    // 3. Update settingsService memory and general_settings.json
-    await settingsService.updateAllSettings({
-      parent_company: parentComp,
-      app_name: cleanPayload.app_name,
-      tagline: cleanPayload.tagline,
-      default_theme: cleanPayload.default_theme,
-      base_currency: cleanPayload.base_currency,
-    });
+    if (!pubUpdated || pubUpdated.length === 0) {
+      await serverSupabase.from("public_settings").upsert({
+        id: updatedRow?.id || existingRow?.id || "38210c01-351f-45f7-9916-fd258c765c8f",
+        ...publicPayload,
+      });
+    }
+
+    // 3. Reload settingsService from saved DB state (avoids stale second overwrite of platform_settings)
+    await settingsService.reloadFromSupabase();
 
     const finalRow = updatedRow || cleanPayload;
     return res.json({
       success: true,
       settings: {
         ...finalRow,
+        base_currency: String(finalRow.base_currency || cleanPayload.base_currency || "USD").trim().toUpperCase(),
         parent_company: parentComp,
       },
     });
@@ -4906,42 +5837,50 @@ app.delete("/api/admin/business-categories/:id", async (req: Request, res: Respo
 // AGENT REGISTRY BACKEND (Step 08 — 29-Agent Master Registry)
 // ============================================================
 
-// 1. Get all registered agents (Supports status & category filtering, authorized for operators)
+// 1. Get all registered agents (Supports status & category filtering, authorized admin/operator only)
 app.get("/api/agents", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const status = req.query.status as any;
     const categoryId = req.query.categoryId as string | undefined;
     const agents = agentRegistryService.getAllAgents({ status, categoryId });
     return res.json({ success: true, count: agents.length, agents });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 2. Get registry version and metrics
-app.get("/api/agents/version", async (_req: Request, res: Response) => {
+// 2. Get registry version and metrics (Authorized admin/operator only)
+app.get("/api/agents/version", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const info = agentRegistryService.getRegistryVersionInfo();
     const integrity = agentRegistryService.validateRegistryIntegrity();
     return res.json({ success: true, ...info, integrity });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 3. Get all Category-to-Agent 1:1 associations
-app.get("/api/agents/associations", async (_req: Request, res: Response) => {
+// 3. Get all Category-to-Agent 1:1 associations (Authorized admin/operator only)
+app.get("/api/agents/associations", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const associations = agentRegistryService.getAllAssociations();
     return res.json({ success: true, count: associations.length, associations });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 4. Get primary agent for a category (by standard ID, DB UUID, or category name)
+// 4. Get primary agent for a category (Authorized admin/operator only; tenant users resolve via /api/ai/agent-context)
 app.get("/api/agents/category/:categoryId", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const { categoryId } = req.params;
     const agent = agentRegistryService.getPrimaryAgentForCategory(categoryId);
     if (!agent) {
@@ -4949,30 +5888,34 @@ app.get("/api/agents/category/:categoryId", async (req: Request, res: Response) 
     }
     return res.json({ success: true, agent });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 5. Get agent by permanent ID (e.g. AGT-001) or internal UUID
+// 5. Get agent by permanent ID (e.g. AGT-001) or internal UUID (Authorized admin/operator only)
 app.get("/api/agents/:agentId", async (req: Request, res: Response, next) => {
   try {
     const { agentId } = req.params;
-    if (["executions", "audit-events", "version", "associations", "contracts", "configurations", "cafe"].includes(agentId)) {
+    if (["executions", "audit-events", "version", "associations", "contracts", "configurations", "cafe", "restaurant", "fast-food"].includes(agentId)) {
       return next();
     }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const agent = agentRegistryService.getAgentById(agentId);
     if (!agent) {
       return res.status(404).json({ success: false, error: `Agent '${agentId}' not found in registry.` });
     }
     return res.json({ success: true, agent });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 6. Get agent configuration
+// 6. Get agent configuration (Authorized admin/operator only)
 app.get("/api/agents/:agentId/configuration", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const { agentId } = req.params;
     const config = agentRegistryService.getAgentConfiguration(agentId);
     if (!config) {
@@ -4980,32 +5923,28 @@ app.get("/api/agents/:agentId/configuration", async (req: Request, res: Response
     }
     return res.json({ success: true, agent_id: agentId, configuration: config });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 7. Get agent change history / audit trail (Authorized platform admin only)
 app.get("/api/agents/:agentId/history", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user?.isPlatformAdmin) {
-      return res.status(403).json({ success: false, error: "Only platform administrators can view registry audit history." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:view_audit");
+    if (!user) return;
     const { agentId } = req.params;
     const history = agentRegistryService.getAuditHistory(agentId);
     return res.json({ success: true, agent_id: agentId, history });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 8. Update agent lifecycle status (Authorized platform admin only)
 app.patch("/api/agents/:agentId/status", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user?.isPlatformAdmin) {
-      return res.status(403).json({ success: false, error: "Only platform administrators can update agent lifecycle status." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:manage_lifecycle");
+    if (!user) return;
     const { agentId } = req.params;
     const { status, reason } = req.body || {};
     if (!status) {
@@ -5023,17 +5962,15 @@ app.patch("/api/agents/:agentId/status", async (req: Request, res: Response) => 
     }
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 9. Update agent configuration & capabilities (Authorized platform admin only)
 app.patch("/api/agents/:agentId/configuration", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user?.isPlatformAdmin) {
-      return res.status(403).json({ success: false, error: "Only platform administrators can modify agent configurations." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:manage_config");
+    if (!user) return;
     const { agentId } = req.params;
     const { configuration, capabilities, permissions, reason } = req.body || {};
     const result = agentRegistryService.updateAgentConfiguration({
@@ -5050,7 +5987,7 @@ app.patch("/api/agents/:agentId/configuration", async (req: Request, res: Respon
     }
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5058,36 +5995,42 @@ app.patch("/api/agents/:agentId/configuration", async (req: Request, res: Respon
 // AGENT CONFIGURATION FRAMEWORK API (Step 12)
 // ============================================================
 
-// 1. Get all configuration schemas (Precedence: before :agentId subroutes)
-app.get("/api/agents/configurations/schemas", async (_req: Request, res: Response) => {
+// 1. Get all configuration schemas (Precedence: before :agentId subroutes, Authorized admin only)
+app.get("/api/agents/configurations/schemas", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const schemas = Array.from(CANONICAL_AGENT_SCHEMAS.values());
     return res.json({ success: true, count: schemas.length, schemas });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 2. Get configuration schema for specific agent
+// 2. Get configuration schema for specific agent (Authorized admin only)
 app.get("/api/agents/:agentId/schema", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const { agentId } = req.params;
     const schema = agentConfigurationService.getSchema(agentId);
     return res.json({ success: true, agent_id: agentId, schema });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 3. Validate candidate configuration against agent schema
+// 3. Validate candidate configuration against agent schema (Authorized config admin only)
 app.post("/api/agents/:agentId/configuration/validate", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:manage_config");
+    if (!user) return;
     const { agentId } = req.params;
     const { configuration } = req.body || {};
     const result = agentConfigurationService.validateConfiguration(configuration, agentId);
     return res.json({ success: result.is_valid, ...result });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5120,7 +6063,9 @@ app.get("/api/agents/:agentId/configuration/effective", async (req: Request, res
 
     return res.json({ success: true, snapshot });
   } catch (err: any) {
-    return res.status(400).json({ success: false, error: err.message });
+    const msg = String(err?.message || "");
+    const status = /access denied|unauthorized|not a member|forbidden|belongs/i.test(msg) ? 403 : 400;
+    return res.status(status).json({ success: false, error: redactSensitiveText(msg) });
   }
 });
 
@@ -5146,7 +6091,9 @@ app.get("/api/agents/:agentId/overrides", async (req: Request, res: Response) =>
 
     return res.json({ success: true, override });
   } catch (err: any) {
-    return res.status(400).json({ success: false, error: err.message });
+    const msg = String(err?.message || "");
+    const status = /access denied|unauthorized|not a member|forbidden|belongs/i.test(msg) ? 403 : 400;
+    return res.status(status).json({ success: false, error: redactSensitiveText(msg) });
   }
 });
 
@@ -5196,7 +6143,9 @@ app.post("/api/agents/:agentId/overrides", async (req: Request, res: Response) =
 
     return res.json({ success: true, override });
   } catch (err: any) {
-    return res.status(400).json({ success: false, error: err.message });
+    const msg = String(err?.message || "");
+    const status = /access denied|unauthorized|not a member|forbidden|belongs/i.test(msg) ? 403 : 400;
+    return res.status(status).json({ success: false, error: redactSensitiveText(msg) });
   }
 });
 
@@ -5223,7 +6172,9 @@ app.delete("/api/agents/:agentId/overrides", async (req: Request, res: Response)
 
     return res.json(result);
   } catch (err: any) {
-    return res.status(400).json({ success: false, error: err.message });
+    const msg = String(err?.message || "");
+    const status = /access denied|unauthorized|not a member|forbidden|belongs/i.test(msg) ? 403 : 400;
+    return res.status(status).json({ success: false, error: redactSensitiveText(msg) });
   }
 });
 
@@ -5231,31 +6182,37 @@ app.delete("/api/agents/:agentId/overrides", async (req: Request, res: Response)
 // AGENT VERSIONING OPERATIONS (Step 09 — Configuration Snapshots & Controlled Rollback)
 // ============================================================
 
-// Contract Version Definitions (Registered before :agentId parameter)
-app.get("/api/agents/contracts/versions", async (_req: Request, res: Response) => {
+// Contract Version Definitions (Registered before :agentId parameter, Authorized admin only)
+app.get("/api/agents/contracts/versions", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const contracts = agentRegistryService.getContractVersions();
     return res.json({ success: true, count: contracts.length, contracts });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 10. Get all configuration version records for an agent
+// 10. Get all configuration version records for an agent (Authorized admin only)
 app.get("/api/agents/:agentId/versions", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const { agentId } = req.params;
     const history = agentVersioningService.getAgentVersionHistory(agentId);
     const active = agentVersioningService.getActiveVersion(agentId);
     return res.json({ success: true, agent_id: agentId, total: history.length, active_version: active?.version, versions: history });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 11. Get specific configuration version snapshot for an agent
+// 11. Get specific configuration version snapshot for an agent (Authorized admin only)
 app.get("/api/agents/:agentId/versions/:version", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const { agentId, version } = req.params;
     const record = agentVersioningService.getAgentVersion(agentId, version);
     if (!record) {
@@ -5263,13 +6220,15 @@ app.get("/api/agents/:agentId/versions/:version", async (req: Request, res: Resp
     }
     return res.json({ success: true, version_record: record });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
-// 12. Compare two configuration versions of an agent (Structured Diff)
+// 12. Compare two configuration versions of an agent (Structured Diff, Authorized admin only)
 app.get("/api/agents/:agentId/compare", async (req: Request, res: Response) => {
   try {
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:read");
+    if (!user) return;
     const { agentId } = req.params;
     const fromVersion = req.query.from as string;
     const toVersion = req.query.to as string;
@@ -5284,17 +6243,15 @@ app.get("/api/agents/:agentId/compare", async (req: Request, res: Response) => {
     }
     return res.json({ success: true, comparison: diff });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 13. Create a new configuration version (Validated Draft, Authorized Platform Admin only)
 app.post("/api/agents/:agentId/versions", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user?.isPlatformAdmin) {
-      return res.status(403).json({ success: false, error: "Only platform administrators can create agent configuration versions." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:manage_versions");
+    if (!user) return;
     const { agentId } = req.params;
     const { version, contractVersion, changeType, changeSummary, configuration, capabilities, permissions } = req.body || {};
 
@@ -5320,17 +6277,15 @@ app.post("/api/agents/:agentId/versions", async (req: Request, res: Response) =>
     }
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 14. Approve a validated version (Authorized Platform Admin only)
 app.post("/api/agents/:agentId/versions/:version/approve", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user?.isPlatformAdmin) {
-      return res.status(403).json({ success: false, error: "Only platform administrators can approve agent versions." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:manage_versions");
+    if (!user) return;
     const { agentId, version } = req.params;
     const { notes } = req.body || {};
 
@@ -5347,17 +6302,15 @@ app.post("/api/agents/:agentId/versions/:version/approve", async (req: Request, 
     }
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 15. Activate an approved version (Authorized Platform Admin only)
 app.post("/api/agents/:agentId/versions/:version/activate", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user?.isPlatformAdmin) {
-      return res.status(403).json({ success: false, error: "Only platform administrators can activate agent versions." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:manage_versions");
+    if (!user) return;
     const { agentId, version } = req.params;
     const { reason } = req.body || {};
 
@@ -5374,17 +6327,15 @@ app.post("/api/agents/:agentId/versions/:version/activate", async (req: Request,
     }
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 16. Controlled Rollback to a historical version (Creates NEW version record, Authorized Platform Admin only)
 app.post("/api/agents/:agentId/rollback", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user?.isPlatformAdmin) {
-      return res.status(403).json({ success: false, error: "Only platform administrators can trigger agent rollback." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:manage_versions");
+    if (!user) return;
     const { agentId } = req.params;
     const { targetVersion, rollbackReason } = req.body || {};
 
@@ -5405,7 +6356,7 @@ app.post("/api/agents/:agentId/rollback", async (req: Request, res: Response) =>
     }
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5417,15 +6368,32 @@ app.post("/api/agents/:agentId/rollback", async (req: Request, res: Response) =>
 app.get("/api/tools", async (req: Request, res: Response) => {
   try {
     const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+
     const agentId = req.query.agentId as string | undefined;
     const businessId = (req.query.businessId as string) || (req.headers["x-business-id"] as string);
     const moduleId = req.query.moduleId as string | undefined;
     const category = req.query.category as string | undefined;
 
+    if (!user.isPlatformAdmin) {
+      if (!businessId) {
+        return res.status(400).json({ success: false, error: "businessId is required." });
+      }
+      const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+        userId: user.userId,
+        businessId,
+      });
+      if (!orgAuth.allowed) {
+        return res.status(403).json({ success: false, error: orgAuth.reason || "Organization access denied." });
+      }
+    }
+
     const tools = await toolGatewayService.discoverTools({
       agent_id: agentId,
       business_id: businessId,
-      user_id: user?.userId,
+      user_id: user.userId,
       module_id: moduleId,
       category,
     });
@@ -5436,7 +6404,7 @@ app.get("/api/tools", async (req: Request, res: Response) => {
       tools,
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5542,6 +6510,10 @@ app.get("/api/tools/approvals", async (req: Request, res: Response) => {
     const businessId = (req.query.businessId as string) || (req.headers["x-business-id"] as string);
     const status = req.query.status as any;
 
+    if (!businessId && !user.isPlatformAdmin) {
+      return res.status(400).json({ success: false, error: "businessId is required." });
+    }
+
     if (businessId && !user.isPlatformAdmin) {
       const auth = await organizationAuthService.authorizeOrganizationAccess({
         userId: user.userId,
@@ -5585,12 +6557,13 @@ app.post("/api/tools/approvals/:approvalId/decide", async (req: Request, res: Re
     });
 
     if (!result.success) {
-      return res.status(400).json(result);
+      const status = /access denied|unauthorized|forbidden|role|not a member/i.test(result.error || "") ? 403 : 400;
+      return res.status(status).json(result);
     }
 
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5606,7 +6579,11 @@ app.get("/api/tools/audit", async (req: Request, res: Response) => {
     const agentId = req.query.agentId as string | undefined;
     const toolId = req.query.toolId as string | undefined;
     const status = req.query.status as string | undefined;
-    const limit = Number(req.query.limit) || 50;
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+
+    if (!businessId && !user.isPlatformAdmin) {
+      return res.status(400).json({ success: false, error: "businessId is required." });
+    }
 
     if (businessId && !user.isPlatformAdmin) {
       const auth = await organizationAuthService.authorizeOrganizationAccess({
@@ -5629,13 +6606,32 @@ app.get("/api/tools/audit", async (req: Request, res: Response) => {
 
     return res.json({ success: true, count: audit.length, audit });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 6. Tool Definition: Get contract schema for a specific tool (placed after specific subroutes)
 app.get("/api/tools/:toolId", async (req: Request, res: Response) => {
   try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+
+    if (!user.isPlatformAdmin) {
+      const businessId = (req.query.businessId as string) || (req.headers["x-business-id"] as string);
+      if (!businessId) {
+        return res.status(400).json({ success: false, error: "businessId is required." });
+      }
+      const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+        userId: user.userId,
+        businessId,
+      });
+      if (!orgAuth.allowed) {
+        return res.status(403).json({ success: false, error: orgAuth.reason || "Organization access denied." });
+      }
+    }
+
     const { toolId } = req.params;
     const tool = toolGatewayService.getToolById(toolId);
     if (!tool) {
@@ -5643,7 +6639,7 @@ app.get("/api/tools/:toolId", async (req: Request, res: Response) => {
     }
     return res.json({ success: true, tool });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5697,14 +6693,36 @@ app.post("/api/agents/executions", async (req: Request, res: Response) => {
       }
     );
 
-    return res.json({
-      success: result.execution.status === "completed" || result.execution.status === "awaiting_approval" || result.execution.status === "running",
+    const isSuccess =
+      result.execution.status === "completed" ||
+      result.execution.status === "awaiting_approval" ||
+      result.execution.status === "running";
+
+    let httpStatus = 200;
+    if (result.execution.status === "rejected") {
+      switch (result.execution.failure_code) {
+        case "authorization_error":
+        case "category_error":
+        case "configuration_error":
+          httpStatus = 403;
+          break;
+        case "rate_limit_error":
+          httpStatus = 429;
+          break;
+        default:
+          httpStatus = 400;
+          break;
+      }
+    }
+
+    return res.status(httpStatus).json({
+      success: isSuccess,
       is_idempotent_replay: Boolean(result.is_idempotent_replay),
       in_progress: Boolean(result.in_progress),
       execution: result.execution,
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5728,7 +6746,9 @@ app.get("/api/agents/executions/metrics", async (req: Request, res: Response) =>
 
     return res.json({ success: true, metrics });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    const msg = String(err?.message || "");
+    const status = /access denied|unauthorized|not a member|forbidden/i.test(msg) ? 403 : 500;
+    return res.status(status).json({ success: false, error: redactSensitiveText(msg) });
   }
 });
 
@@ -5765,7 +6785,9 @@ app.get("/api/agents/executions", async (req: Request, res: Response) => {
 
     return res.json({ success: true, ...result });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    const msg = String(err?.message || "");
+    const status = /access denied|unauthorized|not a member|forbidden/i.test(msg) ? 403 : 500;
+    return res.status(status).json({ success: false, error: redactSensitiveText(msg) });
   }
 });
 
@@ -5780,6 +6802,19 @@ app.get("/api/agents/executions/:executionId", async (req: Request, res: Respons
     const { executionId } = req.params;
     const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
 
+    if (!user.isPlatformAdmin) {
+      if (!businessId) {
+        return res.status(400).json({ success: false, error: "business_id is required." });
+      }
+      const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+        userId: user.userId,
+        businessId,
+      });
+      if (!orgAuth.allowed) {
+        return res.status(403).json({ success: false, error: orgAuth.reason || "Organization access denied." });
+      }
+    }
+
     const execution = agentExecutionEngine.getExecutionById(executionId, businessId, user.isPlatformAdmin);
     if (!execution) {
       return res.status(404).json({ success: false, error: `Execution '${executionId}' not found or access denied.` });
@@ -5787,7 +6822,7 @@ app.get("/api/agents/executions/:executionId", async (req: Request, res: Respons
 
     return res.json({ success: true, execution });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5812,12 +6847,13 @@ app.post("/api/agents/executions/:executionId/cancel", async (req: Request, res:
     });
 
     if (result.error) {
-      return res.status(400).json({ success: false, error: result.error });
+      const status = /access denied|unauthorized|not a member|forbidden/i.test(result.error) ? 403 : 400;
+      return res.status(status).json({ success: false, error: result.error });
     }
 
     return res.json({ success: true, execution: result.execution });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5849,27 +6885,26 @@ app.post("/api/agents/executions/:executionId/resume", async (req: Request, res:
     });
 
     if (result.error) {
-      return res.status(400).json({ success: false, error: result.error });
+      const status = /access denied|unauthorized|not a member|forbidden/i.test(result.error) ? 403 : 400;
+      return res.status(status).json({ success: false, error: result.error });
     }
 
     return res.json({ success: true, execution: result.execution });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
 // 7. Verify Audit Ledger Cryptographic Integrity (Precedence: before /audit-events)
 app.get("/api/agents/audit-events/integrity", async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
-    if (!user || (!user.isPlatformAdmin && !req.headers["x-admin-key"])) {
-      return res.status(403).json({ success: false, error: "Integrity verification requires Platform Administrator access." });
-    }
+    const user = await requireLegacyAgentAdminPermission(req, res, "agents:view_audit");
+    if (!user) return;
 
     const verification = agentAuditService.verifyAuditIntegrity();
     return res.json({ success: true, verification });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5908,7 +6943,9 @@ app.get("/api/agents/audit-events", async (req: Request, res: Response) => {
 
     return res.json({ success: true, ...result });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    const msg = String(err?.message || "");
+    const status = /access denied|unauthorized|not a member|forbidden/i.test(msg) ? 403 : 500;
+    return res.status(status).json({ success: false, error: redactSensitiveText(msg) });
   }
 });
 
@@ -5919,11 +6956,28 @@ app.get("/api/agents/audit-events", async (req: Request, res: Response) => {
 // 1. Get Cafe Agent Pilot Status & Metadata
 app.get("/api/agents/cafe/status", async (req: Request, res: Response) => {
   try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
     const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!user.isPlatformAdmin) {
+      if (!businessId) {
+        return res.status(400).json({ success: false, error: "business_id is required" });
+      }
+      const auth = await cafeAgentService.validateAccess({
+        userId: user.userId,
+        businessId,
+        isPlatformAdmin: false,
+      });
+      if (!auth.allowed) {
+        return res.status(403).json({ success: false, error: auth.reason });
+      }
+    }
     const status = await cafeAgentService.getPilotStatus(businessId);
     return res.json({ success: true, ...status });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -5996,9 +7050,12 @@ app.post("/api/agents/cafe/chat", async (req: Request, res: Response) => {
       }
     );
 
+    if (result.task_response?.response_status === "error") {
+      return res.status(403).json({ success: false, ...result });
+    }
     return res.json({ success: true, ...result });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -6095,6 +7152,573 @@ app.get("/api/agents/cafe/stock-audit", async (req: Request, res: Response) => {
 
     const audit = cafeAgentService.auditStockAvailability(businessId);
     return res.json({ success: true, ...audit });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// STEP 15 — RESTAURANT AGENT (AGT-021) PILOT ROUTES
+// ==========================================
+
+// 1. Get Restaurant Agent Pilot Status & Metadata
+app.get("/api/agents/restaurant/status", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!user.isPlatformAdmin) {
+      if (!businessId) {
+        return res.status(400).json({ success: false, error: "business_id is required" });
+      }
+      const auth = await restaurantAgentService.validateAccess({
+        userId: user.userId,
+        businessId,
+        isPlatformAdmin: false,
+      });
+      if (!auth.allowed) {
+        return res.status(403).json({ success: false, error: auth.reason });
+      }
+    }
+    const status = await restaurantAgentService.getPilotStatus(businessId);
+    return res.json({ success: true, ...status });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
+  }
+});
+
+// 2. Execute Specialized Restaurant Task
+app.post("/api/agents/restaurant/execute", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const { business_id, query, task_type, product_id, variant_name, timeframe, correlation_id } = req.body || {};
+    if (!business_id) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const payload = await restaurantAgentService.executeTask(
+      {
+        business_id,
+        query: query || "",
+        task_type,
+        product_id,
+        variant_name,
+        timeframe,
+        correlation_id,
+      },
+      {
+        userId: user.userId,
+        email: user.email,
+        isPlatformAdmin: user.isPlatformAdmin,
+      }
+    );
+
+    const httpStatus = payload.response_status === "error" ? 403 : 200;
+    return res.status(httpStatus).json(payload);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3. Conversational Restaurant Chat Query
+app.post("/api/agents/restaurant/chat", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const { business_id, query, language, product_id, variant_name, timeframe, target_margin } = req.body || {};
+    if (!business_id) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+    if (!query) {
+      return res.status(400).json({ success: false, error: "query string is required" });
+    }
+
+    const result = await restaurantAgentService.handleRestaurantChat(
+      {
+        business_id,
+        query,
+        language,
+        product_id,
+        variant_name,
+        timeframe,
+        target_margin,
+      },
+      {
+        userId: user.userId,
+        email: user.email,
+        isPlatformAdmin: user.isPlatformAdmin,
+      }
+    );
+
+    if (result.task_response?.response_status === "error") {
+      return res.status(403).json({ success: false, ...result });
+    }
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
+  }
+});
+
+// 4. Restaurant Menu Query
+app.get("/api/agents/restaurant/menu", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await restaurantAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const menu = restaurantAgentService.getRestaurantMenu(businessId);
+    return res.json({ success: true, menu, total_count: menu.length });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 5. Recipe Costing for Restaurant Dish
+app.get("/api/agents/restaurant/products/:productId/costing", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const { productId } = req.params;
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    const variantName = req.query.variant_name as string | undefined;
+    const shrinkageRate = req.query.shrinkage_rate ? Number(req.query.shrinkage_rate) : undefined;
+
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await restaurantAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const costing = restaurantAgentService.calculateRecipeCosting({
+      businessId,
+      productId,
+      variantName,
+      meatShrinkageRate: shrinkageRate,
+    });
+
+    return res.json({ success: true, costing });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 6. Restaurant Stock & Perishable Audit
+app.get("/api/agents/restaurant/stock-audit", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await restaurantAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const audit = restaurantAgentService.auditStockAvailability(businessId);
+    return res.json({ success: true, ...audit });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 7. Table and Dine-In Status
+app.get("/api/agents/restaurant/tables", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await restaurantAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const tableStatus = restaurantAgentService.checkTableStatus(businessId);
+    return res.json({ success: true, table_status: tableStatus });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// STEP 17 — FAST FOOD & QUICK SERVICE AGENT (AGT-020) ROUTES
+// ==========================================
+
+// 1. Get Fast Food Agent Status & Metadata
+app.get("/api/agents/fast-food/status", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!user.isPlatformAdmin) {
+      if (!businessId) {
+        return res.status(400).json({ success: false, error: "business_id is required" });
+      }
+      const auth = await fastFoodAgentService.validateAccess({
+        userId: user.userId,
+        businessId,
+        isPlatformAdmin: false,
+      });
+      if (!auth.allowed) {
+        return res.status(403).json({ success: false, error: auth.reason });
+      }
+    }
+    const status = await fastFoodAgentService.getPilotStatus(businessId);
+    return res.json({ success: true, ...status });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
+  }
+});
+
+// 2. Execute Specialized Fast Food Task
+app.post("/api/agents/fast-food/execute", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const {
+      business_id,
+      query,
+      task_type,
+      product_id,
+      variant_name,
+      timeframe,
+      packaging_cost,
+      combo_selling_price,
+      combo_items,
+      batch_params,
+      variation_params,
+      forecast_days,
+      supplier_quotes,
+      correlation_id,
+    } = req.body || {};
+
+    if (!business_id) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const payload = await fastFoodAgentService.executeTask(
+      {
+        business_id,
+        query: query || "",
+        task_type,
+        product_id,
+        variant_name,
+        timeframe,
+        packaging_cost,
+        combo_selling_price,
+        combo_items,
+        batch_params,
+        variation_params,
+        forecast_days,
+        supplier_quotes,
+        correlation_id,
+      },
+      {
+        userId: user.userId,
+        email: user.email,
+        isPlatformAdmin: user.isPlatformAdmin,
+      }
+    );
+
+    const httpStatus = payload.response_status === "error" ? 403 : 200;
+    return res.status(httpStatus).json(payload);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3. Conversational Fast Food Chat Query
+app.post("/api/agents/fast-food/chat", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const {
+      business_id,
+      query,
+      language,
+      product_id,
+      variant_name,
+      timeframe,
+      packaging_cost,
+      combo_selling_price,
+      combo_items,
+      batch_params,
+      variation_params,
+      forecast_days,
+      supplier_quotes,
+    } = req.body || {};
+
+    if (!business_id) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+    if (!query) {
+      return res.status(400).json({ success: false, error: "query string is required" });
+    }
+
+    const result = await fastFoodAgentService.handleFastFoodChat(
+      {
+        business_id,
+        query,
+        language,
+        product_id,
+        variant_name,
+        timeframe,
+        packaging_cost,
+        combo_selling_price,
+        combo_items,
+        batch_params,
+        variation_params,
+        forecast_days,
+        supplier_quotes,
+      },
+      {
+        userId: user.userId,
+        email: user.email,
+        isPlatformAdmin: user.isPlatformAdmin,
+      }
+    );
+
+    if (result.task_response?.response_status === "error") {
+      return res.status(403).json({ success: false, ...result });
+    }
+    return res.json({ success: true, ...result });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
+  }
+});
+
+// 4. Fast Food Menu Query
+app.get("/api/agents/fast-food/menu", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await fastFoodAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const menu = fastFoodAgentService.getFastFoodMenu(businessId);
+    return res.json({ success: true, menu, total_count: menu.length });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 5. Fast Food Product & Recipe Costing
+app.get("/api/agents/fast-food/products/:productId/costing", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const { productId } = req.params;
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    const variantName = req.query.variant_name as string | undefined;
+    const packagingCostOverride =
+      req.query.packaging_cost !== undefined ? Number(req.query.packaging_cost) : undefined;
+
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await fastFoodAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const costing = fastFoodAgentService.calculateProductCosting({
+      businessId,
+      productId,
+      variantName,
+      packagingCostOverride,
+    });
+
+    return res.json({ success: true, costing });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 6. Fast Food Combo & Meal Deal Analysis
+app.get("/api/agents/fast-food/combos/:productId/analysis", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const { productId } = req.params;
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    const comboPackagingCost =
+      req.query.packaging_cost !== undefined ? Number(req.query.packaging_cost) : undefined;
+
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await fastFoodAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const combo_analysis = fastFoodAgentService.analyzeComboMeal({
+      businessId,
+      productId,
+      comboPackagingCost,
+    });
+
+    return res.json({ success: true, combo_analysis });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 7. Fast Food Stock, Packaging & Expiry Audit
+app.get("/api/agents/fast-food/stock-audit", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await fastFoodAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const audit = fastFoodAgentService.auditStockAvailability(businessId);
+    return res.json({ success: true, ...audit });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 8. Fast Food Sales Performance & Peak Hours
+app.get("/api/agents/fast-food/sales-performance", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const businessId = (req.query.business_id as string) || (req.headers["x-business-id"] as string);
+    const timeframe = (req.query.timeframe as string) || "this_month";
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "business_id is required" });
+    }
+
+    const auth = await fastFoodAgentService.validateAccess({
+      userId: user.userId,
+      businessId,
+      isPlatformAdmin: user.isPlatformAdmin,
+    });
+
+    if (!auth.allowed) {
+      return res.status(403).json({ success: false, error: auth.reason });
+    }
+
+    const sales_performance = fastFoodAgentService.analyzeSalesPerformance(businessId, timeframe);
+    return res.json({ success: true, sales_performance });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
   }
@@ -6736,8 +8360,34 @@ app.delete("/api/admin/invoices/:id", async (req: Request, res: Response) => {
   }
 });
 
+async function requirePlatformAdmin(req: Request, res: Response, next: express.NextFunction) {
+  try {
+    const auth = await organizationAuthService.resolveUser(req);
+    if (!auth) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    let isAdmin = auth.isPlatformAdmin;
+    if (!isAdmin) {
+      const { data: roleRow } = await serverSupabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", auth.userId)
+        .eq("role", "admin")
+        .maybeSingle();
+      if (roleRow) isAdmin = true;
+    }
+    if (!isAdmin) {
+      return res.status(403).json({ success: false, error: "Administrator privileges required." });
+    }
+    (req as any).adminUser = auth;
+    return next();
+  } catch (err: any) {
+    return res.status(401).json({ success: false, error: err?.message || "Unauthorized" });
+  }
+}
+
 // 5. Refunds
-app.get("/api/admin/refunds", async (_req: Request, res: Response) => {
+app.get("/api/admin/refunds", requirePlatformAdmin, async (_req: Request, res: Response) => {
   try {
     const { data, error } = await serverSupabase.from("refund_requests").select("*").order("created_at", { ascending: false });
     if (error) return res.status(500).json({ success: false, error: error.message });
@@ -6761,7 +8411,7 @@ app.get("/api/admin/refunds", async (_req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/refunds/update-status", async (req: Request, res: Response) => {
+app.post("/api/admin/refunds/update-status", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { refundId, status, admin_notes } = req.body || {};
     if (!refundId || !status) return res.status(400).json({ success: false, error: "refundId and status required" });
@@ -6778,6 +8428,32 @@ app.post("/api/admin/refunds/update-status", async (req: Request, res: Response)
         bgSupabase.from("profiles").update({ plan: "free", updated_at: new Date().toISOString() }).eq("user_id", refRow.owner_user_id),
         serverSupabase.auth.admin.updateUserById(refRow.owner_user_id, { user_metadata: { plan: "free" } }),
       ]);
+      try {
+        referralService.syncUserEligibilityOnSubscriptionChange({
+          userId: refRow.owner_user_id,
+          newPlan: "free",
+          newStatus: "refunded",
+          reason: `Subscription refund approved (Ticket: ${refRow.ticket_id || refundId})`,
+        });
+        const { data: latestPay } = await serverSupabase
+          .from("payment_transactions")
+          .select("id, provider_order_id, provider_capture_id")
+          .eq("user_id", refRow.owner_user_id)
+          .eq("status", "completed")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const paymentRef = latestPay?.provider_order_id || latestPay?.id || refRow.ticket_id || refundId;
+        if (paymentRef) {
+          referralService.processRefundOrChargeback({
+            paymentId: String(paymentRef),
+            eventType: "refund",
+            reason: admin_notes || refRow.reason || "Subscription refund approved",
+          });
+        }
+      } catch (refHookErr) {
+        console.warn("Notice processing referral refund hook:", refHookErr);
+      }
     }
     return res.json({ success: true, refund: refRow });
   } catch (err: any) {
@@ -6785,7 +8461,7 @@ app.post("/api/admin/refunds/update-status", async (req: Request, res: Response)
   }
 });
 
-app.post("/api/admin/refunds", async (req: Request, res: Response) => {
+app.post("/api/admin/refunds", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { ticket_id, amount, reason, owner_user_id, business_id, status, admin_notes } = req.body || {};
     if (!reason || !reason.trim()) return res.status(400).json({ success: false, error: "Reason is required" });
@@ -6807,7 +8483,7 @@ app.post("/api/admin/refunds", async (req: Request, res: Response) => {
   }
 });
 
-app.delete("/api/admin/refunds/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/refunds/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await serverSupabase.from("refund_requests").delete().eq("id", id);
@@ -6819,66 +8495,348 @@ app.delete("/api/admin/refunds/:id", async (req: Request, res: Response) => {
 });
 
 // 6. Payment Settings & Gateways
-app.get("/api/admin/payment-settings", async (_req: Request, res: Response) => {
+const DEFAULT_PAYMENT_GATEWAYS = [
+  { gateway_key: "paypal", name: "PayPal", enabled: false, mode: "live", sort_order: 1 },
+  { gateway_key: "stripe", name: "Stripe", enabled: false, mode: "sandbox", sort_order: 2 },
+  { gateway_key: "jazzcash", name: "JazzCash", enabled: false, mode: "sandbox", sort_order: 3 },
+  { gateway_key: "razorpay", name: "Razorpay", enabled: false, mode: "sandbox", sort_order: 4 },
+  { gateway_key: "bank", name: "Manual Bank Transfer", enabled: false, mode: "live", sort_order: 5 },
+];
+
+async function ensureDefaultPaymentInfra() {
+  const [{ data: existingGws }, { data: existingSettings }] = await Promise.all([
+    serverSupabase.from("payment_gateways").select("*").order("sort_order", { ascending: true }),
+    serverSupabase.from("payment_settings").select("*").limit(1).maybeSingle(),
+  ]);
+
+  let gateways = existingGws || [];
+  const existingKeys = new Set(gateways.map((g: any) => g.gateway_key));
+  const missingGws = DEFAULT_PAYMENT_GATEWAYS.filter((d) => !existingKeys.has(d.gateway_key));
+  if (missingGws.length > 0) {
+    await serverSupabase
+      .from("payment_gateways")
+      .upsert(
+        missingGws.map((g) => ({
+          ...g,
+          public_config: {},
+          credentials: {},
+          updated_at: new Date().toISOString(),
+        })),
+        { onConflict: "gateway_key" }
+      );
+    const { data: reloaded } = await serverSupabase.from("payment_gateways").select("*").order("sort_order", { ascending: true });
+    gateways = reloaded || gateways;
+  }
+
+  let settings = existingSettings;
+  if (!settings) {
+    const { data: inserted } = await serverSupabase.from("payment_settings").insert({}).select("*").maybeSingle();
+    settings = inserted || {};
+  }
+
+  return { gateways, settings };
+}
+
+app.get("/api/admin/payment-settings", requirePlatformAdmin, async (_req: Request, res: Response) => {
   try {
-    const [{ data: gateways }, { data: settings }] = await Promise.all([
-      serverSupabase.from("payment_gateways").select("*").order("sort_order", { ascending: true }),
-      serverSupabase.from("payment_settings").select("*").limit(1).maybeSingle(),
-    ]);
+    const { gateways, settings } = await ensureDefaultPaymentInfra();
     return res.json({ success: true, gateways: gateways || [], settings: settings || {} });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
 
-app.post("/api/admin/payment-settings", async (req: Request, res: Response) => {
+app.post("/api/admin/payment-settings", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { gateways, settings: ps } = req.body || {};
+    const nowIso = new Date().toISOString();
+
     if (Array.isArray(gateways)) {
       for (const gw of gateways) {
-        if (!gw.id && !gw.gateway_key) continue;
-        const gwPayload = {
+        const key = String(gw.gateway_key || "").trim();
+        if (!gw.id && !key) continue;
+        const gwPayload: Record<string, any> = {
           enabled: Boolean(gw.enabled),
-          mode: gw.mode || "live",
-          public_config: gw.public_config || {},
-          secret_config: gw.secret_config || {},
+          mode: gw.mode === "sandbox" ? "sandbox" : "live",
+          public_config: gw.public_config && typeof gw.public_config === "object" ? gw.public_config : {},
+          credentials: gw.credentials && typeof gw.credentials === "object"
+            ? gw.credentials
+            : (gw.secret_config && typeof gw.secret_config === "object" ? gw.secret_config : {}),
+          webhook_url: gw.webhook_url ? String(gw.webhook_url).trim() : null,
           sort_order: Number(gw.sort_order) || 0,
-          updated_at: new Date().toISOString(),
+          updated_at: nowIso,
         };
-        if (gw.id) {
-          await serverSupabase.from("payment_gateways").update(gwPayload).eq("id", gw.id);
-        } else {
-          await serverSupabase.from("payment_gateways").update(gwPayload).eq("gateway_key", gw.gateway_key);
+        if (gw.name) gwPayload.name = String(gw.name);
+
+        let saveErr: any = null;
+        if (key) {
+          const { error } = await serverSupabase
+            .from("payment_gateways")
+            .upsert({ gateway_key: key, name: gw.name || key, ...gwPayload }, { onConflict: "gateway_key" });
+          saveErr = error;
+        } else if (gw.id) {
+          const { error } = await serverSupabase
+            .from("payment_gateways")
+            .update(gwPayload)
+            .eq("id", gw.id);
+          saveErr = error;
+        }
+        if (saveErr) {
+          return res.status(500).json({ success: false, error: `Failed to save ${gw.name || key || "gateway"}: ${saveErr.message}` });
         }
       }
-      // Check if any gateway (e.g. PayPal) is enabled with credentials
-      const anyActive = gateways.some((g: any) => g.enabled && (g.public_config?.client_id || g.gateway_key === "bank"));
+      invalidatePayPalConfigCache();
+      const anyActive = gateways.some((g: any) =>
+        Boolean(g.enabled) && (
+          Boolean(g.public_config?.client_id) ||
+          Boolean(g.public_config?.publishable_key) ||
+          Boolean(g.public_config?.merchant_id) ||
+          Boolean(g.public_config?.key_id) ||
+          g.gateway_key === "bank"
+        )
+      );
       if (anyActive) {
-        await serverSupabase.from("pricing_plans").update({ payment_method_synced: true, updated_at: new Date().toISOString() }).neq("id", "00000000-0000-0000-0000-000000000000");
+        await serverSupabase
+          .from("pricing_plans")
+          .update({ payment_method_synced: true, updated_at: nowIso })
+          .neq("id", "00000000-0000-0000-0000-000000000000");
       }
     }
+
     if (ps && typeof ps === "object") {
-      const pPayload = {
-        currency: ps.currency || "USD",
-        currency_symbol: ps.currency_symbol || "$",
-        tax_percentage: Number(ps.tax_percentage) || 0,
-        invoice_prefix: ps.invoice_prefix || "INV",
-        updated_at: new Date().toISOString(),
+      const pPayload: Record<string, any> = {
+        retry_failed: ps.retry_failed !== undefined ? Boolean(ps.retry_failed) : true,
+        retry_interval_hours: Number(ps.retry_interval_hours ?? 24),
+        retry_count: Number(ps.retry_count ?? 3),
+        notify_user_on_failure: ps.notify_user_on_failure !== undefined ? Boolean(ps.notify_user_on_failure) : true,
+        enable_refunds: ps.enable_refunds !== undefined ? Boolean(ps.enable_refunds) : true,
+        allow_partial_refunds: Boolean(ps.allow_partial_refunds),
+        refund_window_days: Number(ps.refund_window_days ?? 14),
+        include_branding: ps.include_branding !== undefined ? Boolean(ps.include_branding) : true,
+        company_address: ps.company_address ?? null,
+        tax_id: ps.tax_id ?? null,
+        invoice_footer: ps.invoice_footer ?? null,
+        multi_gateway_failover: ps.multi_gateway_failover !== undefined ? Boolean(ps.multi_gateway_failover) : true,
+        sandbox_mode: Boolean(ps.sandbox_mode),
+        fraud_detection: ps.fraud_detection !== undefined ? Boolean(ps.fraud_detection) : true,
+        auto_send_invoices: Boolean(ps.auto_send_invoices),
+        payout_method: ps.payout_method || "paypal",
+        payout_account: ps.payout_account ?? null,
+        payout_min_amount: Number(ps.payout_min_amount ?? 50),
+        payout_schedule: ps.payout_schedule || "monthly",
+        payout_currency: String(ps.payout_currency || "USD").toUpperCase(),
+        updated_at: nowIso,
       };
+
+      let settingsErr: any = null;
       if (ps.id) {
-        await serverSupabase.from("payment_settings").update(pPayload).eq("id", ps.id);
+        const { error } = await serverSupabase.from("payment_settings").update(pPayload).eq("id", ps.id);
+        settingsErr = error;
       } else {
-        await serverSupabase.from("payment_settings").upsert({ singleton: true, ...pPayload }, { onConflict: "singleton" });
+        const { data: existingRow } = await serverSupabase.from("payment_settings").select("id").limit(1).maybeSingle();
+        if (existingRow?.id) {
+          const { error } = await serverSupabase.from("payment_settings").update(pPayload).eq("id", existingRow.id);
+          settingsErr = error;
+        } else {
+          const { error } = await serverSupabase.from("payment_settings").insert(pPayload);
+          settingsErr = error;
+        }
+      }
+      if (settingsErr) {
+        return res.status(500).json({ success: false, error: `Failed to save payment settings: ${settingsErr.message}` });
       }
     }
-    return res.json({ success: true });
+
+    const { gateways: freshGateways, settings: freshSettings } = await ensureDefaultPaymentInfra();
+    return res.json({ success: true, gateways: freshGateways, settings: freshSettings });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
 
+app.post("/api/admin/payment-gateways/paypal/test", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const { data: gw } = await serverSupabase
+      .from("payment_gateways")
+      .select("mode, public_config, credentials")
+      .eq("gateway_key", "paypal")
+      .maybeSingle();
+
+    const mode = String(body.mode || gw?.mode || process.env.PAYPAL_MODE || "live").toLowerCase();
+    const clientId = String(body.client_id || (gw?.public_config as any)?.client_id || process.env.PAYPAL_CLIENT_ID || "").trim();
+    const credsObj = (gw?.credentials as any) || {};
+    const secret = String(body.secret || credsObj.secret || credsObj.client_secret || process.env.PAYPAL_SECRET || "").trim();
+
+    if (!clientId || !secret) {
+      return res.status(400).json({
+        success: false,
+        error: "PayPal Client ID and Secret Key are both required before testing the connection.",
+      });
+    }
+
+    const baseUrl = mode === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
+    const basicAuth = Buffer.from(`${clientId}:${secret}`).toString("base64");
+    const oauthRes = await fetch(`${baseUrl}/v1/oauth2/token`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: "grant_type=client_credentials",
+    });
+
+    const oauthJson: any = await oauthRes.json().catch(() => ({}));
+    if (!oauthRes.ok || !oauthJson?.access_token) {
+      return res.status(400).json({
+        success: false,
+        error:
+          oauthJson?.error_description ||
+          oauthJson?.message ||
+          `PayPal ${mode} OAuth check failed (HTTP ${oauthRes.status}). Verify your Client ID and Secret Key.`,
+      });
+    }
+
+    return res.json({
+      success: true,
+      mode,
+      message: `PayPal ${mode === "sandbox" ? "Sandbox" : "Live"} OAuth verified cleanly.`,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "PayPal connection test failed.",
+    });
+  }
+});
+
+app.post("/api/admin/payment-gateways/stripe/test", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const { data: gw } = await serverSupabase
+      .from("payment_gateways")
+      .select("mode, public_config, credentials")
+      .eq("gateway_key", "stripe")
+      .maybeSingle();
+
+    const publishableKey = String(
+      body.publishable_key || (gw?.public_config as any)?.publishable_key || process.env.STRIPE_PUBLISHABLE_KEY || ""
+    ).trim();
+    const credsObj = (gw?.credentials as any) || {};
+    const secretKey = String(
+      body.secret_key || credsObj.secret_key || process.env.STRIPE_SECRET_KEY || ""
+    ).trim();
+    const mode = String(body.mode || gw?.mode || (publishableKey.startsWith("pk_test_") ? "sandbox" : "live")).toLowerCase();
+
+    if (!publishableKey) {
+      return res.status(400).json({
+        success: false,
+        error: "Stripe Publishable Key (pk_live_... or pk_test_...) is required.",
+      });
+    }
+    if (!isValidStripePublishableKeyFormat(publishableKey)) {
+      return res.status(400).json({
+        success: false,
+        error: "Stripe Publishable Key format is invalid. Expected pk_live_... or pk_test_....",
+      });
+    }
+    if (!secretKey) {
+      return res.status(400).json({
+        success: false,
+        error: "Stripe Secret Key (sk_live_... or sk_test_...) is missing.",
+      });
+    }
+    if (secretKey.startsWith("whsec_")) {
+      return res.status(400).json({
+        success: false,
+        error: "A Stripe Webhook Signing Secret (whsec_...) was entered into Secret Key. Move whsec_... to Webhook Secret and enter your API Secret Key (sk_live_... or sk_test_...).",
+      });
+    }
+    if (!isValidStripeSecretKeyFormat(secretKey)) {
+      return res.status(400).json({
+        success: false,
+        error: "Stripe Secret Key format is invalid. Expected sk_live_..., sk_test_..., rk_live_..., or rk_test_....",
+      });
+    }
+
+    const pubIsLive = publishableKey.startsWith("pk_live_");
+    const secIsLive = secretKey.includes("_live_");
+    if (pubIsLive !== secIsLive) {
+      return res.status(400).json({
+        success: false,
+        error: "Key environment mismatch: Publishable Key and Secret Key must both be Live or both be Test.",
+      });
+    }
+
+    const balanceRes = await fetch("https://api.stripe.com/v1/balance", {
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+      },
+    });
+    const balanceJson: any = await balanceRes.json().catch(() => ({}));
+    if (!balanceRes.ok || balanceJson?.error) {
+      return res.status(400).json({
+        success: false,
+        error: balanceJson?.error?.message || `Stripe verification failed (HTTP ${balanceRes.status}). Check your Secret Key.`,
+      });
+    }
+
+    let cardAvailable: boolean | undefined;
+    let chargesEnabled: boolean | undefined;
+    let cardCapability: string | undefined;
+    try {
+      const [pmcRes, acctRes] = await Promise.all([
+        fetch("https://api.stripe.com/v1/payment_method_configurations", {
+          headers: { Authorization: `Bearer ${secretKey}` },
+        }),
+        fetch("https://api.stripe.com/v1/account", {
+          headers: { Authorization: `Bearer ${secretKey}` },
+        }),
+      ]);
+      if (pmcRes.ok) {
+        const pmcJson: any = await pmcRes.json().catch(() => ({}));
+        if (pmcJson?.data?.[0]?.card && typeof pmcJson.data[0].card.available === "boolean") {
+          cardAvailable = pmcJson.data[0].card.available;
+        }
+      }
+      if (acctRes.ok) {
+        const acctJson: any = await acctRes.json().catch(() => ({}));
+        if (typeof acctJson?.charges_enabled === "boolean") {
+          chargesEnabled = acctJson.charges_enabled;
+        }
+        if (acctJson?.capabilities?.card_payments) {
+          cardCapability = String(acctJson.capabilities.card_payments);
+        }
+      }
+    } catch {
+      /* optional diagnostic capability check */
+    }
+
+    const baseMsg = `Stripe ${secIsLive ? "Live" : "Test"} API credentials verified cleanly.`;
+    const needsActivation = chargesEnabled === false || cardAvailable === false || (cardCapability && cardCapability !== "active");
+    const cardWarning = needsActivation
+      ? " Note: Your Stripe account still shows live card charges inactive (charges_enabled: false / card_payments: inactive). Finish Stripe business verification & activate Cards at https://dashboard.stripe.com/settings/payment_methods before live cards can be charged."
+      : "";
+
+    return res.json({
+      success: true,
+      mode: secIsLive ? "live" : mode,
+      livemode: Boolean(balanceJson?.livemode ?? secIsLive),
+      cardAvailable,
+      chargesEnabled,
+      cardCapability,
+      message: `${baseMsg}${cardWarning}`,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Stripe connection test failed.",
+    });
+  }
+});
+
 // Realtime Payment Transactions Management
-app.get("/api/admin/payment-transactions", async (_req: Request, res: Response) => {
+app.get("/api/admin/payment-transactions", requirePlatformAdmin, async (_req: Request, res: Response) => {
   try {
     const { data, error } = await serverSupabase
       .from("payment_transactions")
@@ -6898,7 +8856,7 @@ app.get("/api/admin/payment-transactions", async (_req: Request, res: Response) 
   }
 });
 
-app.post("/api/admin/payment-transactions", async (req: Request, res: Response) => {
+app.post("/api/admin/payment-transactions", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { gateway, provider, amount, currency, status, customer_email, payer_email, plan, transaction_reference } = req.body || {};
     if (!amount) return res.status(400).json({ success: false, error: "Amount required" });
@@ -6931,7 +8889,7 @@ app.post("/api/admin/payment-transactions", async (req: Request, res: Response) 
   }
 });
 
-app.delete("/api/admin/payment-transactions/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/payment-transactions/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await serverSupabase.from("payment_transactions").delete().eq("id", id);
@@ -6942,79 +8900,204 @@ app.delete("/api/admin/payment-transactions/:id", async (req: Request, res: Resp
   }
 });
 
-// 7. Instant Plan Activation upon Checkout (PayPal & Card Payments)
-app.post("/api/checkout/activate-plan", async (req: Request, res: Response) => {
+// 7. Authoritative Server-Side Checkout Quote, Order Creation, Capture Verification & Webhook
+app.get("/api/checkout/payment-config", async (_req: Request, res: Response) => {
   try {
-    const { orderId, plan, cycle, amount, email, userId, fullName, payerEmail } = req.body || {};
-    const targetPlan = (plan || "standard").toLowerCase().trim();
-    const targetCycle = (cycle || "monthly").toLowerCase().trim();
-    let resolvedUserId = userId;
-    const clientEmail = (email || payerEmail || "").trim().toLowerCase();
+    const [paypal, stripe] = await Promise.all([
+      getPublicPayPalGatewayConfig(),
+      getPublicStripeGatewayConfig(),
+    ]);
+    return res.json({ success: true, paypal, stripe });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to inspect checkout gateway configuration.",
+    });
+  }
+});
 
-    if (!resolvedUserId && clientEmail) {
-      const { data: prof } = await serverSupabase.from("profiles").select("user_id").eq("email", clientEmail).maybeSingle();
-      resolvedUserId = prof?.user_id;
+app.post("/api/checkout/quote", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    const { plan, cycle, couponCode, referralCode, currency } = req.body || {};
+    const norm = normalizeCheckoutPlanAndCycle(plan, cycle);
+    if (!norm.valid || !norm.plan || !norm.cycle) {
+      return res.status(400).json({ success: false, error: norm.error || "Invalid plan or billing cycle." });
+    }
+    const quote = await resolveAuthoritativePlanQuote({
+      plan: norm.plan,
+      cycle: norm.cycle,
+      userId: authUser?.id,
+      couponCode: couponCode || null,
+      referralCode: referralCode || null,
+      requestedCurrency: currency || "USD",
+    });
+    return res.json({
+      success: true,
+      quote: {
+        ...quote,
+        subtotal: +(quote.subtotalCents / 100).toFixed(2),
+        discount: +(quote.discountCents / 100).toFixed(2),
+        tax: +(quote.taxCents / 100).toFixed(2),
+        total: +(quote.expectedAmountCents / 100).toFixed(2),
+      },
+    });
+  } catch (err: any) {
+    if (err instanceof CheckoutValidationError) {
+      return res.status(err.status).json({ success: false, error: err.message });
+    }
+    return res.status(500).json({ success: false, error: err?.message || "Failed to compute checkout quote." });
+  }
+});
+
+app.post("/api/checkout/create-order", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required before initiating payment." });
     }
 
-    const invoiceNum = `INV-${(orderId || Date.now().toString()).slice(-8).toUpperCase()}`;
-    const nextDate = new Date();
-    if (targetCycle === "yearly") nextDate.setFullYear(nextDate.getFullYear() + 1);
-    else if (targetCycle === "monthly") nextDate.setMonth(nextDate.getMonth() + 1);
-
-    if (resolvedUserId) {
-      await Promise.allSettled([
-        serverSupabase.from("profiles").update({ plan: targetPlan, status: "active", last_active: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("user_id", resolvedUserId),
-        bgSupabase.from("profiles").update({ plan: targetPlan, status: "active", last_active: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("user_id", resolvedUserId),
-        serverSupabase.auth.admin.updateUserById(resolvedUserId, {
-          user_metadata: { plan: targetPlan, ...(fullName ? { full_name: fullName } : {}) }
-        }),
-        serverSupabase.from("subscriptions").insert({
-          owner_user_id: resolvedUserId,
-          tier: targetPlan,
-          cycle: targetCycle,
-          status: "active",
-          amount: Number(amount) || 0,
-          next_billing_date: targetCycle === "lifetime" ? null : nextDate.toISOString(),
-          created_at: new Date().toISOString(),
-        }),
-        serverSupabase.from("invoices").insert({
-          invoice_number: invoiceNum,
-          owner_user_id: resolvedUserId,
-          client_name: fullName || clientEmail || "Customer",
-          billing_email: clientEmail || "billing@customer.com",
-          plan: targetPlan,
-          payment_method: "PayPal",
-          amount: Number(amount) || 0,
-          status: "paid",
-          issue_date: new Date().toISOString().slice(0, 10),
-          created_at: new Date().toISOString(),
-        }),
-      ]);
-    } else {
-      // Record invoice even if user ID not yet linked
-      await serverSupabase.from("invoices").insert({
-        invoice_number: invoiceNum,
-        client_name: fullName || clientEmail || "Guest Customer",
-        billing_email: clientEmail || "billing@customer.com",
-        plan: targetPlan,
-        payment_method: "PayPal",
-        amount: Number(amount) || 0,
-        status: "paid",
-        issue_date: new Date().toISOString().slice(0, 10),
-        created_at: new Date().toISOString(),
-      });
-    }
+    const { plan, cycle, couponCode, referralCode, currency, fullName, gateway } = req.body || {};
+    const result = await createCheckoutOrder({
+      userId: authUser.id,
+      email: authUser.email || "",
+      fullName: fullName || (authUser.user_metadata?.full_name as string) || undefined,
+      plan,
+      cycle,
+      couponCode: couponCode || null,
+      referralCode: referralCode || null,
+      currency: currency || "USD",
+      gateway: gateway === "stripe" ? "stripe" : "paypal",
+    });
 
     return res.json({
       success: true,
-      plan: targetPlan,
-      cycle: targetCycle,
-      invoiceNumber: invoiceNum,
-      user_id: resolvedUserId,
+      gateway: result.gateway,
+      orderId: result.orderId,
+      approveUrl: result.approveUrl,
+      clientSecret: result.clientSecret,
+      quote: {
+        ...result.quote,
+        subtotal: +(result.quote.subtotalCents / 100).toFixed(2),
+        discount: +(result.quote.discountCents / 100).toFixed(2),
+        tax: +(result.quote.taxCents / 100).toFixed(2),
+        total: +(result.quote.expectedAmountCents / 100).toFixed(2),
+      },
     });
   } catch (err: any) {
+    if (err instanceof CheckoutValidationError) {
+      return res.status(err.status).json({ success: false, error: err.message });
+    }
+    return res.status(500).json({ success: false, error: err?.message || "Failed to create checkout order." });
+  }
+});
+
+app.post("/api/checkout/verify-payment", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required to verify payment." });
+    }
+    const { orderId, plan, cycle, fullName, referralCode } = req.body || {};
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+
+    const verified = await verifyAndActivateCheckoutOrder({
+      orderId,
+      callerUserId: authUser.id,
+      callerEmail: authUser.email,
+      isAdminCaller,
+      requestedPlan: plan || null,
+      requestedCycle: cycle || null,
+      fullName: fullName || null,
+      referralCode: referralCode || null,
+      source: "client_capture",
+    });
+
+    return res.json(verified);
+  } catch (err: any) {
+    if (err instanceof CheckoutValidationError) {
+      return res.status(err.status).json({ success: false, error: err.message });
+    }
+    return res.status(500).json({ success: false, error: err?.message || "Payment verification failed." });
+  }
+});
+
+// Hardened legacy activation route: ALWAYS requires auth + real payment order verification (no unverified skip!)
+app.post("/api/checkout/activate-plan", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication and verified payment orderId required." });
+    }
+    const { orderId, plan, cycle, fullName, referralCode, userId } = req.body || {};
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (userId && userId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot activate a subscription for another user." });
+    }
+    if (!orderId) {
+      return res.status(400).json({
+        success: false,
+        code: "PAYMENT_VERIFICATION_REQUIRED",
+        error: "Verified gateway payment orderId is required before activating a plan.",
+      });
+    }
+
+    const verified = await verifyAndActivateCheckoutOrder({
+      orderId,
+      callerUserId: authUser.id,
+      callerEmail: authUser.email,
+      isAdminCaller,
+      requestedPlan: plan || null,
+      requestedCycle: cycle || null,
+      fullName: fullName || null,
+      referralCode: referralCode || null,
+      source: "client_capture",
+    });
+
+    return res.json(verified);
+  } catch (err: any) {
+    if (err instanceof CheckoutValidationError) {
+      return res.status(err.status).json({ success: false, error: err.message });
+    }
     console.error("Plan activation error:", err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err?.message || "Plan activation failed." });
+  }
+});
+
+app.post("/api/webhooks/paypal", async (req: Request, res: Response) => {
+  try {
+    const rawBody = (req as any).rawBody || JSON.stringify(req.body || {});
+    const result = await processPayPalWebhookEvent({
+      headers: req.headers,
+      rawBody,
+      body: req.body,
+    });
+    return res.status(result.status).json(result.payload);
+  } catch (err: any) {
+    if (err instanceof CheckoutValidationError) {
+      return res.status(err.status).json({ success: false, error: err.message });
+    }
+    return res.status(500).json({ success: false, error: err?.message || "Webhook processing failed." });
+  }
+});
+
+app.post("/api/webhooks/stripe", async (req: Request, res: Response) => {
+  try {
+    const rawBody = (req as any).rawBody || JSON.stringify(req.body || {});
+    const sigHeader = Array.isArray(req.headers["stripe-signature"])
+      ? req.headers["stripe-signature"][0]
+      : req.headers["stripe-signature"];
+    const result = await processStripeWebhookEvent({
+      signatureHeader: sigHeader,
+      rawBody,
+      body: req.body,
+    });
+    return res.status(result.status).json(result.payload);
+  } catch (err: any) {
+    if (err instanceof CheckoutValidationError) {
+      return res.status(err.status).json({ success: false, error: err.message });
+    }
+    return res.status(500).json({ success: false, error: err?.message || "Stripe webhook processing failed." });
   }
 });
 
@@ -7062,44 +9145,74 @@ app.post("/api/user/subscription/send-renewal-reminder", async (req: Request, re
   }
 });
 
-// User Subscription Change Upcoming Cycle & Auto-Renewal Handling
+// User Subscription Change Upcoming Cycle & Auto-Renewal Handling (strictly authenticated + no unpaid tier/lifetime escalation)
 app.post("/api/user/subscription/change-upcoming-cycle", async (req: Request, res: Response) => {
   try {
-    const { userId, businessId, upcomingCycle, upcomingTier } = req.body || {};
-    if (!userId) return res.status(400).json({ success: false, error: "userId required" });
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const { userId, upcomingCycle, upcomingTier } = req.body || {};
+    const targetUserId = userId || authUser.id;
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (targetUserId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot modify another user's subscription." });
+    }
     if (!upcomingCycle && !upcomingTier) {
-      return res.status(400).json({ success: false, error: "upcomingCycle or upcomingTier required" });
+      return res.status(400).json({ success: false, error: "upcomingCycle required" });
+    }
+
+    const reqCycle = upcomingCycle ? String(upcomingCycle).toLowerCase().trim() : "";
+    if (reqCycle === "lifetime") {
+      return res.status(403).json({
+        success: false,
+        code: "PAYMENT_VERIFICATION_REQUIRED",
+        error: "Lifetime plan requires one-time checkout payment verification.",
+      });
+    }
+    if (reqCycle && reqCycle !== "monthly" && reqCycle !== "yearly") {
+      return res.status(400).json({ success: false, error: "Upcoming cycle must be 'monthly' or 'yearly'." });
     }
 
     // Retrieve active subscription
     const { data: subData } = await serverSupabase
       .from("subscriptions")
       .select("*")
-      .eq("owner_user_id", userId)
+      .eq("owner_user_id", targetUserId)
       .eq("status", "active")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
 
     if (!subData) {
-      return res.status(404).json({ success: false, error: "No active subscription found" });
+      return res.status(404).json({ success: false, error: "No active paid subscription found" });
     }
 
-    const targetCycle = upcomingCycle || subData.cycle;
-    const targetTier = upcomingTier || subData.tier;
+    const currentTier = String(subData.tier || "free").toLowerCase().trim();
+    const reqTier = upcomingTier ? String(upcomingTier).toLowerCase().trim() : currentTier;
 
-    // Recalculate amount if needed
-    const isYearly = targetCycle === "yearly";
-    let renewalAmount = subData.amount;
-    if (targetTier === "standard") {
-      renewalAmount = isYearly ? 49.9 : 4.99;
-    } else if (targetTier === "premium") {
-      renewalAmount = isYearly ? 99.9 : 9.99;
+    if (reqTier !== currentTier && !isAdminCaller) {
+      return res.status(403).json({
+        success: false,
+        code: "PAYMENT_VERIFICATION_REQUIRED",
+        error: "Plan tier upgrades require verified checkout payment.",
+      });
     }
+    if (currentTier === "free" || String(subData.cycle || "").toLowerCase() === "lifetime") {
+      return res.status(400).json({ success: false, error: "Upcoming cycle changes apply only to recurring paid subscriptions." });
+    }
+
+    const targetCycle = (reqCycle || subData.cycle || "monthly") as "monthly" | "yearly";
+    const quote = await resolveAuthoritativePlanQuote({
+      plan: currentTier === "premium" ? "premium" : "standard",
+      cycle: targetCycle,
+      userId: targetUserId,
+    });
+    const renewalAmount = +(quote.subtotalCents / 100).toFixed(2);
 
     const patch: Record<string, any> = {
       cycle: targetCycle,
-      tier: targetTier,
+      tier: currentTier,
       amount: renewalAmount,
       upcoming_cycle: targetCycle,
       updated_at: new Date().toISOString(),
@@ -7110,12 +9223,11 @@ app.post("/api/user/subscription/change-upcoming-cycle", async (req: Request, re
       bgSupabase.from("subscriptions").update(patch).eq("id", subData.id),
     ]);
 
-    // Record notification
     systemActivityEvents.unshift({
-      id: `cycle_chg_${userId}_${Date.now()}`,
-      userId,
+      id: `cycle_chg_${targetUserId}_${Date.now()}`,
+      userId: targetUserId,
       title: `Upcoming Renewal Updated: ${String(targetCycle).toUpperCase()}`,
-      description: `Your next renewal will now renew on the ${String(targetCycle).toUpperCase()} schedule (${renewalAmount > 0 ? `$${renewalAmount.toFixed(2)}` : "free"}) on ${subData.next_billing_date ? new Date(subData.next_billing_date).toLocaleDateString() : "next billing date"}. If unchanged, it maintains this cycle automatically.`,
+      description: `Your next renewal will now renew on the ${String(targetCycle).toUpperCase()} schedule ($${renewalAmount.toFixed(2)}) on ${subData.next_billing_date ? new Date(subData.next_billing_date).toLocaleDateString() : "next billing date"}.`,
       type: "billing",
       createdAt: new Date().toISOString(),
       unread: true,
@@ -7131,11 +9243,18 @@ app.post("/api/user/subscription/change-upcoming-cycle", async (req: Request, re
   }
 });
 
-// User Subscription Payment Method Management
+// User Subscription Payment Method Management (authenticated owner only)
 app.get("/api/user/subscription/payment-method", async (req: Request, res: Response) => {
   try {
-    const userId = (req.query.userId as string) || (req.query.user_id as string);
-    if (!userId) return res.status(400).json({ success: false, error: "userId required" });
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const userId = (req.query.userId as string) || (req.query.user_id as string) || authUser.id;
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (userId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot access another user's payment method." });
+    }
 
     const { data: subData } = await serverSupabase
       .from("subscriptions")
@@ -7162,13 +9281,21 @@ app.get("/api/user/subscription/payment-method", async (req: Request, res: Respo
 
 app.post("/api/user/subscription/payment-method", async (req: Request, res: Response) => {
   try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const { userId, type, card, paypal, source } = req.body || {};
-    if (!userId) return res.status(400).json({ success: false, error: "userId required" });
+    const targetUserId = userId || authUser.id;
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (targetUserId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot update another user's payment method." });
+    }
     if (!type || (type !== "card" && type !== "paypal")) {
       return res.status(400).json({ success: false, error: "Valid payment method type ('card' or 'paypal') required" });
     }
 
-    const saved = await saveUserPaymentMethod(userId, {
+    const saved = await saveUserPaymentMethod(targetUserId, {
       type,
       card,
       paypal,
@@ -7183,8 +9310,15 @@ app.post("/api/user/subscription/payment-method", async (req: Request, res: Resp
 
 app.delete("/api/user/subscription/payment-method", async (req: Request, res: Response) => {
   try {
-    const userId = (req.body?.userId as string) || (req.query?.userId as string);
-    if (!userId) return res.status(400).json({ success: false, error: "userId required" });
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const userId = (req.body?.userId as string) || (req.query?.userId as string) || authUser.id;
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (userId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot delete another user's payment method." });
+    }
 
     await removeUserPaymentMethod(userId);
     return res.json({ success: true, message: "Payment method removed successfully" });
@@ -7589,11 +9723,25 @@ app.delete("/api/admin/feature-modules/:id", async (req: Request, res: Response)
   }
 });
 
-// Admin businesses query (all businesses for admin panel, merges records and bypasses RLS)
+// Admin businesses query (all businesses for admin panel, authenticated admin only)
 app.get("/api/admin/businesses", async (req: Request, res: Response) => {
   try {
     const user = await getAuthenticatedUser(req);
-    const isSuperAdmin = user?.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const isSuperAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
+    let isCallerAdmin = isSuperAdmin || (user as any)?.app_metadata?.role === "admin";
+    if (!isCallerAdmin) {
+      const [{ data: roleRow }, { data: profRow }] = await Promise.all([
+        serverSupabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
+        serverSupabase.from("profiles").select("role").eq("user_id", user.id).maybeSingle(),
+      ]);
+      if (roleRow?.role === "admin" || (profRow as any)?.role === "admin") isCallerAdmin = true;
+    }
+    if (!isCallerAdmin) {
+      return res.status(403).json({ success: false, error: "Access denied: administrator privileges required." });
+    }
 
     // Query both projects to guarantee complete visibility without RLS recursion
     const [
@@ -7624,7 +9772,7 @@ app.get("/api/admin/businesses", async (req: Request, res: Response) => {
       products: products || [],
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: redactSensitiveText(err.message) });
   }
 });
 
@@ -7649,927 +9797,140 @@ function getGeminiClient() {
   return geminiClient;
 }
 
+app.get("/api/ai/agent-context", async (req: Request, res: Response) => {
+  try {
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        availability_status: "access_restricted",
+        availability_code: "ORG_ACCESS_DENIED",
+        availability_reason: "Authentication required to resolve agent context.",
+        business: null,
+        actor: null,
+        agent: null,
+        resolved_at: new Date().toISOString(),
+      });
+    }
+
+    const businessId = String(req.query.businessId || req.headers["x-business-id"] || "").trim();
+    const context = await agentResolutionService.resolveAgentContext({
+      businessId,
+      caller: {
+        userId: user.userId,
+        email: user.email,
+        isPlatformAdmin: user.isPlatformAdmin,
+      },
+    });
+
+    return res.status(context.httpStatus).json(context);
+  } catch (err: any) {
+    return res.status(503).json({
+      success: false,
+      availability_status: "temporarily_unavailable",
+      availability_code: "TEMPORARY_RUNTIME_ERROR",
+      availability_reason: err?.message || "Failed to resolve agent context.",
+      business: null,
+      actor: null,
+      agent: null,
+      resolved_at: new Date().toISOString(),
+    });
+  }
+});
+
 app.post("/api/ai/assistant", async (req: Request, res: Response) => {
   try {
-    const { messages, mode, businessId, planId, businessContext, selectedLanguage = "english", requestedAgentId } = req.body || {};
+    const {
+      messages,
+      mode,
+      businessId,
+      selectedLanguage = "english",
+      requestedAgentId,
+      idempotencyKey,
+      requestId,
+    } = req.body || {};
+
     if (!Array.isArray(messages) || messages.length === 0) {
-      return res.status(400).json({ success: false, error: "messages array is required" });
+      return res.status(400).json({
+        success: false,
+        code: "VALIDATION_ERROR",
+        availability_status: "unavailable",
+        error: "messages array is required",
+      });
     }
 
-    // Step 07: Organization-Level & Category-Level Server Authorization Validation
-    if (businessId) {
-      const user = await organizationAuthService.resolveUser(req);
-      if (user) {
-        const authDecision = await organizationAuthService.evaluateAuthorization({
-          userId: user.userId,
-          businessId,
-          requestedAgentId,
-          isPlatformAdmin: user.isPlatformAdmin,
-        });
-
-        if (!authDecision.allowed) {
-          return res.status(403).json({
-            success: false,
-            code: authDecision.code,
-            error: authDecision.reason,
-            actor: authDecision.actor,
-            timestamp: authDecision.timestamp,
-          });
-        }
-      }
+    const user = await organizationAuthService.resolveUser(req);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        code: "UNAUTHENTICATED",
+        availability_status: "access_restricted",
+        error: "Authentication required to execute GeFlow AI agents.",
+      });
     }
 
-    const lastUserMessage = messages[messages.length - 1]?.content || "";
-    const lowerQuery = lastUserMessage.toLowerCase();
-
-    // Determine target language:
-    // 1. If user explicitly selected a language in dropdown (other than English and other than auto), respect it!
-    const isExplicitLanguage =
-      selectedLanguage && selectedLanguage !== "auto" && selectedLanguage !== "english";
-
-    let targetLanguage = "english";
-
-    if (isExplicitLanguage) {
-      targetLanguage = selectedLanguage;
-    } else {
-      // 2. Automatic language detection:
-      // Devanagari script (Hindi / Marathi)
-      if (/[\u0900-\u097F]/.test(lastUserMessage)) {
-        targetLanguage = "hindi";
-      } else if (/[\u4E00-\u9FFF]/.test(lastUserMessage)) {
-        targetLanguage = "chinese";
-      } else if (/[\u0600-\u06FF]/.test(lastUserMessage)) {
-        const arabicSpecificWords = ["كيف", "مرحبا", "ارباح", "مبيعات", "متجر", "مخزون", "كم", "شكرا", "فاتورة", "تسجيل"];
-        const isExplicitArabic = arabicSpecificWords.some((w) => lowerQuery.includes(w));
-        if (isExplicitArabic && !/[\u0679\u067E\u0686\u0688\u0691\u06BA\u06BE\u06C1\u06D2]/.test(lastUserMessage)) {
-          targetLanguage = "arabic";
-        } else {
-          targetLanguage = "urdu";
-        }
-      } else {
-        // French detection
-        const frenchMarkers = [
-          "bonjour", "salut", "merci", "s'il vous plaît", "s'il vous plait", "svp",
-          "comment", "pourquoi", "combien", "quel", "quelle", "quels", "quelles",
-          "est-ce", "aidez", "aider", "aide", "ventes", "vente", "bénéfice", "bénéfices",
-          "profit", "profits", "magasin", "boutique", "produit", "produits", "stock",
-          "stocks", "caisse", "caissier", "facture", "prix", "argent", "chiffre d'affaires",
-          "mon magasin", "mes ventes", "mon profit", "notre magasin", "augmenter"
-        ];
-        const hasFrenchMarker = frenchMarkers.some((m) => lowerQuery.includes(m));
-        const hasFrenchAccent = /[éèêëàâäôöûüç]/i.test(lastUserMessage);
-        const queryWords = lowerQuery.split(/[\s,?.!;:()]+/).filter(Boolean);
-        const smallFrenchWords = ["le", "la", "les", "un", "une", "des", "du", "de", "dans", "en", "pour", "avec", "est", "sont", "mon", "ma", "mes"];
-        const matchedFrenchSmall = queryWords.filter((w) => smallFrenchWords.includes(w)).length;
-
-        // Roman Urdu indicators
-        const strongRomanUrduMarkers = [
-          "mujhy", "mujhe", "mujy", "btao", "batao", "bataen", "batayein",
-          "kesy", "kese", "kaise", "kaisay", "apni", "apna", "apne",
-          "karobar", "karobaar", "bikri", "munafa", "munafah", "kamai",
-          "bachat", "grahak", "barhana", "barhao", "barhaoon", "sale barha",
-          "bikri barha", "apni sale", "kesy apni", "kese apni", "kaise apni",
-          "udhar", "khata", "dukan", "dukaan"
-        ];
-        const hasStrongRomanUrdu = strongRomanUrduMarkers.some((m) => lowerQuery.includes(m));
-
-        // Roman Hindi indicators
-        const romanHindiMarkers = [
-          "namaste", "namaskar", "dhanyawad", "dhanyavad",
-          "meri bikri", "mera munafa", "mera profit", "kaise badhaye",
-          "aaj ki sale", "aaj ka munafa", "kitna hai", "kripya", "madad karein"
-        ];
-        const hasRomanHindi = romanHindiMarkers.some((m) => lowerQuery.includes(m));
-
-        // Broader South Asian words
-        const broaderRomanWords = [
-          "kya", "kyun", "kyon", "kab", "kahan", "kidhar", "konsa", "konsi", "konse",
-          "karna", "karein", "karo", "skta", "sakti", "sakte", "sakta",
-          "hoon", "hain", "shukriya", "meherbani", "theek", "acha", "achi"
-        ];
-        const matchedBroader = queryWords.filter((w) => broaderRomanWords.includes(w)).length;
-
-        // Spanish markers
-        const spanishMarkers = ["cómo", "como aumentar", "ventas", "ganancia", "beneficio", "tienda", "hola", "inventario", "cuanto", "cuánto", "ayuda", "por favor", "gracias"];
-        const hasSpanish = spanishMarkers.some((m) => lowerQuery.includes(m));
-
-        // German markers
-        const germanMarkers = ["wie", "umsatz", "gewinn", "geschäft", "hallo", "wieviel", "bitte", "danke"];
-        const hasGerman = germanMarkers.some((m) => lowerQuery.includes(m));
-
-        if (hasFrenchMarker || (hasFrenchAccent && matchedFrenchSmall >= 1) || matchedFrenchSmall >= 3) {
-          targetLanguage = "french";
-        } else if (hasRomanHindi) {
-          targetLanguage = "hindi";
-        } else if (hasStrongRomanUrdu || matchedBroader >= 2) {
-          targetLanguage = "roman_urdu";
-        } else if (hasSpanish) {
-          targetLanguage = "spanish";
-        } else if (hasGerman) {
-          targetLanguage = "german";
-        } else {
-          targetLanguage = "english";
-        }
-      }
+    const targetBusinessId = String(businessId || req.headers["x-business-id"] || "").trim();
+    if (!targetBusinessId) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_BUSINESS_CONTEXT",
+        availability_status: "unavailable",
+        error: "Active businessId is required.",
+      });
     }
 
-    // Step 13: Specialized Cafe & Coffee Shop Agent (AGT-019) Routing
-    const isCafeQuery =
-      requestedAgentId === "AGT-019" ||
-      lowerQuery.includes("cappuccino") ||
-      lowerQuery.includes("espresso") ||
-      lowerQuery.includes("coffee bean") ||
-      lowerQuery.includes("latte recipe") ||
-      lowerQuery.includes("barista rush");
-
-    if (isCafeQuery && businessId) {
-      const user = await organizationAuthService.resolveUser(req);
-      if (user) {
-        try {
-          const cafeResult = await cafeAgentService.handleCafeChat(
-            {
-              business_id: businessId,
-              query: lastUserMessage,
-              language: targetLanguage,
-            },
-            {
-              userId: user.userId,
-              email: user.email,
-              isPlatformAdmin: user.isPlatformAdmin,
-            }
-          );
-          if (cafeResult?.reply && !cafeResult.reply.startsWith("⚠️")) {
-            return res.json({
-              success: true,
-              reply: cafeResult.reply,
-              agentId: "AGT-019",
-              agentName: "Cafe & Coffee Shop Agent",
-              taskResponse: cafeResult.task_response,
-            });
-          }
-        } catch (_cafeErr) {
-          // Fall through to general assistant if cafe agent cannot execute
-        }
-      }
+    const rawContent = messages[messages.length - 1]?.content;
+    if (typeof rawContent !== "string") {
+      return res.status(400).json({
+        success: false,
+        code: "VALIDATION_ERROR",
+        availability_status: "unavailable",
+        error: "Last message content must be a string.",
+      });
     }
+    const lastUserMessage = rawContent;
+
+    const langResolution = detectConversationalLanguage({
+      text: lastUserMessage,
+      selectedLanguage,
+      history: messages,
+    });
+    const targetLanguage = langResolution.targetLanguage;
+    const effectiveMode: "analyst" | "knowledge" =
+      String(mode || "").toLowerCase() === "knowledge" ? "knowledge" : "analyst";
 
     recordSystemActivity({
       type: "ai_usage",
       title: "GeFlow AI Agent Query",
-      description: `Analysis performed in ${mode || "store"} workspace (${targetLanguage})`,
-      businessId,
+      description: `Controlled agent request in ${effectiveMode} mode (${targetLanguage})`,
+      businessId: targetBusinessId,
     });
 
-    const businessCurrency = (businessContext?.currency || "USD").toUpperCase();
-    const currencySym =
-      businessCurrency === "PKR"
-        ? "₨"
-        : businessCurrency === "EUR"
-        ? "€"
-        : businessCurrency === "GBP"
-        ? "£"
-        : businessCurrency === "INR"
-        ? "₹"
-        : businessCurrency === "AED"
-        ? "AED "
-        : businessCurrency === "SAR"
-        ? "SAR "
-        : businessCurrency === "USD"
-        ? "$"
-        : `${businessCurrency} `;
-    const fmtCur = (n: number) =>
-      `${currencySym}${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const executionResult = await agentResolutionService.executeAssistantRequest({
+      businessId: targetBusinessId,
+      query: lastUserMessage,
+      language: targetLanguage,
+      mode: effectiveMode,
+      conversationHistory: messages,
+      dateRange: req.body?.dateRange,
+      requestedAgentId,
+      idempotencyKey: idempotencyKey || requestId,
+      caller: {
+        userId: user.userId,
+        email: user.email,
+        isPlatformAdmin: user.isPlatformAdmin,
+      },
+    });
 
-    const client = getGeminiClient();
-    if (client) {
-      try {
-        const languageDescriptions: Record<string, string> = {
-          english: "professional, executive British English (English UK)",
-          roman_urdu:
-            "professional, natural, business Roman Urdu (Urdu written in English alphabet, e.g. 'GeFlow AI Agent Report: Aapki dukan ki sales aur operations audit...'). Use direct, clear Pakistani Roman Urdu. NEVER output canned greetings.",
-          urdu: "polite, professional, executive Urdu script (اردو). Directly address the inquiry.",
-          arabic: "professional, business Arabic (العربية)",
-          spanish: "professional business Spanish (Español)",
-          french: "professional business French (Français)",
-          german: "professional business German (Deutsch)",
-          chinese: "professional Simplified Chinese (中文)",
-          chinese_traditional: "professional Traditional Chinese (繁體中文)",
-          hindi: "professional Hindi (हिन्दी) in Devanagari script",
-          hinglish: "conversational business Hinglish (Hindi written in English alphabet)",
-          bengali: "professional Bengali (বাংলা)",
-          portuguese: "professional business Portuguese (Português)",
-          russian: "professional business Russian (Русский)",
-          japanese: "professional business Japanese (日本語)",
-          korean: "professional business Korean (한국어)",
-          turkish: "professional business Turkish (Türkçe)",
-          italian: "professional business Italian (Italiano)",
-          vietnamese: "professional business Vietnamese (Tiếng Việt)",
-          indonesian: "professional business Bahasa Indonesia",
-          malay: "professional business Bahasa Melayu",
-          persian: "professional business Persian / Farsi (فارسی)",
-          pashto: "professional Pashto (پښتو)",
-          punjabi: "professional Punjabi (پنجابی)",
-          sindhi: "professional Sindhi (سنڌي)",
-          tamil: "professional Tamil (தமிழ்)",
-          telugu: "professional Telugu (తెలుగు)",
-          marathi: "professional Marathi (मराठी)",
-          dutch: "professional Dutch (Nederlands)",
-          polish: "professional Polish (Polski)",
-          swedish: "professional Swedish (Svenska)",
-          greek: "professional Greek (Ελληνικά)",
-          hebrew: "professional Hebrew (עברית)",
-          swahili: "professional Swahili (Kiswahili)",
-          tagalog: "professional Filipino / Tagalog",
-          thai: "professional Thai (ไทย)",
-          czech: "professional Czech (Čeština)",
-          romanian: "professional Romanian (Română)",
-          hungarian: "professional Hungarian (Magyar)",
-          ukrainian: "professional Ukrainian (Українська)",
-          norwegian: "professional Norwegian (Norsk)",
-          danish: "professional Danish (Dansk)",
-          finnish: "professional Finnish (Suomi)",
-        };
-
-        const langDesc = languageDescriptions[targetLanguage] || `professional ${targetLanguage}`;
-        const langInstructions = `LANGUAGE INSTRUCTION: You MUST reply entirely in ${langDesc}. Provide professional, authoritative business analysis.`;
-
-        const systemInstruction = `You are the GeFlow AI Business Agent, an executive autonomous business intelligence and operations agent for retail, wholesale, and restaurant operations.
-Your core persona & capabilities:
-- You are an advanced enterprise operations agent, NOT a generic conversational chatbot.
-- You think critically, analyze real-time business data, and take actionable operational positions based on system rules.
-- You deeply understand retail, restaurant, and kitchen workflows:
-  * Live cooking & made-on-order dishes (e.g. Pizza, Burgers, Dishes cooked on order that bypass stock counts and never show 0 units/out of stock).
-  * Product varieties & pricing matrices (Small, Medium, Large sizes where individual variety prices override the base price).
-  * POS cashier operations, order holds, thermal receipt printers (58mm/80mm), line-item discounts, and drawer balancing.
-  * Multi-role permissions (Cashier, Manager, Admin restrictions) and billing/payment gateways (PayPal, Stripe).
-- Structure responses with an executive header (### ⚡ ...), followed by crisp bullet points (•) with bold section titles, and concrete operational steps.
-- Directly answer the user's specific prompt with data-driven depth. NEVER output canned greetings, menus, or questions asking the user what to do.
-
-Operating mode: ${mode || "business"}
-Active plan: ${planId || "free"}
-${
-  businessContext
-    ? `Store Operational Metrics:
-• Store / Organization: ${businessContext.businessName || "Your Store"}
-• Active Currency: ${businessCurrency} (${currencySym})
-• Catalog Products: ${businessContext.totalProducts ?? 0}
-• Low Stock Alerts: ${businessContext.lowStockCount ?? 0}
-• Today's Revenue: ${fmtCur(businessContext.todayRevenue ?? 0)}
-• Today's Profit: ${fmtCur(businessContext.todayProfit ?? 0)}
-• This Month's Revenue: ${fmtCur(businessContext.monthRevenue ?? 0)}
-• This Month's Profit: ${fmtCur(businessContext.monthProfit ?? 0)}
-• Orders Today: ${businessContext.todaySalesCount ?? 0}`
-    : "Store operational context initialized."
-}
-
-CRITICAL RULES:
-1. ${langInstructions}
-2. Always report money and profit strictly in "${businessCurrency}" (${currencySym}).
-3. Answer the user's specific question directly. Do not repeat canned chatbot greetings or static menus.
-4. Provide structured, executive-grade bullet points with practical actions.`;
-
-        let rawReply = "";
-        try {
-          const response = await client.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: lastUserMessage,
-            config: {
-              systemInstruction,
-            },
-          });
-          rawReply = (response.text || "").trim();
-        } catch (_firstModelErr) {
-          try {
-            const fallbackResponse = await client.models.generateContent({
-              model: "gemini-flash-latest",
-              contents: lastUserMessage,
-              config: {
-                systemInstruction,
-              },
-            });
-            rawReply = (fallbackResponse.text || "").trim();
-          } catch (_secondModelErr) {
-            // Silently fall through to intelligent agent engine
-          }
-        }
-
-        if (rawReply) {
-          if (businessCurrency !== "USD") {
-            rawReply = rawReply
-              .replace(/\$\s*([0-9,]+(?:\.[0-9]+)?)/g, `${currencySym}$1`)
-              .replace(/\bUSD\s*([0-9,]+(?:\.[0-9]+)?)/gi, `${currencySym}$1`)
-              .replace(/([0-9,]+(?:\.[0-9]+)?)\s*\$/g, `${currencySym}$1`)
-              .replace(/([0-9,]+(?:\.[0-9]+)?)\s*USD\b/gi, `${currencySym}$1`);
-          }
-
-          let formattedReply = rawReply;
-          if (!formattedReply.includes("•") && !formattedReply.includes("\n- ") && !formattedReply.includes("\n* ")) {
-            const sentences = formattedReply.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
-            if (sentences.length > 1) {
-              const greeting = sentences[0];
-              const bullets = sentences.slice(1).map((s) => `• ${s}`);
-              formattedReply = `${greeting}\n\n${bullets.join("\n")}`;
-            }
-          }
-          return res.json({ success: true, reply: formattedReply });
-        }
-      } catch (_geminiErr: any) {
-        // Silently fall through to intelligent agent engine
-      }
-    }
-
-    // Professional GeFlow Business AI Agent Engine (Autonomous multi-domain operational intelligence)
-    let reply = "";
-    const storeName = businessContext?.businessName || "Your Store";
-    const rev = fmtCur(Number(businessContext?.todayRevenue || 0));
-    const todayProf = fmtCur(Number(businessContext?.todayProfit || 0));
-    const mRev = fmtCur(Number(businessContext?.monthRevenue || 0));
-    const mProf = fmtCur(Number(businessContext?.monthProfit || 0));
-    const tx = businessContext?.todaySalesCount ?? 0;
-    const lowStock = businessContext?.lowStockCount ?? 0;
-    const totalProd = businessContext?.totalProducts ?? 0;
-
-    // Detect specialized operational business intents
-    const isSalesIncreaseQuery =
-      /increase.*sale/i.test(lowerQuery) ||
-      /boost.*sale/i.test(lowerQuery) ||
-      /grow.*sale/i.test(lowerQuery) ||
-      /grow.*business/i.test(lowerQuery) ||
-      /sell.*more/i.test(lowerQuery) ||
-      /sale.*increase/i.test(lowerQuery) ||
-      /kesy.*sale/i.test(lowerQuery) ||
-      /kaise.*sale/i.test(lowerQuery) ||
-      /kese.*sale/i.test(lowerQuery) ||
-      /sale.*barha/i.test(lowerQuery) ||
-      /bikri.*barha/i.test(lowerQuery) ||
-      /karobar.*barha/i.test(lowerQuery) ||
-      /grahak.*barha/i.test(lowerQuery) ||
-      /customers.*barha/i.test(lowerQuery) ||
-      lowerQuery.includes("zyada bikri") ||
-      lowerQuery.includes("ziada bikri") ||
-      lowerQuery.includes("سیل بڑھا") ||
-      lowerQuery.includes("فروخت بڑھا") ||
-      lowerQuery.includes("گاہک بڑھا");
-
-    const isCookingOrRestaurantQuery =
-      lowerQuery.includes("cook") ||
-      lowerQuery.includes("kitchen") ||
-      lowerQuery.includes("restaurant") ||
-      lowerQuery.includes("dish") ||
-      lowerQuery.includes("food") ||
-      lowerQuery.includes("on order") ||
-      lowerQuery.includes("made on order") ||
-      lowerQuery.includes("recipe") ||
-      lowerQuery.includes("pizza") ||
-      lowerQuery.includes("burger") ||
-      lowerQuery.includes("chef") ||
-      lowerQuery.includes("dine") ||
-      lowerQuery.includes("takeaway") ||
-      lowerQuery.includes("کھانا") ||
-      lowerQuery.includes("پکانا") ||
-      lowerQuery.includes("ریستوران") ||
-      lowerQuery.includes("طعام") ||
-      lowerQuery.includes("مطبخ");
-
-    const isVarietyOrVariantsQuery =
-      lowerQuery.includes("variet") ||
-      lowerQuery.includes("variant") ||
-      lowerQuery.includes("variation") ||
-      lowerQuery.includes("variable") ||
-      lowerQuery.includes("size") ||
-      lowerQuery.includes("matrix") ||
-      lowerQuery.includes("small") ||
-      lowerQuery.includes("medium") ||
-      lowerQuery.includes("large") ||
-      lowerQuery.includes("رنگ") ||
-      lowerQuery.includes("سائز") ||
-      lowerQuery.includes("انواع");
-
-    const isPermissionsOrStaffQuery =
-      lowerQuery.includes("permission") ||
-      lowerQuery.includes("role") ||
-      lowerQuery.includes("cashier") ||
-      lowerQuery.includes("staff") ||
-      lowerQuery.includes("employee") ||
-      lowerQuery.includes("invite") ||
-      lowerQuery.includes("manager") ||
-      lowerQuery.includes("access") ||
-      lowerQuery.includes("restrict") ||
-      lowerQuery.includes("pin") ||
-      lowerQuery.includes("صلاحيات") ||
-      lowerQuery.includes("موظف") ||
-      lowerQuery.includes("ملازم") ||
-      lowerQuery.includes("اجازت");
-
-    const isPaymentGatewayQuery =
-      lowerQuery.includes("payment gateway") ||
-      lowerQuery.includes("gateway") ||
-      lowerQuery.includes("paypal") ||
-      lowerQuery.includes("stripe") ||
-      lowerQuery.includes("sync gateway") ||
-      lowerQuery.includes("بوابة دفع") ||
-      lowerQuery.includes("ادائیگی گیٹ وے");
-
-    const isPlanRenewalOrCycleQuery =
-      lowerQuery.includes("expir") ||
-      lowerQuery.includes("renew") ||
-      lowerQuery.includes("after expiry") ||
-      lowerQuery.includes("monthly or yearly") ||
-      lowerQuery.includes("yearly or monthly") ||
-      lowerQuery.includes("pay as monthly") ||
-      lowerQuery.includes("pay as yearly") ||
-      lowerQuery.includes("billing cycle") ||
-      lowerQuery.includes("auto-renew") ||
-      lowerQuery.includes("cycle") ||
-      lowerQuery.includes("khatam hone") ||
-      lowerQuery.includes("tajdeed") ||
-      lowerQuery.includes("تجديد") ||
-      lowerQuery.includes("انتهاء");
-
-    const isPricingPlanOrBillingQuery =
-      !isPlanRenewalOrCycleQuery &&
-      (lowerQuery.includes("pricing") ||
-        lowerQuery.includes("plan") ||
-        lowerQuery.includes("subscription") ||
-        lowerQuery.includes("standard") ||
-        lowerQuery.includes("premium") ||
-        lowerQuery.includes("lifetime") ||
-        lowerQuery.includes("billing") ||
-        lowerQuery.includes("badge") ||
-        lowerQuery.includes("seat") ||
-        lowerQuery.includes("خطة") ||
-        lowerQuery.includes("اشتراك") ||
-        lowerQuery.includes("پلان"));
-
-    const isUdharQuery =
-      lowerQuery.includes("udhar") ||
-      lowerQuery.includes("store credit") ||
-      lowerQuery.includes("khata") ||
-      lowerQuery.includes("baqaya") ||
-      lowerQuery.includes("credit customer") ||
-      lowerQuery.includes("ادھار") ||
-      lowerQuery.includes("کھاتہ");
-
-    const isReceiptQuery =
-      lowerQuery.includes("receipt") ||
-      lowerQuery.includes("printer") ||
-      lowerQuery.includes("thermal") ||
-      lowerQuery.includes("slip") ||
-      lowerQuery.includes("font") ||
-      lowerQuery.includes("blurry") ||
-      lowerQuery.includes("پرنٹر") ||
-      lowerQuery.includes("رسید");
-
-    const isDiscountQuery =
-      lowerQuery.includes("discount") ||
-      lowerQuery.includes("choot") ||
-      lowerQuery.includes("promo") ||
-      lowerQuery.includes("off dena") ||
-      lowerQuery.includes("رعایت") ||
-      lowerQuery.includes("ڈسکاؤنٹ");
-
-    const isHoldQuery =
-      lowerQuery.includes("hold") ||
-      lowerQuery.includes("rokna") ||
-      lowerQuery.includes("pause") ||
-      lowerQuery.includes("resume order") ||
-      lowerQuery.includes("ہولڈ");
-
-    const isTaxQuery =
-      lowerQuery.includes("tax") ||
-      lowerQuery.includes("fiscal") ||
-      lowerQuery.includes("gst") ||
-      lowerQuery.includes("vat") ||
-      lowerQuery.includes("ٹیکس");
-
-    const isProfitQuery =
-      lowerQuery.includes("profit") ||
-      lowerQuery.includes("munafa") ||
-      lowerQuery.includes("kamai") ||
-      lowerQuery.includes("faida") ||
-      lowerQuery.includes("margin") ||
-      lowerQuery.includes("منافع") ||
-      lowerQuery.includes("آمدن");
-
-    const isStockQuery =
-      lowerQuery.includes("product") ||
-      lowerQuery.includes("inventory") ||
-      lowerQuery.includes("stock") ||
-      lowerQuery.includes("maal") ||
-      lowerQuery.includes("item") ||
-      lowerQuery.includes("samaan") ||
-      lowerQuery.includes("reorder") ||
-      lowerQuery.includes("اسٹاک") ||
-      lowerQuery.includes("سامان");
-
-    const isPOSQuery =
-      lowerQuery.includes("pos") ||
-      lowerQuery.includes("checkout") ||
-      lowerQuery.includes("cashier") ||
-      lowerQuery.includes("counter") ||
-      lowerQuery.includes("terminal") ||
-      lowerQuery.includes("bill") ||
-      lowerQuery.includes("کاؤنٹر") ||
-      lowerQuery.includes("بل");
-
-    if (targetLanguage === "roman_urdu") {
-      if (isCookingOrRestaurantQuery) {
-        reply =
-          `### 🍳 GeFlow AI Agent: Live Cooking & Made-on-Order Dish Management\n\n` +
-          `Aapki restaurant/food business me jo dishes customer ke order par banayi jati hain unka automated system:\n\n` +
-          `• **Made on Order / Live Kitchen Setup**: Pizza, burger ya fresh dishes ke liye inventory me 'Made on Order' toggle on karein ya tag [MADE_ON_ORDER] shamil karein.\n` +
-          `• **Stock Constraint Bypass**: Aisi dishes par opening stock ki pabandi nahi hoti aur na hi wo kabhi '0 units' ya 'Out of Stock' show karti hain.\n` +
-          `• **POS Counter Handling**: Counter par cashier bina kisi stock blockage ke fresh dish select kar ke add to cart karta hai.\n` +
-          `• **Food Costing**: Raw ingredients (cheese, meat, sauces) ko Purchases & Expenses me log karein taake har dish ka clear margin calculate ho sake.\n\n` +
-          `💡 **Action Item**: Dishes banate waqt Product Dialog me 'Live Cooking / Made on Order Dish' switch activate karein.`;
-      } else if (isVarietyOrVariantsQuery) {
-        reply =
-          `### 🏷️ GeFlow AI Agent: Product Varieties & Pricing Matrix\n\n` +
-          `Aapke business ke multi-attribute items (Sizes, Flavors, Variations) ka mukammal control:\n\n` +
-          `• **Individual Variety Pricing**: Agar aapne Small, Medium, ya Large varieties par alag prices set ki hain to main base retail price add karne ki zaroorat nahi hoti, system automated detect kar leta hai.\n` +
-          `• **Inventory Table Display**: Inventory list me har product ke aagay uski varieties ka count aur price range (e.g. ₨500 – ₨1,200) auto show hota hai.\n` +
-          `• **POS Variety Selection Modal**: POS par jab cashier kisi variety product par click karta hai to live search bar ke sath popup khulta hai jahan se exact variety select hoti hai.\n\n` +
-          `💡 **Action Item**: Inventory > Products me ja kar 'Add Variety' matrix use karein.`;
-      } else if (isPermissionsOrStaffQuery) {
-        reply =
-          `### 👥 GeFlow AI Agent: Staff Roles & Permissions Architecture\n\n` +
-          `Aapke business me cashiers aur managers ke ikhtiyarat (permissions) ka system:\n\n` +
-          `• **Role-Based Access Control**: Cashiers sirf POS counter chala sakte hain, inventory ke purchase rates ya profit reports unse mehfooz rehte hain.\n` +
-          `• **Manager Privileges**: Manager ko discount approval aur drawer balance audit ki access hoti hai.\n` +
-          `• **PIN & Session Security**: Har cashier apna personal PIN enter kar ke session login karta hai.\n\n` +
-          `💡 **Action Item**: Settings > Users & Permissions se cashiers ko invite karein aur unke access controls set karein.`;
-      } else if (isPaymentGatewayQuery) {
-        reply =
-          `### 💳 GeFlow AI Agent: Payment Gateways & PayPal Sync\n\n` +
-          `Aapke billing aur online payment gateway ka status:\n\n` +
-          `• **PayPal Integration**: PayPal gateway subscription plans aur checkout payments ke liye sync hai.\n` +
-          `• **Gateway Status Sync**: Admin panel aur user panel me automated listeners real-time transaction status verify karte hain.\n` +
-          `• **Multi-Tender POS**: Counter par Cash, Card, QR, aur Online Payment sab ek sath accept ho sakte hain.\n\n` +
-          `💡 **Action Item**: Settings > Payment Gateways me ja kar credentials verify karein.`;
-      } else if (isPlanRenewalOrCycleQuery) {
-        reply =
-          `### 🔄 GeFlow AI Agent: Plan Renewal & Billing Cycle Rules\n\n` +
-          `Aapke subscription plan ke renewal aur billing cycle ka rule bilkul clear hai:\n\n` +
-          `• **Same Cycle Auto-Renewal**: Agar aapka plan Yearly hai, to expiry par woh automatically **Yearly plan** ke tor par hi renew hoga (discounted annual rate ke sath).\n` +
-          `• **Cycle Switch Option**: Expiry se pehle aap chahein to apna cycle **Yearly se Monthly** ya vice versa tabdeel kar sakte hain (**Subscription > Manage Cycle** se).\n` +
-          `• **Guaranteed Preservation**: Agar aap koi tabdeeli nahi karte to aapka same Yearly plan seamlessly jari rahega, koi unexpected plan change ya interruption nahi aayegi.\n\n` +
-          `💡 **Customer Guidance**: Expiry date aur billing cycle check karne ke liye **Subscription** page par jayein.`;
-      } else if (isPricingPlanOrBillingQuery) {
-        reply =
-          `### 🌟 GeFlow AI Agent: Subscription Plans & Capabilities Overview\n\n` +
-          `GeFlow business subscription tiers aur feature details:\n\n` +
-          `• **Free Tier**: 1 Business/Store, Analyst AI intelligence model, basic sales reporting, aur POS checkout.\n` +
-          `• **Standard Plan**: Up to 3 Businesses/Stores, Analyst + Operator AI models, 10 active chat histories, aur weekly deep audits.\n` +
-          `• **Premium Plan**: Up to 7 Businesses/Stores, tamam 4 AI models (Analyst, Operator, Knowledge, Advisor), 20 chat histories, daily VIP audits, aur priority synchronization.\n` +
-          `• **Lifetime Plan**: Unlimited chat sessions, up to 10 Businesses/Stores, VIP perpetual access, aur priority roadmap features.\n\n` +
-          `💡 **Customer Guidance**: Apna plan check ya upgrade karne ke liye navigation se **Subscription** page open karein.`;
-      } else if (isSalesIncreaseQuery) {
-        reply =
-          `### 📈 GeFlow AI Agent: Dukan Ki Sale aur Bikri Barhanay ke 5 Asaan Tareeqay\n\n` +
-          `• **1. Fast-Moving Items Full Rakhein**: Top 20% products ka stock kabhi khatam na hone dein.\n` +
-          `• **2. Counter Display (Impulse Items)**: POS counter par choti cheezein rakhein jo bill banwate waqt foran khareedi jayein.\n` +
-          `• **3. Combo Deals aur Bundles**: 2 milti-julti cheezon par package discount dein taake Average Order Value barh sakay.\n` +
-          `• **4. Slow Stock Clearance**: Dukan me ruka hua maal 10% discount par sell kar ke cash naye stock me lagayein.\n` +
-          `• **5. WhatsApp Customer Retention**: Regular customers ko naye stock aur deals ki foran itlaa dein.\n\n` +
-          `💡 **Action Item**: GeFlow POS counter par item-level discount aur combo deals create karein.`;
-      } else if (isProfitQuery) {
-        reply =
-          `### 💰 GeFlow AI Agent: Financial Performance Audit for ${storeName}\n\n` +
-          `• **Aaj Ki Total Sales**: ${rev} (${tx} mukammal orders)\n` +
-          `• **Aaj Ka Saaf Net Profit**: ${todayProf}\n` +
-          `• **Pichle 30 Din Ki Bikri**: ${mRev}\n` +
-          `• **Pichle 30 Din Ka Net Profit**: ${mProf}\n` +
-          `• **Active Currency**: Tamam figures ${businessCurrency} (${currencySym}) me calculated hain.\n\n` +
-          `💡 **Action Item**: High-margin products ko POS me spotlight karein taake rozana ka profit barh sakay.`;
-      } else if (isStockQuery) {
-        reply =
-          `### 📦 GeFlow AI Agent: Inventory Health & Stock Audit for ${storeName}\n\n` +
-          `• **Total Catalog Items**: ${totalProd} products active hain.\n` +
-          `• **Low Stock Alert**: ${lowStock} items safety threshold se neechay hain.\n` +
-          `• **Kitchen Dishes**: Made-on-order dishes automated prepare hoti hain aur unka stock lock nahi hota.\n` +
-          `• **Reordering**: Purchases tab se low stock items ka vendor order foran create karein.\n\n` +
-          `💡 **Action Item**: Inventory > Low Stock filter select karein aur restock order issue karein.`;
-      } else if (isPOSQuery) {
-        reply =
-          `### 🛒 GeFlow AI Agent: POS Counter Operations\n\n` +
-          `• **Barcode Scan / Live Search**: Scanner use karein ya item name likhein.\n` +
-          `• **Variety Selection Popup**: Variable item par click karne par search popup se specific variant chunein.\n` +
-          `• **Hold & Resume**: Kisi order ko hold kar ke agla customer deal karein aur baad me resume karein.\n` +
-          `• **Thermal Receipts**: 58mm aur 80mm printers par sharp clean slip print karein.\n\n` +
-          `💡 **Action Item**: POS counter par shift open kar ke fast billing shuru karein.`;
-      } else {
-        reply =
-          `### ⚡ GeFlow AI Agent: Executive Operations Audit for ${storeName}\n\n` +
-          `• **Store Status**: Organization: **${storeName}** | Currency: **${businessCurrency}** (${currencySym}) | Catalog Size: **${totalProd} items**\n` +
-          `• **Financial Velocity**: Today's Sales: **${rev}** (${tx} orders) | Today's Net Profit: **${todayProf}** | Monthly Sales: **${mRev}** (${mProf} profit)\n` +
-          `• **Inventory & Kitchen State**: **${lowStock} items** need reordering. Made-on-order dishes are routed directly to live preparation.\n` +
-          `• **System Infrastructure**: Variations matrix, POS quick selection, multi-role security (Cashier/Manager/Admin), and PayPal synchronization are active.\n` +
-          `• **Executive Directives**: Review low-stock alerts in Purchases, maintain high-margin dishes on POS favorites, and audit daily cashier drawer balancing.\n\n` +
-          `💡 **Pro Tip**: Specific sawal poochiye jaise recipes, profit margins, product varieties, ya staff permissions.`;
-      }
-    } else if (targetLanguage === "urdu") {
-      if (isCookingOrRestaurantQuery) {
-        reply =
-          `### 🍳 GeFlow AI Agent: ریستوران اور آرڈر پر تیار ہونے والے پراڈکٹس\n\n` +
-          `• **آن آرڈر ڈشز:** پیزا، برگر اور تازہ ڈشز کو [MADE_ON_ORDER] ٹیگ سے مارک کیا جاتا ہے اور ان کا اسٹاک کبھی ختم شو نہیں ہوتا۔\n` +
-          `• **پی او ایس کاؤنٹر:** کاؤنٹر پر کیشیئر بغیر کسی رکاوٹ کے آرڈر پنچ کر سکتا ہے۔\n` +
-          `• **فوڈ کاسٹنگ:** کچے اجزاء کو پرچیزز میں درج کریں تاکہ منافع کا درست حساب ملے۔\n\n` +
-          `💡 **رہنمائی:** پراڈکٹ شامل کرتے وقت Live Cooking / Made on Order Dish کو فعال کریں۔`;
-      } else if (isVarietyOrVariantsQuery) {
-        reply =
-          `### 🏷️ GeFlow AI Agent: پراڈکٹ ورائٹیز اور پرائسنگ میٹرکس\n\n` +
-          `• **ورائٹی کی قیمتیں:** اگر آپ نے ہر سائز (چھوٹا، درمیانہ، بڑا) کی الگ قیمت دی ہے تو بنیادی قیمت دوبارہ دینے کی ضرورت نہیں ہے۔\n` +
-          `• **انوینٹری ٹیبل:** ہر ورائٹی پراڈکٹ کے سامنے ورائٹی بیج اور قیمت کا دائرہ کار (مثلاً 500 – 1200) شو ہوتا ہے۔\n` +
-          `• **پی او ایس پاپ اپ:** پی او ایس پر کلک کرنے پر سرچ بار کے ساتھ تمام ورائٹیز کا پاپ اپ کھلتا ہے۔\n\n` +
-          `💡 **رہنمائی:** انوینٹری میں پراڈکٹ ایڈیٹ کر کے Variations ٹیب دیکھیں۔`;
-      } else if (isProfitQuery) {
-        reply =
-          `### 💰 GeFlow AI Agent: مالیاتی کارکردگی کی رپورٹ برائے ${storeName}\n\n` +
-          `• **آج کی کل فروخت:** ${rev} (${tx} آرڈرز)\n` +
-          `• **آج کا خالص منافع:** ${todayProf}\n` +
-          `• **پچھلے 30 دن کی فروخت:** ${mRev}\n` +
-          `• **پچھلے 30 دن کا منافع:** ${mProf}\n` +
-          `• **کرنسی:** تمام حساب **${businessCurrency}** (${currencySym}) میں ہے۔\n\n` +
-          `💡 **رہنمائی:** زیادہ منافع بخش اشیاء کو پی او ایس کے فیورٹس میں شامل کریں۔`;
-      } else {
-        reply =
-          `### ⚡ GeFlow AI Agent: کاروباری آڈٹ برائے ${storeName}\n\n` +
-          `• **اسٹور تفصیلات:** ادارہ: **${storeName}** | کرنسی: **${businessCurrency}** (${currencySym}) | کل پراڈکٹس: **${totalProd}**\n` +
-          `• **کاروباری حجم:** آج کی فروخت: **${rev}** (${tx} آرڈرز) | آج کا منافع: **${todayProf}** | ماہانہ فروخت: **${mRev}** (${mProf} منافع)\n` +
-          `• **اسٹاک کی صورتحال:** **${lowStock} اشیاء** کم اسٹاک پر ہیں۔ آرڈر پر تیار ڈشز بغیر کسی رکاوٹ کے چالو ہیں۔\n` +
-          `• **سسٹم کنٹرول:** ورائٹیز، رولز پرمیشنز، اور ادائیگی گیٹ وے مکمل سنک ہیں۔\n\n` +
-          `💡 **رہنمائی:** انوینٹری، منافع یا عملے کی اجازتوں سے متعلق مخصوص سوال فرمائیں۔`;
-      }
-    } else if (targetLanguage === "arabic") {
-      if (isCookingOrRestaurantQuery) {
-        reply =
-          `### 🍳 GeFlow AI Agent: إدارة أطباق المطاعم والتحضير الفوري\n\n` +
-          `• **أطباق التحضير الفوري**: المنتجات المجهزة عند الطلب (مثل البيتزا والبرغر) لا تخضع لحدود المخزون ولا تظهر أبداً كمنتج نافد.\n` +
-          `• **نقطة البيع POS**: يتم إدراج الطلب مباشرة إلى المطبخ دون أي عوائق في المخزون.\n` +
-          `• **تكلفة المكونات**: سجل مشتريات المكونات الأولية في قسم المشتريات لحساب هامش الربح بدقة.\n\n` +
-          `💡 **إجراء عملي**: فعّل خيار Live Cooking / Made on Order في بطاقة المنتج.`;
-      } else if (isProfitQuery) {
-        reply =
-          `### 💰 GeFlow AI Agent: تقرير الأداء المالي لمتجر ${storeName}\n\n` +
-          `• **مبيعات اليوم**: ${rev} (${tx} طلباً)\n` +
-          `• **أرباح اليوم الصافية**: ${todayProf}\n` +
-          `• **مبيعات آخر 30 يوماً**: ${mRev}\n` +
-          `• **أرباح آخر 30 يوماً**: ${mProf}\n` +
-          `• **العملة الحالية**: ${businessCurrency} (${currencySym})\n\n` +
-          `💡 **إجراء عملي**: احرص على ترويج السلع الأكثر ربحية في واجهة نقطة البيع.`;
-      } else {
-        reply =
-          `### ⚡ GeFlow AI Agent: التدقيق التشغيلي لمتجر ${storeName}\n\n` +
-          `• **معلومات المنشأة**: المنشأة: **${storeName}** | العملة: **${businessCurrency}** (${currencySym}) | المنتجات: **${totalProd}**\n` +
-          `• **السرعة المالية**: مبيعات اليوم: **${rev}** (${tx} طلباً) | صافي ربح اليوم: **${todayProf}** | مبيعات الشهر: **${mRev}** (${mProf} أرباح)\n` +
-          `• **المخزون والمطبخ**: يوجد **${lowStock} منتجات** بحاجة لإعادة طلب. الأطباق الفورية تعمل دون قيد.\n` +
-          `• **إجراءات موصى بها**: أعد تموين المنتجات منخفضة المخزون، وراجع مطابقة أدراج الكاشير يومياً.\n\n` +
-          `💡 **توجيه**: اسأل عن أسعار الأصناف، المخزون، تقارير الأرباح أو بوابات الدفع.`;
-      }
-    } else if (targetLanguage === "spanish") {
-      if (isCookingOrRestaurantQuery) {
-        reply =
-          `### 🍳 GeFlow AI Agent: Gestión de Platos Preparados al Momento y Cocina\n\n` +
-          `• **Preparación Bajo Pedido**: Los platos de restaurante (pizzas, hamburguesas, cocina en vivo) se configuran como 'Made on Order' para que nunca figuren como agotados.\n` +
-          `• **Terminal POS sin Bloqueos**: El cajero procesa el pedido inmediatamente sin restricciones de existencias previas.\n` +
-          `• **Control de Costos**: Registre los insumos en Compras para calcular los márgenes reales por plato.\n\n` +
-          `💡 **Acción recomendada**: Active la opción 'Live Cooking / Made on Order Dish' en el diálogo del producto.`;
-      } else if (isProfitQuery) {
-        reply =
-          `### 💰 GeFlow AI Agent: Auditoría Financiera de ${storeName}\n\n` +
-          `• **Ventas de Hoy**: ${rev} (${tx} pedidos)\n` +
-          `• **Ganancia Neta de Hoy**: ${todayProf}\n` +
-          `• **Ventas Últimos 30 Días**: ${mRev}\n` +
-          `• **Ganancia Neta Últimos 30 Días**: ${mProf}\n` +
-          `• **Moneda Activa**: ${businessCurrency} (${currencySym})\n\n` +
-          `💡 **Acción recomendada**: Impulse las líneas de mayor margen en su terminal POS.`;
-      } else {
-        reply =
-          `### ⚡ GeFlow AI Agent: Informe Ejecutivo para ${storeName}\n\n` +
-          `• **Estado del Negocio**: Comercio: **${storeName}** | Moneda: **${businessCurrency}** (${currencySym}) | Catálogo: **${totalProd} productos**\n` +
-          `• **Rendimiento Financiero**: Ventas de Hoy: **${rev}** (${tx} órdenes) | Margen Neto Hoy: **${todayProf}** | Ventas Mes: **${mRev}** (${mProf} beneficio)\n` +
-          `• **Inventario y Cocina**: **${lowStock} artículos** con stock bajo. Los platos bajo pedido operan con bypass automático.\n` +
-          `• **Directivas Estratégicas**: Reabastezca insumos críticos y verifique los cierres de caja en cada turno.\n\n` +
-          `💡 **Consejo Profesional**: Puede consultar detalles de inventario, márgenes de recetas, permisos o pasarelas de pago.`;
-      }
-    } else if (targetLanguage === "french") {
-      if (isCookingOrRestaurantQuery) {
-        reply =
-          `### 🍳 GeFlow AI Agent: Gestion des Plats Préparés à la Commande & Cuisine en Direct\n\n` +
-          `• **Bypass de Stock Commande**: Les plats préparés à la demande (pizzas, burgers, spécialités chef) sont configurés en 'Made on Order' pour ne jamais apparaître en rupture.\n` +
-          `• **Caisse POS Fluide**: Le caissier enregistre la commande instantanément sans blocage d'inventaire.\n` +
-          `• **Coût Matières & Marges**: Enregistrez les ingrédients dans Achats pour surveiller la marge réelle par assiette.\n\n` +
-          `💡 **Directive Opérationnelle**: Activez l'option 'Live Cooking / Made on Order Dish' dans la fiche produit.`;
-      } else if (isProfitQuery) {
-        reply =
-          `### 💰 GeFlow AI Agent: Rapport de Performance Financière pour ${storeName}\n\n` +
-          `• **Ventes du Jour**: ${rev} (${tx} commandes)\n` +
-          `• **Bénéfice Net du Jour**: ${todayProf}\n` +
-          `• **Chiffre d'Affaires 30 Jours**: ${mRev}\n` +
-          `• **Bénéfice Net 30 Jours**: ${mProf}\n` +
-          `• **Devise Active**: ${businessCurrency} (${currencySym})\n\n` +
-          `💡 **Action Recommandée**: Mettez en avant vos articles à plus forte marge en favoris sur le terminal de caisse.`;
-      } else if (isStockQuery) {
-        reply =
-          `### 📦 GeFlow AI Agent: État des Stocks & Inventaire pour ${storeName}\n\n` +
-          `• **Articles au Catalogue**: ${totalProd} produits actifs.\n` +
-          `• **Alerte Stock Faible**: ${lowStock} articles sous le seuil de sécurité.\n` +
-          `• **Plats Cuisine**: Les articles cuisinés sur commande s'exécutent sans verrou de stock.\n` +
-          `• **Réapprovisionnement**: Générez rapidement un bon de commande fournisseur pour les articles en alerte.\n\n` +
-          `💡 **Action Recommandée**: Filtrez les stocks bas dans Inventaire et validez un réapprovisionnement.`;
-      } else {
-        reply =
-          `### ⚡ GeFlow AI Agent: Audit Opérationnel Exécutif pour ${storeName}\n\n` +
-          `• **Statut de l'Établissement**: Organisation: **${storeName}** | Devise: **${businessCurrency}** (${currencySym}) | Catalogue: **${totalProd} produits**\n` +
-          `• **Activité Financière**: Ventes du Jour: **${rev}** (${tx} commandes) | Bénéfice Net Aujourd'hui: **${todayProf}** | Ventes du Mois: **${mRev}** (${mProf} de bénéfice)\n` +
-          `• **Inventaire & Cuisine**: **${lowStock} articles** en stock faible. Les plats à la commande sont immédiatement routés en préparation.\n` +
-          `• **Contrôles Système**: Variations de tailles, caisse POS, sécurité des rôles (Caissier/Gérant/Admin) et synchronisation sont actifs.\n\n` +
-          `💡 **Conseil**: Posez toute question sur vos marges, recettes, permissions ou clôture de caisse pour un guidage précis.`;
-      }
-    } else if (targetLanguage === "hindi") {
-      if (isCookingOrRestaurantQuery) {
-        reply =
-          `### 🍳 GeFlow AI Agent: लाइव कुकिंग और मेड-ऑन-ऑर्डर व्यंजन प्रबंधन\n\n` +
-          `• **ऑर्डर पर तैयारी**: ताज़ा व्यंजन (जैसे पिज़्ज़ा, बर्गर, स्पेशल डिश) 'Made on Order' के रूप में सेट होते हैं ताकि वे कभी आउट ऑफ स्टॉक न दिखें।\n` +
-          `• **पीओएस काउंटर**: कैशियर बिना किसी इन्वेंटरी रुकावट के सीधे ऑर्डर पंच कर सकता है।\n` +
-          `• **लागत प्रबंधन**: कच्चे माल (पनीर, सॉस, मसाले) को Purchases में दर्ज करें ताकि हर डिश का सही मार्जिन दिखे।\n\n` +
-          `💡 **निर्देश**: डिश बनाते समय 'Live Cooking / Made on Order Dish' विकल्प चालू करें।`;
-      } else if (isProfitQuery) {
-        reply =
-          `### 💰 GeFlow AI Agent: वित्तीय प्रदर्शन और मुनाफा रिपोर्ट - ${storeName}\n\n` +
-          `• **आज की कुल बिक्री**: ${rev} (${tx} ऑर्डर्स)\n` +
-          `• **आज का शुद्ध मुनाफा**: ${todayProf}\n` +
-          `• **पिछले 30 दिनों की बिक्री**: ${mRev}\n` +
-          `• **पिछले 30 दिनों का शुद्ध मुनाफा**: ${mProf}\n` +
-          `• **मुद्रा**: सभी आंकड़े **${businessCurrency}** (${currencySym}) में हैं।\n\n` +
-          `💡 **निर्देश**: उच्च मुनाफे वाले उत्पादों को पीओएस काउंटर पर हाइलाइट करें।`;
-      } else if (isStockQuery) {
-        reply =
-          `### 📦 GeFlow AI Agent: इन्वेंटरी और स्टॉक ऑडिट रिपोर्ट - ${storeName}\n\n` +
-          `• **कैटलॉग उत्पाद**: ${totalProd} सक्रिय उत्पाद उपलब्ध हैं।\n` +
-          `• **कम स्टॉक अलर्ट**: ${lowStock} आइटम न्यूनतम सीमा से नीचे हैं।\n` +
-          `• **किचन व्यंजन**: ऑर्डर पर तैयार होने वाले व्यंजन बिना स्टॉक बाधा के सुचारू रूप से चलते हैं।\n` +
-          `• **पुनः ऑर्डर**: कम स्टॉक वाली वस्तुओं का सप्लायर ऑर्डर तुरंत जारी करें।\n\n` +
-          `💡 **निर्देश**: इन्वेंटरी टैब में लो स्टॉक फ़िल्टर चुनकर नया ऑर्डर बनाएं।`;
-      } else {
-        reply =
-          `### ⚡ GeFlow AI Agent: कार्यकारी व्यवसाय ऑडिट रिपोर्ट - ${storeName}\n\n` +
-          `• **स्टोर की स्थिति**: प्रतिष्ठान: **${storeName}** | मुद्रा: **${businessCurrency}** (${currencySym}) | कुल उत्पाद: **${totalProd}**\n` +
-          `• **वित्तीय गति**: आज की बिक्री: **${rev}** (${tx} ऑर्डर्स) | आज का शुद्ध लाभ: **${todayProf}** | मासिक बिक्री: **${mRev}** (${mProf} लाभ)\n` +
-          `• **इन्वेंटरी और किचन**: **${lowStock} उत्पाद** कम स्टॉक में हैं। लाइव किचन ऑर्डर बिना किसी बाधा के तैयार हो रहे हैं।\n` +
-          `• **सिस्टम नियंत्रण**: वैरायटी प्राइसिंग, पीओएस काउंटर, कैशियर रोल्स और पेमेंट गेटवे पूरी तरह सक्रिय हैं।\n\n` +
-          `💡 **सुझाव**: किसी भी उत्पाद के मार्जिन, स्टॉक, रसीद या स्टाफ परमिशन के बारे में विशिष्ट प्रश्न पूछें।`;
-      }
-    } else {
-      // Professional Executive British English (English UK) - Default GeFlow Business AI Agent
-      if (isCookingOrRestaurantQuery) {
-        reply =
-          `### 🍳 GeFlow AI Agent: Live Cooking & Made-on-Order Dish Management\n\n` +
-          `Operational architecture for restaurant kitchens, food preparation, and made-on-order dishes:\n\n` +
-          `• **Made-on-Order Stock Bypass**: Freshly cooked dishes (pizzas, burgers, chef specials, coffees) are tagged with \`[MADE_ON_ORDER]\`. The inventory engine bypasses opening stock requirements so these items are never locked out or displayed as "0 Units / Out of Stock".\n` +
-          `• **Live POS Counter Routing**: In the POS terminal, made-on-order dishes display a distinctive \`🍳 MADE ON ORDER\` badge and can be rung up instantly without inventory deduction errors.\n` +
-          `• **Recipe Margins & Food Costing**: Track raw ingredient batches (flour, meats, produce, dairy) in **Purchases & Expenses** to monitor true plate margins against retail sale prices.\n` +
-          `• **Kitchen Display Flow**: Once submitted at the counter, orders queue directly for kitchen preparation with full table or customer reference notes.\n\n` +
-          `💡 **Operational Directive**: When creating or editing dishes, toggle on the **'Live Cooking / Made on Order Dish'** banner in Section 3 of the Product Dialog.`;
-      } else if (isVarietyOrVariantsQuery) {
-        reply =
-          `### 🏷️ GeFlow AI Agent: Product Variations & Dynamic Pricing Matrices\n\n` +
-          `Comprehensive management of multi-attribute items (Sizes, Flavours, Specifications):\n\n` +
-          `• **Automated Variant Pricing**: When individual prices are defined in the Variations Matrix (e.g. Small $12, Medium $18, Large $24), the system automatically validates them and does not require re-entering a redundant base retail price.\n` +
-          `• **Inventory Table Transparency**: Products with active variants display a clear \`{N} Varieties\` badge alongside the dynamic price span (e.g. \`$12.00 – $24.00\`) in both table and mobile views.\n` +
-          `• **Dedicated POS Variety Modal**: Clicking any variable product in POS launches an interactive variety selection modal complete with live search, SKU inspection, and variant-specific pricing for rapid counter checkout.\n` +
-          `• **Stock per Variety**: Variant inventory is tracked either per-variety or routed to made-on-order preparation without stock bottlenecks.\n\n` +
-          `💡 **Operational Directive**: Configure attributes in **Inventory > Products > Section 2 (Variations)** to enable automated matrix pricing.`;
-      } else if (isPermissionsOrStaffQuery) {
-        reply =
-          `### 👥 GeFlow AI Agent: Role-Based Access Control (RBAC) & Staff Security\n\n` +
-          `Granular operational security and permissions architecture:\n\n` +
-          `• **Role Separation**: Cashiers have access strictly limited to POS checkout and customer receipts; they cannot inspect wholesale supplier costs, delete invoices, or modify product pricing.\n` +
-          `• **Manager Overrides**: Managers can authorise discretionary discounts, oversee refunds, and monitor active drawer shifts.\n` +
-          `• **Administrator Control**: Store owners retain complete authority over billing, payment gateways, tax rates, and staff invitation codes.\n` +
-          `• **Drawer Balancing & Audit Trails**: Every shift requires opening and closing cash counts to identify discrepancies and maintain cash register accountability.\n\n` +
-          `💡 **Operational Directive**: Manage staff roles and PIN authorizations under **Settings > Users & Permissions** or Admin Panel.`;
-      } else if (isPaymentGatewayQuery) {
-        reply =
-          `### 💳 GeFlow AI Agent: Payment Gateway Architecture & PayPal Sync\n\n` +
-          `Live status and verification of store payment gateways:\n\n` +
-          `• **PayPal Gateway Integration**: PayPal is configured and verified as an active payment gateway for billing subscriptions and POS customer checkout.\n` +
-          `• **Real-Time Gateway Sync**: Webhook handlers and client-side listeners continuously verify transaction completion and update subscription plan states.\n` +
-          `• **Multi-Tender POS Capability**: Cashiers can split or accept tenders across Cash, Card, QR, Store Credit (Udhar), and Online Payment Gateways without transaction delays.\n\n` +
-          `💡 **Operational Directive**: Verify credentials and test sandbox/live webhooks under **Settings > Payment Gateways**.`;
-      } else if (isPlanRenewalOrCycleQuery) {
-        reply =
-          `### 🔄 GeFlow AI Agent: Plan Renewal & Billing Cycle Architecture\n\n` +
-          `Clear answers regarding your subscription renewal and billing cycles:\n\n` +
-          `• **Same-Cycle Auto-Renewal**: If your subscription is on a **Yearly plan**, it automatically renews as **Yearly** upon expiry at the discounted annual rate. You will not be randomly switched to a monthly rate.\n` +
-          `• **Flexible Cycle Switch**: Before your renewal date, you can easily change your upcoming billing cadence from **Yearly to Monthly** (or vice versa) under **Subscription > Manage Plan & Cycle**.\n` +
-          `• **Guaranteed Preservation**: If you make no changes, your plan seamlessly continues with the exact same Yearly terms with zero interruption to your store POS, inventory, or AI agent operations.\n\n` +
-          `💡 **Customer Guidance**: View your renewal countdown, invoice history, and billing cadence at any time under **Subscription** in your navigation menu.`;
-      } else if (isPricingPlanOrBillingQuery) {
-        reply =
-          `### 🌟 GeFlow AI Agent: Subscription Tiers & Feature Comparison\n\n` +
-          `GeFlow subscription plans designed for independent businesses and growing retail chains:\n\n` +
-          `• **Free Tier**: 1 Business / Store location, Analyst AI intelligence model (2 active chats), basic sales reporting, and counter POS checkout.\n` +
-          `• **Standard Plan**: Up to 3 Stores, Analyst + Operator AI models, 10 active chat sessions, and weekly deep business performance reports.\n` +
-          `• **Premium Plan**: Up to 7 Stores, full unlock of all 4 AI models (Analyst, Operator, Knowledge Base, Executive Advisor), 20 chat sessions, daily VIP business audits, and multi-tender split payments.\n` +
-          `• **Lifetime Plan**: Unlimited chat sessions, up to 10 Stores, perpetual access, VIP direct support, and all future AI roadmap releases.\n\n` +
-          `💡 **Customer Guidance**: To compare options, upgrade, or switch cycles, navigate to the **Subscription** page in your user panel.`;
-      } else if (isSalesIncreaseQuery) {
-        reply =
-          `### 📈 GeFlow AI Agent: 5 Strategic Levers to Accelerate Store Revenue\n\n` +
-          `Executive strategies to increase revenue and Average Order Value (AOV):\n\n` +
-          `• **1. Eliminate Stockouts on High-Velocity Items**: Analyze your top 20% revenue drivers and establish automated safety stock buffers to prevent counter walkouts.\n` +
-          `• **2. High-Margin Checkout Merchandising**: Position high-margin impulse items and complementary add-ons directly beside the POS terminal to stimulate spontaneous basket additions.\n` +
-          `• **3. Strategic Product Bundling**: Package related products together (e.g. "Main Dish + Beverage Combo") with a slight bundled discount to increase total spend per customer.\n` +
-          `• **4. Clearance of Dormant Capital**: Discount slow-moving inventory by 10–15% to liquidate trapped capital and immediately reinvest into fast-turning stock.\n` +
-          `• **5. Direct WhatsApp & SMS Customer Retention**: Leverage your customer ledger to alert frequent patrons regarding newly arrived stock, seasonal dishes, or limited promotions.\n\n` +
-          `💡 **Operational Directive**: Deploy line-item and cart-level discounts in the POS terminal to execute targeted customer incentives.`;
-      } else if (isProfitQuery) {
-        reply =
-          `### 💰 GeFlow AI Agent: Financial Performance Audit for ${storeName}\n\n` +
-          `Real-time financial breakdown based on store transactional data:\n\n` +
-          `• **Today's Gross Sales**: **${rev}** across **${tx} completed order(s)**.\n` +
-          `• **Today's Net Profit**: **${todayProf}**.\n` +
-          `• **Trailing 30-Day Sales**: **${mRev}**.\n` +
-          `• **Trailing 30-Day Net Profit**: **${mProf}**.\n` +
-          `• **Operational Currency**: All figures calculated strictly in **${businessCurrency}** (${currencySym}).\n\n` +
-          `💡 **Operational Directive**: Spotlight high gross-margin items on your POS terminal to systematically elevate daily net earnings.`;
-      } else if (isStockQuery) {
-        reply =
-          `### 📦 GeFlow AI Agent: Inventory Health & Stock Audit for ${storeName}\n\n` +
-          `Current warehouse and kitchen stock evaluation:\n\n` +
-          `• **Catalog Breadth**: **${totalProd} registered products** in catalog.\n` +
-          `• **Low-Stock Alert**: **${lowStock} products** currently below reorder thresholds.\n` +
-          `• **Made-on-Order Dishes**: Kitchen items marked for on-demand cooking bypass stock counts to prevent false stockouts.\n` +
-          `• **Restock Workflow**: Generate vendor purchase orders directly from the Purchases module for all items flagged low.\n\n` +
-          `💡 **Operational Directive**: Filter by 'Low Stock' in **Inventory > Products** and issue replenishment purchase orders.`;
-      } else if (isPOSQuery) {
-        reply =
-          `### 🛒 GeFlow AI Agent: POS Terminal & Checkout Operations\n\n` +
-          `High-efficiency counter checkout workflow:\n\n` +
-          `• **Rapid Item Search & Barcode Scan**: Scan barcodes or type product names for sub-second cart addition.\n` +
-          `• **Interactive Variety Selection**: Click variable items to open the search modal and choose exact variants with individual prices.\n` +
-          `• **Order Hold & Multi-Customer Handling**: Click **Hold** to park an active cart to the database and serve waiting customers; resume at any time.\n` +
-          `• **Thermal Printer Optimization**: Crisp formatting tailored for standard 58mm and 80mm ESC/POS receipt printers.\n\n` +
-          `💡 **Operational Directive**: Open daily cashier drawer sessions in POS to maintain balanced end-of-day reconciliation.`;
-      } else if (isUdharQuery) {
-        reply =
-          `### 📒 GeFlow AI Agent: Customer Ledger & Store Credit (Udhar) Control\n\n` +
-          `Credit ledger and debt management protocol:\n\n` +
-          `• **Issuing Credit**: Select customer profile at checkout and choose 'Store Credit / Udhar' as the settlement method.\n` +
-          `• **Ledger Tracking**: Inspect outstanding receivables in real-time under Customers & Udhar.\n` +
-          `• **Payment Recording**: Record partial or full cash settlements with immediate automatic ledger deductions.\n\n` +
-          `💡 **Operational Directive**: Set credit limits per customer to prevent excessive uncollateralized receivables.`;
-      } else if (isReceiptQuery) {
-        reply =
-          `### 🖨️ GeFlow AI Agent: Thermal Printer & Receipt Configuration\n\n` +
-          `Setup instructions for clean, reliable receipt output:\n\n` +
-          `• **Header Branding**: Registered store name (${storeName}) and contact details render automatically at the top.\n` +
-          `• **Thermal Geometry**: Layout optimized for 58mm (pocket) and 80mm (counter) thermal printer rolls using crisp high-contrast fonts.\n` +
-          `• **Custom Footers**: Personalize receipt header notes, tax registration IDs, and return policies under Settings > POS & Receipt.\n\n` +
-          `💡 **Operational Directive**: Select 'High' print density in thermal printer drivers for maximum barcode scan reliability.`;
-      } else if (isDiscountQuery) {
-        reply =
-          `### 🏷️ GeFlow AI Agent: Line-Item & Order Discount Controls\n\n` +
-          `Discount configuration and cashier permission limits:\n\n` +
-          `• **Line-Item Discounts**: Modify the discount field beside any cart item to apply a specific discount without affecting other products.\n` +
-          `• **Cart Total Discount**: Apply a flat amount or percentage discount to the entire order subtotal.\n` +
-          `• **Cost Floor Protection**: Base purchase costs remain locked so discounts never violate minimum gross margin limits.\n\n` +
-          `💡 **Operational Directive**: Use targeted line discounts to clear expiring stock rather than broad order markdowns.`;
-      } else if (isHoldQuery) {
-        reply =
-          `### ⏸️ GeFlow AI Agent: Order Hold & Resume Architecture\n\n` +
-          `Multi-cart queueing mechanism for uninterrupted checkout lanes:\n\n` +
-          `• **Instant Hold**: Click the **Hold** button on the POS screen to persist the cart into the database.\n` +
-          `• **Serve Next**: The POS cart clears immediately to begin ringing up the next customer in line.\n` +
-          `• **One-Click Resume**: When the customer returns, open **Hold Orders** and restore the exact basket.\n\n` +
-          `💡 **Operational Directive**: Parked orders persist across browser refreshes and device reloads.`;
-      } else if (isTaxQuery) {
-        reply =
-          `### 🏛️ GeFlow AI Agent: Tax & FISCAL System Configuration\n\n` +
-          `Tax configuration guidelines:\n\n` +
-          `• **Tax Toggle**: Enable or disable tax calculations under **Settings > Tax & FISCAL**.\n` +
-          `• **0% Tax Mode**: When disabled, all POS line items and basket totals calculate with 0% tax.\n` +
-          `• **Compliance**: If your business is GST/VAT registered, set the rate and tax ID to appear automatically on thermal receipts.\n\n` +
-          `💡 **Operational Directive**: Ensure tax rates conform to local regulations for food vs retail goods.`;
-      } else {
-        reply =
-          `### ⚡ GeFlow AI Agent: Executive Operations & Performance Audit for ${storeName}\n\n` +
-          `• **Operational Snapshot**: Organization: **${storeName}** | Currency: **${businessCurrency}** (${currencySym}) | Active Products: **${totalProd}** | Reorder Alerts: **${lowStock}**\n` +
-          `• **Financial Velocity**: Today's Gross Sales: **${rev}** (${tx} completed orders) | Today's Net Profit: **${todayProf}** | Trailing 30-Day Sales: **${mRev}** (${mProf} net profit)\n` +
-          `• **Kitchen & Inventory Engine**: Made-on-order dishes bypass stock constraints for live kitchen assembly; multi-attribute items utilize dynamic variety pricing matrices.\n` +
-          `• **Operational Security**: Role-based access control enforces Cashier, Manager, and Administrator privileges with audit logging and PayPal gateway synchronization.\n` +
-          `• **Strategic Directives**:\n` +
-          `  - 1. Replenish the **${lowStock} low-stock items** via the Purchases module to avoid sales loss.\n` +
-          `  - 2. Utilize POS product bundles and variety pricing matrices to increase Average Order Value.\n` +
-          `  - 3. Audit cashier drawer sessions and reconcile payment gateway transactions daily.\n\n` +
-          `💡 **Operational Support**: You can ask me specific questions regarding recipe costing, variety pricing, staff permissions, payment gateways, or financial reports.`;
-      }
-    }
-
-    res.json({ success: true, reply });
+    return res.status(executionResult.httpStatus).json(executionResult);
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    return res.status(503).json({
+      success: false,
+      code: "TEMPORARY_RUNTIME_ERROR",
+      availability_status: "temporarily_unavailable",
+      retryable: true,
+      error: err?.message || "A temporary backend error occurred while executing the agent.",
+    });
   }
 });
 
@@ -8918,9 +10279,56 @@ app.post("/api/coupons/validate", async (req: Request, res: Response) => {
   }
 });
 
+// Ensure unmatched /api/* endpoints ALWAYS return JSON (never HTML fallback)
+app.use("/api", (req: Request, res: Response) => {
+  res.status(404).json({
+    success: false,
+    error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+  });
+});
+
+app.use((err: any, req: Request, res: Response, next: any) => {
+  if (req.originalUrl?.startsWith("/api")) {
+    const status = err?.type === "entity.parse.failed" ? 400 : (err?.status || 500);
+    const message =
+      err?.type === "entity.parse.failed"
+        ? "Malformed JSON request body."
+        : status >= 500
+        ? "Internal server error."
+        : redactSensitiveText(err?.message || "Bad request.");
+    return res.status(status).json({
+      success: false,
+      error: message,
+    });
+  }
+  return next(err);
+});
+
 async function startServer() {
   // Guarantee real 29 business categories and 96 product categories are synchronized to database
   syncRealCategoriesToDatabase().catch((e) => console.warn("Notice: syncRealCategories startup error:", e));
+
+  // Hydrate persistent referral store from Supabase before startup sweep
+  try {
+    await referralStorage.ensureHydrated();
+  } catch (e) {
+    console.warn("Notice hydrating referral store at startup:", e);
+  }
+
+  // Periodic holding-period release sweep for referral commissions
+  try {
+    referralService.releaseEligiblePendingCommissions();
+    const releaseTimer = setInterval(() => {
+      try {
+        referralService.releaseEligiblePendingCommissions();
+      } catch (e) {
+        console.warn("Notice: referral holding period sweep error:", e);
+      }
+    }, 15 * 60 * 1000);
+    if (typeof releaseTimer.unref === "function") releaseTimer.unref();
+  } catch (e) {
+    console.warn("Notice initializing referral scheduler:", e);
+  }
 
   // Explicitly handle Vite dev server health check ping so client reconnects immediately
   app.all(["/__vite_ping", "/@vite_ping"], (_req, res) => {
@@ -8977,4 +10385,8 @@ async function startServer() {
   });
 }
 
-startServer();
+export { app };
+
+if (!process.env.VITEST && process.env.NODE_ENV !== "test") {
+  startServer();
+}

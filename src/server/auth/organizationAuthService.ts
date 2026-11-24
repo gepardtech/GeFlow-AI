@@ -12,6 +12,7 @@ import { serverSupabase, verifyUserToken } from "../supabase";
 import { teamService } from "../team/teamService";
 import { businessDataSyncService } from "../team/businessDataSyncService";
 import { REAL_BUSINESS_CATEGORIES } from "../categoriesData";
+import { agentRegistryService } from "../agents/agentRegistryService";
 import { Request } from "express";
 
 export type OrganizationRole = "owner" | "admin" | "manager" | "cashier" | "inventory" | "member";
@@ -372,7 +373,17 @@ export class OrganizationAuthorizationService {
         c.categoryName.toLowerCase() === clean ||
         c.industryType.toLowerCase() === clean
     );
-    if (match) return match;
+    if (match) {
+      const liveAssoc = agentRegistryService.getAssociationByCategory(match.standardId);
+      if (liveAssoc) {
+        return {
+          ...match,
+          primaryAgentId: liveAssoc.agent_id,
+          primaryAgentName: liveAssoc.agent_name,
+        };
+      }
+      return match;
+    }
 
     // 2. Refresh DB cache if needed (5 min cache)
     if (Date.now() - this.lastCategorySync > 300000 || this.categoryDbCache.size === 0) {
@@ -405,7 +416,18 @@ export class OrganizationAuthorizationService {
       }
     }
 
-    return this.categoryDbCache.get(categoryIdOrName) || this.categoryDbCache.get(clean) || null;
+    const cached = this.categoryDbCache.get(categoryIdOrName) || this.categoryDbCache.get(clean) || null;
+    if (cached) {
+      const liveAssoc = agentRegistryService.getAssociationByCategory(cached.standardId);
+      if (liveAssoc) {
+        return {
+          ...cached,
+          primaryAgentId: liveAssoc.agent_id,
+          primaryAgentName: liveAssoc.agent_name,
+        };
+      }
+    }
+    return cached;
   }
 
   /**
@@ -416,7 +438,11 @@ export class OrganizationAuthorizationService {
     const customUserId = req.headers["x-user-id"] as string;
     const customUserEmail = req.headers["x-user-email"] as string;
 
-    if (customUserId) {
+    const allowTestHeaderAuth =
+      process.env.DISABLE_TEST_HEADER_AUTH !== "true" &&
+      (process.env.VITEST === "true" || process.env.NODE_ENV === "test");
+
+    if (allowTestHeaderAuth && customUserId) {
       return {
         userId: customUserId,
         email: customUserEmail || undefined,
@@ -427,12 +453,16 @@ export class OrganizationAuthorizationService {
     if (authHdr && authHdr.startsWith("Bearer ")) {
       const user = await verifyUserToken(authHdr);
       if (user?.id) {
+        const bannedUntil = (user as any)?.banned_until;
+        if (bannedUntil && new Date(bannedUntil).getTime() > Date.now()) {
+          return null;
+        }
         return {
           userId: user.id,
           email: user.email || undefined,
           isPlatformAdmin:
             user.email?.toLowerCase() === "gepardwebs@gmail.com" ||
-            (user as any)?.user_metadata?.role === "admin",
+            (user as any)?.app_metadata?.role === "admin",
         };
       }
     }
@@ -456,18 +486,34 @@ export class OrganizationAuthorizationService {
       return { allowed: false, reason: "Missing businessId or userId." };
     }
 
+    // Platform Referral Operations Scope (exclusively platform admins)
+    if (businessId === "PLATFORM-REFERRALS" || businessId === "platform_referrals") {
+      if (!isPlatformAdmin) {
+        return {
+          allowed: false,
+          reason: "Platform referral operations require platform administrator authorization.",
+        };
+      }
+      return { allowed: true, role: "admin", status: "active" };
+    }
+
     // Platform administrator override
     if (isPlatformAdmin) {
       return { allowed: true, role: "admin", status: "active" };
     }
 
-    // 1. Check direct ownership in businesses table
+    // 1. Check direct ownership in businesses table (only query Postgres if businessId is a valid UUID)
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(businessId);
     try {
-      const { data: biz } = await serverSupabase
-        .from("businesses")
-        .select("id, business_name, owner_user_id, category_id, status")
-        .eq("id", businessId)
-        .maybeSingle();
+      const biz = isUuid
+        ? (
+            await serverSupabase
+              .from("businesses")
+              .select("id, business_name, owner_user_id, category_id, status")
+              .eq("id", businessId)
+              .maybeSingle()
+          ).data
+        : null;
 
       if (biz) {
         if (biz.owner_user_id === userId) {
@@ -545,20 +591,56 @@ export class OrganizationAuthorizationService {
   }): Promise<{ allowed: boolean; category?: CategoryMappingRecord; reason?: string }> {
     const { businessId, requestedModule, requestedAgentId, userRole } = params;
 
+    // Platform operational referral boundary:
+    // - PLATFORM-REFERRALS ONLY allows AGT-REF-* operational agents
+    // - AGT-REF-* operational agents CANNOT access tenant business data
+    const upperAgent = (requestedAgentId || "").trim().toUpperCase();
+    if (businessId === "PLATFORM-REFERRALS" || businessId === "platform_referrals") {
+      if (requestedAgentId && !upperAgent.startsWith("AGT-REF-")) {
+        return {
+          allowed: false,
+          reason: `Agent '${upperAgent}' is a category-specialized store agent and cannot run under PLATFORM-REFERRALS.`,
+        };
+      }
+      return {
+        allowed: true,
+        category: {
+          categoryId: "PLATFORM-REFERRALS",
+          standardId: "PLATFORM-REFERRALS",
+          categoryName: "Platform Referral & Commission Operations",
+          industryType: "Platform Operations",
+          primaryAgentId: upperAgent || "AGT-REF-001",
+          primaryAgentName: upperAgent || "Referral Management Agent",
+          enabledModules: ["referrals"],
+          status: "active",
+        },
+      };
+    }
+
+    if (upperAgent.startsWith("AGT-REF-")) {
+      return {
+        allowed: false,
+        reason: `Operational referral agent '${upperAgent}' cannot access business store '${businessId}'. Cross-domain boundary enforced.`,
+      };
+    }
+
     // 1. Retrieve the authoritative business category from the database or synced store
     let categoryId: string | null = null;
-    try {
-      const { data: biz } = await serverSupabase
-        .from("businesses")
-        .select("id, business_name, category_id")
-        .eq("id", businessId)
-        .maybeSingle();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(businessId);
+    if (isUuid) {
+      try {
+        const { data: biz } = await serverSupabase
+          .from("businesses")
+          .select("id, business_name, category_id")
+          .eq("id", businessId)
+          .maybeSingle();
 
-      if (biz) {
-        categoryId = biz.category_id;
+        if (biz) {
+          categoryId = biz.category_id;
+        }
+      } catch (_e) {
+        /* fallback to in-memory store */
       }
-    } catch (_e) {
-      /* fallback to in-memory store */
     }
 
     if (!categoryId) {
@@ -568,11 +650,11 @@ export class OrganizationAuthorizationService {
           inMem.categoryId ||
           inMem.category_id ||
           (Array.isArray(inMem.categories) && inMem.categories[0]?.id) ||
-          (businessId.toLowerCase().includes("cafe") ? "CAT-019" : "CAT-001");
-      } else if (businessId.toLowerCase().includes("cafe")) {
-        categoryId = "CAT-019";
-      } else if (businessId.startsWith("biz_test") || businessId.startsWith("test_")) {
-        categoryId = "CAT-001";
+          (businessId.toLowerCase().includes("restaurant") || businessId.toLowerCase().includes("dine")
+            ? "CAT-021"
+            : businessId.toLowerCase().includes("cafe")
+            ? "CAT-019"
+            : "CAT-001");
       }
     }
 
@@ -600,7 +682,14 @@ export class OrganizationAuthorizationService {
     // 3. If a specific operational module is requested, verify category allows that module
     if (requestedModule) {
       const cleanMod = requestedModule.trim().toLowerCase();
-      // Cashiers have restricted access even if the category supports other modules
+      // Cashiers and read-only members have restricted access even if the category supports other modules
+      if (userRole === "member" && cleanMod !== "reports" && cleanMod !== "dashboard") {
+        return {
+          allowed: false,
+          category,
+          reason: `Role 'member' is not permitted to access category module '${cleanMod}'.`,
+        };
+      }
       if (userRole === "cashier" && cleanMod !== "pos" && cleanMod !== "returns" && cleanMod !== "reports") {
         return {
           allowed: false,

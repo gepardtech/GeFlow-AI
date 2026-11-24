@@ -98,6 +98,8 @@ export const SaleReceiptDialog = ({ open, onOpenChange, data, onNewCustomer }: P
   const subheader = data?.receiptSubheader || "Official Store Receipt & Fiscal Log";
   const footerMsg = data?.receiptFooter || "Thank you for choosing us! Returns accepted within 14 days.";
   const storeAddress = data?.businessAddress || "";
+  const isPureCash = Boolean(data?.payMethod && data.payMethod.trim().toLowerCase() === "cash");
+  const showChangeRow = isPureCash || Number(data?.changeDue || 0) > 0;
 
   const handlePrint = useCallback(() => {
     if (!data) return;
@@ -205,8 +207,8 @@ export const SaleReceiptDialog = ({ open, onOpenChange, data, onNewCustomer }: P
       ${taxRowHtml}
       ${secTaxRowHtml}
       <div class="total-due"><span>TOTAL DUE</span><span>${money(sym, data.total)}</span></div>
-      <div class="calc-row muted" style="margin-top:4px;"><span>TENDER (${data.payMethod.toUpperCase()})</span><span>${data.payMethod === "cash" ? money(sym, data.cashGiven) : money(sym, data.total)}</span></div>
-      ${data.payMethod === "cash" ? `<div class="calc-row muted"><span>CHANGE</span><span>${money(sym, data.changeDue)}</span></div>` : ""}
+      <div class="calc-row muted" style="margin-top:4px;"><span>TENDER (${data.payMethod.toUpperCase()})</span><span>${isPureCash ? money(sym, data.cashGiven) : money(sym, data.total)}</span></div>
+      ${showChangeRow ? `<div class="calc-row muted"><span>CHANGE</span><span>${money(sym, data.changeDue)}</span></div>` : ""}
       ${barcodeHtml}
       <div class="foot">${footerMsg}</div>
       <div class="powered">Powered by GeFlow Retail OS</div>
@@ -277,8 +279,8 @@ export const SaleReceiptDialog = ({ open, onOpenChange, data, onNewCustomer }: P
       ...(showTax ? [line(`TAX (${data.taxRate}%)`, money(sym, data.tax))] : []),
       line("TOTAL DUE", money(sym, data.total)),
       "-".repeat(32),
-      line(`TENDER (${data.payMethod.toUpperCase()})`, data.payMethod === "cash" ? money(sym, data.cashGiven) : money(sym, data.total)),
-      ...(data.payMethod === "cash" ? [line("CHANGE", money(sym, data.changeDue))] : []),
+      line(`TENDER (${data.payMethod.toUpperCase()})`, isPureCash ? money(sym, data.cashGiven) : money(sym, data.total)),
+      ...(showChangeRow ? [line("CHANGE", money(sym, data.changeDue))] : []),
       ...(showBarcode ? ["-".repeat(32), `BARCODE: ${data.invoiceNo}-RETURN-AUTH`] : []),
       "-".repeat(32),
       footerMsg,
@@ -405,9 +407,9 @@ export const SaleReceiptDialog = ({ open, onOpenChange, data, onNewCustomer }: P
               </div>
               <div className="flex justify-between text-zinc-500 dark:text-zinc-400 pt-0.5">
                 <span>TENDER ({data.payMethod.toUpperCase()})</span>
-                <span>{data.payMethod === "cash" ? money(sym, data.cashGiven) : money(sym, data.total)}</span>
+                <span>{isPureCash ? money(sym, data.cashGiven) : money(sym, data.total)}</span>
               </div>
-              {data.payMethod === "cash" && (
+              {showChangeRow && (
                 <div className="flex justify-between text-zinc-500 dark:text-zinc-400">
                   <span>CHANGE</span>
                   <span>{money(sym, data.changeDue)}</span>

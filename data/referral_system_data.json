@@ -1,0 +1,412 @@
+{
+  "version": "2.0.0",
+  "settings": {
+    "id": "referral_settings",
+    "programEnabled": true,
+    "allowMonthlyUsersToRefer": true,
+    "allowYearlyUsersToRefer": true,
+    "allowLifetimeUsersToRefer": true,
+    "autoApproveEligibleApplications": false,
+    "attributionWindowDays": 30,
+    "platformTimezone": "America/New_York",
+    "publicHolidays": [
+      "2026-11-23"
+    ],
+    "reservedCodes": [
+      "ADMIN",
+      "ADMINISTRATOR",
+      "GEFLOW",
+      "GEFLOWAI",
+      "SUPPORT",
+      "SYSTEM",
+      "ROOT",
+      "API",
+      "REF",
+      "REFERRAL",
+      "FREE",
+      "VIP",
+      "STAFF",
+      "BILLING",
+      "CHECKOUT",
+      "PRICING",
+      "DASHBOARD",
+      "TEST",
+      "NULL",
+      "UNDEFINED",
+      "OWNER",
+      "HELP"
+    ],
+    "codeCooldownDays": 30,
+    "requireAdminApprovalForCustomCode": true,
+    "payoutProviders": {
+      "manual": {
+        "provider": "manual",
+        "displayName": "Manual Admin Payout",
+        "enabled": true,
+        "mode": "live",
+        "automatedSupported": false,
+        "notes": "Administrator records verified transfer reference manually.",
+        "updatedAt": "2026-11-14T16:03:08.907Z"
+      },
+      "paypal": {
+        "provider": "paypal",
+        "displayName": "PayPal Payouts API",
+        "enabled": false,
+        "mode": "sandbox",
+        "automatedSupported": true,
+        "notes": "Requires PayPal Client ID & Secret with Payouts scope.",
+        "updatedAt": "2026-11-14T16:03:08.907Z"
+      },
+      "stripe": {
+        "provider": "stripe",
+        "displayName": "Stripe Connect Transfers",
+        "enabled": false,
+        "mode": "sandbox",
+        "automatedSupported": true,
+        "notes": "Requires STRIPE_SECRET_KEY & connected Express/Custom account.",
+        "updatedAt": "2026-11-14T16:03:08.907Z"
+      },
+      "wise": {
+        "provider": "wise",
+        "displayName": "Wise Business Payouts",
+        "enabled": false,
+        "mode": "sandbox",
+        "automatedSupported": true,
+        "notes": "Requires WISE_API_TOKEN & verified business profile ID.",
+        "updatedAt": "2026-11-14T16:03:08.907Z"
+      }
+    },
+    "aiAgentsEnabled": {
+      "REF-AGT-001": true,
+      "REF-AGT-002": true,
+      "REF-AGT-003": true
+    },
+    "updatedAt": "2026-11-14T16:03:08.908Z",
+    "updatedBy": "system_admin"
+  },
+  "discountPolicy": {
+    "id": "disc_v2_default",
+    "enabled": true,
+    "discountMode": "percentage",
+    "monthlyDiscountPercent": 0,
+    "yearlyDiscountPercent": 20,
+    "lifetimeDiscountPercent": 30,
+    "monthlyFixedAmount": 0,
+    "yearlyFixedAmount": 0,
+    "lifetimeFixedAmount": 0,
+    "allowCouponStacking": false,
+    "applyOnRenewals": false,
+    "validFrom": null,
+    "validUntil": null,
+    "updatedAt": "2026-11-14T16:03:08.907Z",
+    "updatedBy": "system_admin"
+  },
+  "applications": {
+    "wdr_ref": {
+      "id": "app_1794672188907_d6ee8e",
+      "userId": "wdr_ref",
+      "email": "wdr_ref@example.com",
+      "fullName": "wdr_ref",
+      "subscriptionPlan": "lifetime",
+      "status": "approved",
+      "desiredCustomCode": "WDRPRO",
+      "aiRiskScore": 5,
+      "aiRecommendedDecision": "recommend_approve",
+      "aiScreeningSummary": "Eligible paid LIFETIME subscriber passed initial screening.",
+      "submittedAt": "2026-11-14T16:03:08.907Z",
+      "reviewedBy": "admin_test",
+      "reviewedAt": "2026-11-14T16:03:08.908Z",
+      "decisionReason": "Verified test partner",
+      "createdAt": "2026-11-14T16:03:08.907Z",
+      "updatedAt": "2026-11-14T16:03:08.908Z"
+    }
+  },
+  "customCodeRequests": {},
+  "profiles": {
+    "wdr_ref": {
+      "id": "prof_wdr_ref",
+      "userId": "wdr_ref",
+      "email": "wdr_ref@example.com",
+      "fullName": "wdr_ref",
+      "subscriptionPlan": "lifetime",
+      "applicationStatus": "approved",
+      "referralCode": "WDRPRO",
+      "referralLink": "https://geflowai.com/signup?ref=WDRPRO",
+      "codeActive": true,
+      "previousCodes": [
+        "WDRREF940"
+      ],
+      "lastCodeChangedAt": "2026-11-14T16:03:08.908Z",
+      "isEligible": true,
+      "status": "active",
+      "currentLevel": 1,
+      "manualLevelOverride": null,
+      "qualifiedDirectReferrals": 0,
+      "totalDirectReferrals": 0,
+      "totalPaidConversions": 0,
+      "totalTeamMembers": 0,
+      "totalEarned": 0,
+      "pendingBalance": 0,
+      "availableBalance": 0,
+      "reservedBalance": 0,
+      "withdrawnBalance": 0,
+      "promoTokensBalance": 0,
+      "subscriptionCreditsBalance": 0,
+      "createdAt": "2026-11-14T16:03:08.907Z",
+      "updatedAt": "2026-11-14T16:03:08.908Z"
+    }
+  },
+  "codeToUserId": {
+    "WDRPRO": "wdr_ref"
+  },
+  "attributions": {},
+  "relationships": {},
+  "policies": {
+    "pol_v2_canonical": {
+      "id": "pol_v2_canonical",
+      "version": "2.0.0",
+      "status": "active",
+      "currency": "USD",
+      "holdingPeriodDays": 7,
+      "minimumWithdrawalAmount": 100,
+      "maximumWithdrawalAmount": 500,
+      "maxWithdrawalsPerMonth": 1,
+      "workingDaysSla": 3,
+      "effectiveAt": "2026-11-01T00:00:00.000Z",
+      "createdBy": "system_admin",
+      "approvedBy": "super_admin",
+      "changeReason": "Canonical 3-plan 5-level direct referral commission policy",
+      "monthly": {
+        "enabled": true,
+        "rules": [
+          {
+            "level": 1,
+            "label": "Level 1",
+            "commissionRatePercent": 2,
+            "minQualifiedReferrals": 0,
+            "targetQualifiedReferrals": 10,
+            "enabled": true
+          },
+          {
+            "level": 2,
+            "label": "Level 2",
+            "commissionRatePercent": 3,
+            "minQualifiedReferrals": 10,
+            "targetQualifiedReferrals": 15,
+            "enabled": true
+          },
+          {
+            "level": 3,
+            "label": "Level 3",
+            "commissionRatePercent": 5,
+            "minQualifiedReferrals": 15,
+            "targetQualifiedReferrals": 20,
+            "enabled": true
+          },
+          {
+            "level": 4,
+            "label": "Level 4",
+            "commissionRatePercent": 7,
+            "minQualifiedReferrals": 20,
+            "targetQualifiedReferrals": 25,
+            "enabled": true
+          },
+          {
+            "level": 5,
+            "label": "Level 5",
+            "commissionRatePercent": 10,
+            "minQualifiedReferrals": 25,
+            "targetQualifiedReferrals": 30,
+            "isFinalMilestone": true,
+            "enabled": true
+          }
+        ]
+      },
+      "yearly": {
+        "enabled": true,
+        "rules": [
+          {
+            "level": 1,
+            "label": "Level 1",
+            "commissionRatePercent": 3,
+            "minQualifiedReferrals": 0,
+            "targetQualifiedReferrals": 5,
+            "enabled": true
+          },
+          {
+            "level": 2,
+            "label": "Level 2",
+            "commissionRatePercent": 5,
+            "minQualifiedReferrals": 5,
+            "targetQualifiedReferrals": 10,
+            "enabled": true
+          },
+          {
+            "level": 3,
+            "label": "Level 3",
+            "commissionRatePercent": 7,
+            "minQualifiedReferrals": 10,
+            "targetQualifiedReferrals": 15,
+            "enabled": true
+          },
+          {
+            "level": 4,
+            "label": "Level 4",
+            "commissionRatePercent": 10,
+            "minQualifiedReferrals": 15,
+            "targetQualifiedReferrals": 20,
+            "enabled": true
+          },
+          {
+            "level": 5,
+            "label": "Level 5",
+            "commissionRatePercent": 15,
+            "minQualifiedReferrals": 20,
+            "targetQualifiedReferrals": null,
+            "isFinalMilestone": true,
+            "enabled": true
+          }
+        ]
+      },
+      "lifetime": {
+        "enabled": true,
+        "rules": [
+          {
+            "level": 1,
+            "label": "Level 1",
+            "commissionRatePercent": 3,
+            "minQualifiedReferrals": 0,
+            "targetQualifiedReferrals": 5,
+            "enabled": true
+          },
+          {
+            "level": 2,
+            "label": "Level 2",
+            "commissionRatePercent": 5,
+            "minQualifiedReferrals": 5,
+            "targetQualifiedReferrals": 10,
+            "enabled": true
+          },
+          {
+            "level": 3,
+            "label": "Level 3",
+            "commissionRatePercent": 7,
+            "minQualifiedReferrals": 10,
+            "targetQualifiedReferrals": 15,
+            "enabled": true
+          },
+          {
+            "level": 4,
+            "label": "Level 4",
+            "commissionRatePercent": 10,
+            "minQualifiedReferrals": 15,
+            "targetQualifiedReferrals": 20,
+            "enabled": true
+          },
+          {
+            "level": 5,
+            "label": "Level 5",
+            "commissionRatePercent": 15,
+            "minQualifiedReferrals": 20,
+            "targetQualifiedReferrals": null,
+            "isFinalMilestone": true,
+            "enabled": true
+          }
+        ]
+      },
+      "free": {
+        "eligible": false,
+        "commissionEnabled": false,
+        "commissionValue": 0
+      },
+      "createdAt": "2026-11-01T00:00:00.000Z",
+      "updatedAt": "2026-11-01T00:00:00.000Z"
+    }
+  },
+  "activePolicyId": "pol_v2_canonical",
+  "commissionTransactions": {},
+  "wallets": {
+    "wdr_ref": {
+      "id": "wal_wdr_ref",
+      "userId": "wdr_ref",
+      "currency": "USD",
+      "pendingCents": 0,
+      "availableCents": 0,
+      "reservedCents": 0,
+      "withdrawnCents": 0,
+      "reversedCents": 0,
+      "lifetimeEarnedCents": 0,
+      "pendingBalance": 0,
+      "approvedBalance": 0,
+      "availableBalance": 0,
+      "reservedBalance": 0,
+      "withdrawnBalance": 0,
+      "reversedBalance": 0,
+      "reconciliationHealthy": true,
+      "updatedAt": "2026-11-14T16:03:08.907Z"
+    }
+  },
+  "walletTransactions": {},
+  "withdrawals": {},
+  "payoutMethods": {},
+  "payoutRecords": {},
+  "riskFlags": {},
+  "agentLogs": [],
+  "automationRuns": [],
+  "auditLogs": [
+    {
+      "id": "audit_1794672188908_209f8b",
+      "actorId": "admin_test",
+      "actorType": "admin",
+      "action": "application_approve",
+      "entityType": "referral_application",
+      "entityId": "app_1794672188907_d6ee8e",
+      "previousValues": {
+        "status": "pending"
+      },
+      "newValues": {
+        "status": "approved"
+      },
+      "reason": "Verified test partner",
+      "timestamp": "2026-11-14T16:03:08.908Z"
+    },
+    {
+      "id": "audit_1794672188908_3ceb8b",
+      "actorId": "wdr_ref",
+      "actorType": "user",
+      "action": "application_submitted",
+      "entityType": "referral_application",
+      "entityId": "app_1794672188907_d6ee8e",
+      "newValues": {
+        "status": "pending",
+        "subscriptionPlan": "lifetime",
+        "desiredCustomCode": "WDRPRO"
+      },
+      "timestamp": "2026-11-14T16:03:08.907Z"
+    }
+  ],
+  "paymentEvents": {},
+  "notifications": [
+    {
+      "id": "notif_1794672188908_3fa004",
+      "userId": "wdr_ref",
+      "notificationType": "application_approved",
+      "title": "Referral Application APPROVE",
+      "message": "Verified test partner",
+      "referenceId": "app_1794672188907_d6ee8e",
+      "isRead": false,
+      "createdAt": "2026-11-14T16:03:08.908Z"
+    },
+    {
+      "id": "notif_1794672188908_729173",
+      "userId": "wdr_ref",
+      "notificationType": "application_submitted",
+      "title": "Referral Application Received",
+      "message": "Your referral program application has been submitted and is pending administrator approval.",
+      "referenceId": "app_1794672188907_d6ee8e",
+      "isRead": false,
+      "createdAt": "2026-11-14T16:03:08.907Z"
+    }
+  ],
+  "lastUpdated": "2026-11-14T16:03:08.908Z"
+}

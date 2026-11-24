@@ -3,7 +3,7 @@ import {
   Package, Plus, Lock, Search, MoreVertical, Eye, ArrowRightLeft, Boxes as BoxesIcon,
   Pencil, Trash2, DollarSign, AlertTriangle, XCircle, ChevronDown, Download, Upload,
   ScanLine, Barcode, PackagePlus, TriangleAlert, CheckCircle2, FileText, Clock, History,
-  Sparkles, LayoutGrid, List, SlidersHorizontal, Layers,
+  Sparkles, LayoutGrid, List, SlidersHorizontal, Layers, RefreshCw,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import UserPanelGate from "@/components/UserPanelGate";
@@ -29,7 +29,7 @@ import ProductViewDialog from "@/components/inventory/ProductViewDialog";
 import StockUpdateDialog from "@/components/inventory/StockUpdateDialog";
 import BulkTransferDialog from "@/components/inventory/BulkTransferDialog";
 import ExportLedgerDialog from "@/components/inventory/ExportLedgerDialog";
-import { fetchSyncedProducts, isDemoProduct } from "@/lib/businessSync";
+import { isDemoProduct } from "@/lib/businessSync";
 import BulkImportDialog from "@/components/inventory/BulkImportDialog";
 import BarcodeLookupDialog from "@/components/inventory/BarcodeLookupDialog";
 import RestockWorkflowDialog from "@/components/inventory/RestockWorkflowDialog";
@@ -39,10 +39,52 @@ import { useMoney } from "@/lib/currency";
 import { parseProductUOM, computeProductStock } from "@/lib/uomRegistry";
 import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
 
+export type InventoryViewState =
+  | "loading"
+  | "no_business"
+  | "error"
+  | "empty"
+  | "no_matches"
+  | "ready";
+
+export function resolveInventoryViewState(params: {
+  bizLoading: boolean;
+  loading: boolean;
+  hasActiveBusiness: boolean;
+  error: string | null;
+  totalProducts: number;
+  filteredProducts: number;
+}): InventoryViewState {
+  if (params.bizLoading || params.loading) return "loading";
+  if (!params.hasActiveBusiness) return "no_business";
+  if (params.error && params.totalProducts === 0) return "error";
+  if (params.totalProducts === 0) return "empty";
+  if (params.filteredProducts === 0) return "no_matches";
+  return "ready";
+}
+
+function withRequestTimeout<T>(promise: PromiseLike<T>, ms = 12000, label = "Request"): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out. Please try again.`));
+    }, ms);
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 const UserInventory = () => {
   const { plan } = usePlan();
   const { getLimit, isExceeded, remaining } = usePlanLimits();
-  const { active, businesses, industryType, categoryName, loading: bizLoading } = useActiveBusiness();
+  const { active, businesses, industryType, categoryName, categorySettings, loading: bizLoading } = useActiveBusiness();
   const { all: allCategories } = useProductCategories(industryType, categoryName);
   const { toast } = useToast();
   const { format: fmt } = useMoney();
@@ -50,6 +92,7 @@ const UserInventory = () => {
 
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"auto" | "cards" | "table">("auto");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -65,6 +108,12 @@ const UserInventory = () => {
 
   const productsCountRef = useRef(0);
   productsCountRef.current = products.length;
+  const deletingIdsRef = useRef<Set<string>>(new Set());
+  const loadRequestIdRef = useRef(0);
+  const activeIdRef = useRef<string | undefined>(active?.id);
+  activeIdRef.current = active?.id;
+  const prevBusinessIdRef = useRef<string | undefined>(undefined);
+  const defaultMinAlert = active?.stock_alert_limit ?? categorySettings?.stock_alert_limit ?? 10;
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProductRecord | null>(null);
@@ -97,51 +146,155 @@ const UserInventory = () => {
   }, [ownerUserId]);
 
   const load = useCallback(async (isSilent = false) => {
-    if (!activeId) {
+    const reqId = ++loadRequestIdRef.current;
+    const targetBusinessId = activeId;
+
+    if (!targetBusinessId) {
+      setProducts([]);
+      productsCountRef.current = 0;
+      setFetchError(null);
       setLoading(false);
       return;
     }
-    // Only show full loading skeleton on cold initial load when no products exist yet
-    if (!isSilent && productsCountRef.current === 0) {
-      setLoading(true);
+
+    if (!isSilent) {
+      setFetchError(null);
+      if (productsCountRef.current === 0) {
+        setLoading(true);
+      }
     }
+
     try {
       let data: any[] | null = null;
-      const { data: initialData, error } = await supabase
-        .from("products")
-        .select("id, name, internal_sku, description, category_id, subcategory_id, purchase_cost, retail_price, discount_price, stock_units, min_stock_alert, batch_number, expiry_date, barcode, status, images, uom, units_per_uom, base_unit")
-        .eq("business_id", activeId)
-        .order("created_at", { ascending: false });
-      
-      data = initialData;
-      if (error || !data || data.length === 0) {
-        const fallback = await supabase
-          .from("products")
-          .select("id, name, internal_sku, description, category_id, subcategory_id, purchase_cost, retail_price, discount_price, stock_units, min_stock_alert, batch_number, expiry_date, barcode, status, images")
-          .eq("business_id", activeId)
-          .order("created_at", { ascending: false });
-        if (fallback.data && fallback.data.length > 0) {
-          data = fallback.data as any;
+      let supabaseSucceeded = false;
+      let apiSucceeded = false;
+      let lastErrorMessage: string | null = null;
+
+      if (!active?.is_staff) {
+        try {
+          const { data: initialData, error } = await withRequestTimeout(
+            supabase
+              .from("products")
+              .select("id, name, internal_sku, description, category_id, subcategory_id, purchase_cost, retail_price, discount_price, stock_units, min_stock_alert, batch_number, expiry_date, barcode, status, images, uom, units_per_uom, base_unit")
+              .eq("business_id", targetBusinessId)
+              .order("created_at", { ascending: false }),
+            12000,
+            "Loading inventory"
+          );
+
+          if (error) {
+            lastErrorMessage = error.message;
+            const fallback = await withRequestTimeout(
+              supabase
+                .from("products")
+                .select("id, name, internal_sku, description, category_id, subcategory_id, purchase_cost, retail_price, discount_price, stock_units, min_stock_alert, batch_number, expiry_date, barcode, status, images")
+                .eq("business_id", targetBusinessId)
+                .order("created_at", { ascending: false }),
+              12000,
+              "Loading inventory"
+            );
+            if (!fallback.error) {
+              data = (fallback.data as any[]) ?? [];
+              supabaseSucceeded = true;
+              lastErrorMessage = null;
+            } else {
+              lastErrorMessage = fallback.error.message || lastErrorMessage;
+            }
+          } else {
+            data = (initialData as any[]) ?? [];
+            supabaseSucceeded = true;
+          }
+        } catch (supaErr: any) {
+          lastErrorMessage = supaErr?.message || "Failed to query inventory database.";
         }
       }
 
-      // If Supabase returned no rows or user is employee (RLS), fetch from sync engine
+      if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
+        return;
+      }
+
+      // If Supabase returned no rows, errored, or user is employee (RLS), check authoritative API & sync engine
       if (!data || data.length === 0 || active?.is_staff) {
-        const synced = await fetchSyncedProducts(activeId, {
-          role: active?.staff_role || "manager",
-          isStaff: Boolean(active?.is_staff),
-          ownerUserId: active?.owner_user_id,
-        });
-        if (synced && synced.length > 0) {
-          data = synced as any;
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 12000);
+          try {
+            const res = await fetch(`/api/user/products?businessId=${encodeURIComponent(targetBusinessId)}`, {
+              signal: controller.signal,
+            });
+            if (res.ok) {
+              const json = await res.json();
+              if (json?.success && Array.isArray(json.products)) {
+                apiSucceeded = true;
+                if (json.products.length > 0) {
+                  data = json.products;
+                }
+              } else if (json?.error) {
+                lastErrorMessage = json.error;
+              }
+            } else {
+              lastErrorMessage = `Inventory API returned status ${res.status}.`;
+            }
+          } finally {
+            clearTimeout(timer);
+          }
+        } catch (apiErr: any) {
+          lastErrorMessage = apiErr?.message || "Unable to reach inventory server.";
+        }
+
+        if ((!data || data.length === 0) && (reqId === loadRequestIdRef.current && activeIdRef.current === targetBusinessId)) {
+          try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 12000);
+            try {
+              const syncRes = await fetch(
+                `/api/sync/business-data?businessId=${encodeURIComponent(targetBusinessId)}&role=${encodeURIComponent(active?.staff_role || "manager")}`,
+                { signal: controller.signal }
+              );
+              if (syncRes.ok) {
+                const syncJson = await syncRes.json();
+                if (syncJson?.success && Array.isArray(syncJson.products)) {
+                  apiSucceeded = true;
+                  if (syncJson.products.length > 0) {
+                    data = syncJson.products;
+                  }
+                } else if (syncJson?.error) {
+                  lastErrorMessage = syncJson.error;
+                }
+              } else {
+                lastErrorMessage = `Inventory sync returned status ${syncRes.status}.`;
+              }
+            } finally {
+              clearTimeout(timer);
+            }
+          } catch (syncErr: any) {
+            lastErrorMessage = syncErr?.message || lastErrorMessage || "Unable to sync inventory.";
+          }
         }
       }
 
-      // Clean products to strictly guarantee no fake/demo items
-      const cleanProducts = ((data as ProductRecord[]) ?? []).filter((p) => !isDemoProduct(p));
+      if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
+        return;
+      }
 
+      // Clean products to strictly guarantee no fake/demo items and exclude in-flight deletions
+      const cleanProducts = ((data as ProductRecord[]) ?? []).filter(
+        (p) => !isDemoProduct(p) && !deletingIdsRef.current.has(p.id)
+      );
+
+      if (cleanProducts.length === 0 && !supabaseSucceeded && !apiSucceeded) {
+        setFetchError(lastErrorMessage || "We couldn't load your inventory right now. Please try again.");
+        return;
+      }
+
+      setFetchError(null);
       setProducts(cleanProducts);
       productsCountRef.current = cleanProducts.length;
+
+      if (cleanProducts.length === 0) {
+        setVariationsMap({});
+        return;
+      }
 
       // Extract variations configuration directly from product descriptions for immediate display
       const initialVMap: Record<string, any> = {};
@@ -162,9 +315,12 @@ const UserInventory = () => {
         setVariationsMap((prev) => ({ ...prev, ...initialVMap }));
       }
 
-      // Fetch variations configuration for all products in this business
+      // Fetch variations configuration for loaded products
       try {
-        const vRes = await fetch(`/api/sync/product-variations?businessId=${encodeURIComponent(activeId)}`);
+        const vRes = await fetch(`/api/sync/product-variations?businessId=${encodeURIComponent(targetBusinessId)}`);
+        if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
+          return;
+        }
         if (vRes.ok) {
           const vData = await vRes.json();
           if (vData?.configs && Array.isArray(vData.configs)) {
@@ -179,11 +335,17 @@ const UserInventory = () => {
         console.debug("Could not load variations in inventory:", vErr);
       }
     } catch (err: any) {
+      if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
+        return;
+      }
       console.warn("Failed to fetch inventory products:", err);
+      setFetchError(err?.message || "Failed to load inventory products. Please try again.");
     } finally {
-      setLoading(false);
+      if (reqId === loadRequestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [activeId, active?.is_staff, active?.staff_role, active?.owner_user_id]);
+  }, [activeId, active?.is_staff, active?.staff_role]);
 
   useEffect(() => {
     (async () => {
@@ -193,7 +355,32 @@ const UserInventory = () => {
   }, []);
 
   useEffect(() => {
-    if (!bizLoading && activeId) {
+    if (bizLoading) return;
+
+    if (!activeId) {
+      prevBusinessIdRef.current = undefined;
+      loadRequestIdRef.current += 1;
+      setProducts([]);
+      productsCountRef.current = 0;
+      setVariationsMap({});
+      setSelectedIds([]);
+      setFetchError(null);
+      setLoading(false);
+      return;
+    }
+
+    const switchedBusiness = prevBusinessIdRef.current !== activeId;
+    prevBusinessIdRef.current = activeId;
+
+    if (switchedBusiness) {
+      setProducts([]);
+      productsCountRef.current = 0;
+      setVariationsMap({});
+      setSelectedIds([]);
+      setFetchError(null);
+      setLoading(true);
+      load(false);
+    } else {
       load(productsCountRef.current > 0);
     }
   }, [bizLoading, activeId, load]);
@@ -275,6 +462,7 @@ const UserInventory = () => {
     const targetId = deleteTarget.id;
     const targetName = deleteTarget.name;
     setDeleteTarget(null);
+    deletingIdsRef.current.add(targetId);
 
     // 1. Optimistic removal from UI state immediately - no page refresh required
     setProducts((prev) => {
@@ -283,6 +471,12 @@ const UserInventory = () => {
       return next;
     });
     setSelectedIds((prev) => prev.filter((id) => id !== targetId));
+    setVariationsMap((prev) => {
+      if (!(targetId in prev)) return prev;
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
 
     // 2. Remove from local storage cache
     if (activeId) {
@@ -301,7 +495,7 @@ const UserInventory = () => {
     }
 
     try {
-      // 3. Delete via backend service-role API (cascades products, inventory, and moves counters)
+      // 3. Delete via backend service-role API (cascades products, inventory, variations, and updates counters)
       const res = await fetch(`/api/user/products/${targetId}?businessId=${encodeURIComponent(activeId || "")}`, {
         method: "DELETE",
       });
@@ -316,21 +510,18 @@ const UserInventory = () => {
         throw new Error(errMessage);
       }
 
-      // 4. Secondary client delete on both products and inventory tables
-      try {
-        await supabase.from("products").delete().eq("id", targetId);
-      } catch {
-        // Handled via backend service-role API
-      }
-      try {
-        await supabase.from("inventory").delete().eq("id", targetId);
-      } catch {
-        // Handled via backend service-role API
+      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId);
+      if (isUUID) {
+        try { await supabase.from("products").delete().eq("id", targetId); } catch { /* ignore */ }
+        try { await supabase.from("inventory").delete().eq("id", targetId); } catch { /* ignore */ }
       }
 
+      setTimeout(() => deletingIdsRef.current.delete(targetId), 1500);
       toast({ title: "Product deleted", description: `${targetName} has been permanently deleted.` });
+      window.dispatchEvent(new CustomEvent("geflow:products-updated", { detail: { businessId: activeId } }));
       window.dispatchEvent(new CustomEvent("geflow:stock-updated", { detail: { businessId: activeId } }));
     } catch (err: any) {
+      deletingIdsRef.current.delete(targetId);
       toast({ title: "Could not delete", description: err?.message || "Failed to delete product.", variant: "destructive" });
       load(true);
     }
@@ -338,17 +529,24 @@ const UserInventory = () => {
 
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
-    const toDeleteIds = [...selectedIds];
+    const toDeleteIds = Array.from(new Set(selectedIds.filter(Boolean)));
+    const toDeleteSet = new Set(toDeleteIds);
+    toDeleteIds.forEach((id) => deletingIdsRef.current.add(id));
     setBulkDeleting(true);
 
     // 1. Optimistic removal from UI state immediately
     setProducts((prev) => {
-      const next = prev.filter((p) => !toDeleteIds.includes(p.id));
+      const next = prev.filter((p) => !toDeleteSet.has(p.id));
       productsCountRef.current = next.length;
       return next;
     });
     setSelectedIds([]);
     setBulkDeleteModalOpen(false);
+    setVariationsMap((prev) => {
+      const next = { ...prev };
+      toDeleteIds.forEach((id) => { delete next[id]; });
+      return next;
+    });
 
     // 2. Remove from local storage cache
     if (activeId) {
@@ -358,7 +556,7 @@ const UserInventory = () => {
         if (raw) {
           const list = JSON.parse(raw);
           if (Array.isArray(list)) {
-            localStorage.setItem(cacheKey, JSON.stringify(list.filter((x: any) => !toDeleteIds.includes(x.id))));
+            localStorage.setItem(cacheKey, JSON.stringify(list.filter((x: any) => !toDeleteSet.has(x.id))));
           }
         }
       } catch {
@@ -373,32 +571,75 @@ const UserInventory = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: toDeleteIds, businessId: activeId }),
       });
+
+      const resData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        let errMessage = "Failed to delete selected products.";
-        try {
-          const errData = await res.json();
-          if (errData?.error) errMessage = errData.error;
-        } catch {
-          /* ignore parse error */
+        throw new Error(resData?.error || "Failed to delete selected products.");
+      }
+
+      const confirmedDeleted = new Set<string>(
+        Array.isArray(resData?.deletedIds) ? resData.deletedIds : toDeleteIds
+      );
+      const serverFailedIds: string[] = Array.isArray(resData?.failedItems)
+        ? resData.failedItems.map((f: any) => String(f?.id || "")).filter(Boolean)
+        : [];
+
+      // 4. Client fallback ONLY for any valid UUIDs that server flagged as failed
+      const remainingFailedIds: string[] = [];
+      for (const fid of serverFailedIds) {
+        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fid);
+        if (!isUUID) {
+          confirmedDeleted.add(fid);
+          continue;
         }
-        throw new Error(errMessage);
+        try {
+          const { error: singleErr } = await supabase.from("products").delete().eq("id", fid);
+          if (!singleErr) {
+            confirmedDeleted.add(fid);
+            try { await supabase.from("inventory").delete().eq("id", fid); } catch { /* ignore */ }
+          } else {
+            remainingFailedIds.push(fid);
+          }
+        } catch {
+          remainingFailedIds.push(fid);
+        }
       }
 
-      // 4. Secondary client delete on both products and inventory tables
-      try {
-        await supabase.from("products").delete().in("id", toDeleteIds);
-      } catch {
-        // Handled via server-side deletion API
-      }
-      try {
-        await supabase.from("inventory").delete().in("id", toDeleteIds);
-      } catch {
-        // Handled via server-side deletion API
+      // 5. Also ensure direct UUID cleanup via client session if server returned success without deletedIds array
+      if (!Array.isArray(resData?.deletedIds)) {
+        const uuidList = toDeleteIds.filter((id) =>
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+        );
+        for (let i = 0; i < uuidList.length; i += 35) {
+          const chunk = uuidList.slice(i, i + 35);
+          try { await supabase.from("products").delete().in("id", chunk); } catch { /* ignore */ }
+          try { await supabase.from("inventory").delete().in("id", chunk); } catch { /* ignore */ }
+        }
       }
 
-      toast({ title: "Products deleted", description: `Successfully deleted ${toDeleteIds.length} product(s).` });
+      setTimeout(() => {
+        toDeleteIds.forEach((id) => deletingIdsRef.current.delete(id));
+      }, 1500);
+
+      if (remainingFailedIds.length > 0) {
+        remainingFailedIds.forEach((id) => deletingIdsRef.current.delete(id));
+        toast({
+          title: "Partial bulk delete",
+          description: `Deleted ${confirmedDeleted.size} product(s). ${remainingFailedIds.length} product(s) could not be deleted.`,
+          variant: "destructive",
+        });
+        load(true);
+      } else {
+        toast({
+          title: "Products deleted",
+          description: `Successfully deleted all ${confirmedDeleted.size || toDeleteIds.length} selected product(s).`,
+        });
+      }
+
+      window.dispatchEvent(new CustomEvent("geflow:products-updated", { detail: { businessId: activeId } }));
       window.dispatchEvent(new CustomEvent("geflow:stock-updated", { detail: { businessId: activeId } }));
     } catch (err: any) {
+      toDeleteIds.forEach((id) => deletingIdsRef.current.delete(id));
       toast({ title: "Bulk delete failed", description: err?.message || "Could not delete products.", variant: "destructive" });
       load(true);
     } finally {
@@ -508,10 +749,10 @@ const UserInventory = () => {
   };
 
   const kpis = [
-    { label: "Total Products", value: used, icon: BoxesIcon, color: "text-sky-500 bg-sky-500/15" },
-    { label: "Stock Value", value: fmt(totalStockValue), icon: DollarSign, color: "text-emerald-500 bg-emerald-500/15" },
-    { label: "Low Stock", value: lowStock, icon: AlertTriangle, color: "text-amber-500 bg-amber-500/15" },
-    { label: "Out of Stock", value: outOfStock, icon: XCircle, color: "text-rose-500 bg-rose-500/15" },
+    { label: "Total Products", value: used, icon: BoxesIcon, color: "text-sky-500 bg-sky-500/15", glow: "card-glow-sky" },
+    { label: "Stock Value", value: fmt(totalStockValue), icon: DollarSign, color: "text-emerald-500 bg-emerald-500/15", glow: "card-glow-emerald" },
+    { label: "Low Stock", value: lowStock, icon: AlertTriangle, color: "text-amber-500 bg-amber-500/15", glow: "card-glow-amber" },
+    { label: "Out of Stock", value: outOfStock, icon: XCircle, color: "text-rose-500 bg-rose-500/15", glow: "card-glow-rose" },
   ];
 
   return (
@@ -544,7 +785,7 @@ const UserInventory = () => {
             <Button
               variant="outline"
               onClick={() => setStockLedgerOpen(true)}
-              className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold border-sky-500/30 text-sky-600 dark:text-sky-400 bg-sky-500/5 hover:bg-sky-500/15 justify-center"
+              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold border-sky-500/30 text-sky-600 dark:text-sky-400 bg-sky-500/5 justify-center"
             >
               <History className="h-4 w-4 mr-1.5 shrink-0" />
               <span className="truncate">Stock Ledger</span>
@@ -552,7 +793,7 @@ const UserInventory = () => {
             <Button
               variant="outline"
               onClick={() => setExportOpen(true)}
-              className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center"
+              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center"
             >
               <Download className="h-4 w-4 mr-1.5 shrink-0" />
               <span className="truncate">Export</span>
@@ -570,7 +811,7 @@ const UserInventory = () => {
                 }
                 setImportOpen(true);
               }}
-              className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center"
+              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center"
             >
               <Upload className="h-4 w-4 mr-1.5 shrink-0" />
               <span className="truncate">Bulk Import</span>
@@ -578,7 +819,7 @@ const UserInventory = () => {
             <Button
               variant="outline"
               onClick={() => setCategoryWizardOpen(true)}
-              className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center border-sky-500/30 text-sky-600 dark:text-sky-400 hover:bg-sky-500/10"
+              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center border-sky-500/30 text-sky-600 dark:text-sky-400"
             >
               <Sparkles className="h-4 w-4 mr-1.5 shrink-0 text-sky-500" />
               <span className="truncate">Category AI</span>
@@ -590,7 +831,7 @@ const UserInventory = () => {
             <DropdownMenuTrigger asChild>
               <Button
                 disabled={exceeded}
-                className="h-9 sm:h-10 px-4 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs sm:text-sm font-bold disabled:opacity-60 justify-center shadow-sm w-full sm:w-auto shrink-0"
+                className="cta-btn h-9 sm:h-10 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs sm:text-sm font-bold disabled:opacity-60 justify-center shadow-sm w-full sm:w-auto shrink-0"
               >
                 {exceeded ? <Lock className="h-4 w-4 mr-1.5 shrink-0" /> : <Plus className="h-4 w-4 mr-1.5 shrink-0" />}
                 <span className="truncate">New Product</span>
@@ -633,7 +874,7 @@ const UserInventory = () => {
           <Button
             size="sm"
             onClick={() => navigate("/dashboard/subscription")}
-            className="bg-rose-600 hover:bg-rose-700 text-white border-0 text-xs font-bold rounded-xl shrink-0"
+            className="cta-btn bg-rose-600 hover:bg-rose-700 text-white border-0 text-xs font-bold rounded-xl shrink-0"
           >
             Upgrade Plan →
           </Button>
@@ -647,7 +888,7 @@ const UserInventory = () => {
           <p className="text-xs sm:text-sm font-medium text-amber-700 dark:text-amber-300 flex-1 min-w-[200px]">
             Inventory Deficit Detected — {issueCount} item{issueCount !== 1 ? "s have" : " has"} breached safety thresholds.
           </p>
-          <Button size="sm" onClick={() => setRestockOpen(true)} className="bg-background hover:bg-background/80 text-foreground border border-border text-xs font-semibold shrink-0">
+          <Button size="sm" onClick={() => setRestockOpen(true)} className="cta-btn-outline bg-card text-foreground border border-border text-xs font-semibold shrink-0">
             Initiate Restock Workflow →
           </Button>
         </div>
@@ -699,9 +940,9 @@ const UserInventory = () => {
 
       {/* KPI cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 min-w-0">
-        {kpis.map((k) => (
-          <div key={k.label} className="bg-card border border-border/80 rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden">
-            <div className={`h-8 w-8 sm:h-10 sm:w-10 rounded-xl ${k.color} flex items-center justify-center mb-3 shrink-0`}>
+        {kpis.map((k, idx) => (
+          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group p-4 sm:p-5 min-w-0 overflow-hidden`}>
+            <div className={`h-8 w-8 sm:h-10 sm:w-10 rounded-xl ${k.color} flex items-center justify-center mb-3 shrink-0 transition-transform duration-300 group-hover:scale-110`}>
               <k.icon className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <p className="text-xl sm:text-2xl font-bold tracking-tight truncate text-foreground" title={String(k.value)}>{k.value}</p>
@@ -832,42 +1073,174 @@ const UserInventory = () => {
         </div>
       )}
 
-      {/* Table */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
-        {bizLoading || loading ? (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border bg-muted/20 text-[10px] font-bold text-muted-foreground">
-                  <th className="px-4 py-3.5 text-left">PRODUCT</th>
-                  <th className="px-4 py-3.5 text-left">CATEGORY</th>
-                  <th className="px-4 py-3.5 text-left">BARCODE</th>
-                  <th className="px-4 py-3.5 text-left">STOCK</th>
-                  <th className="px-4 py-3.5 text-left">COST</th>
-                  <th className="px-4 py-3.5 text-left">PRICE</th>
-                  <th className="px-4 py-3.5 text-center">STATUS</th>
-                  <th className="px-4 py-3.5 text-right">ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                <TableRowSkeletons rows={6} columns={8} />
-              </tbody>
-            </table>
+      {/* Table / Inventory States */}
+      <div className="premium-card card-glow-sky animate-enter overflow-hidden">
+        {(() => {
+          const hasActiveFilters = Boolean(
+            search.trim() || categoryFilter !== "all" || statusFilter !== "all"
+          );
+          const viewState = resolveInventoryViewState({
+            bizLoading,
+            loading,
+            hasActiveBusiness: Boolean(active),
+            error: fetchError,
+            totalProducts: products.length,
+            filteredProducts: filtered.length,
+          });
+
+          if (viewState === "loading") {
+            return (
+              <div className="overflow-x-auto" role="status" aria-label="Loading inventory">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/20 text-[10px] font-bold text-muted-foreground">
+                      <th className="px-4 py-3.5 text-left">PRODUCT</th>
+                      <th className="px-4 py-3.5 text-left">CATEGORY</th>
+                      <th className="px-4 py-3.5 text-left">BARCODE</th>
+                      <th className="px-4 py-3.5 text-left">STOCK</th>
+                      <th className="px-4 py-3.5 text-left">COST</th>
+                      <th className="px-4 py-3.5 text-left">PRICE</th>
+                      <th className="px-4 py-3.5 text-center">STATUS</th>
+                      <th className="px-4 py-3.5 text-right">ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <TableRowSkeletons rows={6} columns={8} />
+                  </tbody>
+                </table>
+              </div>
+            );
+          }
+
+          if (viewState === "no_business") {
+            return (
+              <div className="p-12 text-center">
+                <div className="h-14 w-14 mx-auto rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center mb-4">
+                  <Package className="h-7 w-7" />
+                </div>
+                <p className="font-bold text-base text-foreground">No business selected</p>
+                <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+                  Create or select a business to manage inventory.
+                </p>
+                <Button
+                  onClick={() => navigate("/dashboard/businesses")}
+                  className="cta-btn mt-5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 font-bold rounded-xl"
+                >
+                  Go to Businesses
+                </Button>
+              </div>
+            );
+          }
+
+          if (viewState === "error") {
+            return (
+              <div className="p-12 text-center" role="alert">
+                <div className="h-14 w-14 mx-auto rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mb-4">
+                  <AlertTriangle className="h-7 w-7" />
+                </div>
+                <p className="font-bold text-base text-foreground">Unable to Load Inventory</p>
+                <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+                  {fetchError || "We couldn't fetch your inventory right now. Please try again."}
+                </p>
+                <Button
+                  onClick={() => load(false)}
+                  className="cta-btn mt-5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 font-bold rounded-xl"
+                >
+                  <RefreshCw className="h-4 w-4 mr-1.5" />
+                  Retry
+                </Button>
+              </div>
+            );
+          }
+
+          if (viewState === "empty") {
+            return (
+              <div className="p-12 text-center">
+                <div className="h-14 w-14 mx-auto rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center mb-4">
+                  <Package className="h-7 w-7" />
+                </div>
+                <p className="font-bold text-base text-foreground">No Products Yet</p>
+                <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+                  Your inventory is currently empty. Add your first product to get started.
+                </p>
+                <div className="flex items-center justify-center gap-2.5 mt-5 flex-wrap">
+                  <Button
+                    onClick={() => openAdd()}
+                    disabled={exceeded}
+                    className="cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 font-bold rounded-xl disabled:opacity-60"
+                  >
+                    <Plus className="h-4 w-4 mr-1.5" />
+                    Add Product
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      if (exceeded) {
+                        toast({
+                          title: "Product limit reached",
+                          description: `Your ${plan.label} plan allows ${productLimit} products. Upgrade to import more products.`,
+                          variant: "destructive",
+                        });
+                        return;
+                      }
+                      setImportOpen(true);
+                    }}
+                    className="cta-btn-outline rounded-xl font-semibold"
+                  >
+                    <Upload className="h-4 w-4 mr-1.5" />
+                    Import Products
+                  </Button>
+                </div>
+              </div>
+            );
+          }
+
+          if (viewState === "no_matches") {
+            return (
+              <div className="p-12 text-center">
+                <div className="h-14 w-14 mx-auto rounded-2xl bg-muted text-muted-foreground flex items-center justify-center mb-4">
+                  <Search className="h-7 w-7" />
+                </div>
+                <p className="font-bold text-base text-foreground">No Matching Products</p>
+                <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+                  Try adjusting your search or filters to find the products you're looking for.
+                </p>
+                {hasActiveFilters && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setSearch("");
+                      setCategoryFilter("all");
+                      setStatusFilter("all");
+                    }}
+                    className="cta-btn-outline mt-5 rounded-xl font-semibold"
+                  >
+                    Clear Filters
+                  </Button>
+                )}
+              </div>
+            );
+          }
+
+          return null;
+        })()}
+
+        {fetchError && products.length > 0 && !bizLoading && !loading && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-rose-500/10 border-b border-rose-500/30 text-xs text-rose-600 dark:text-rose-400" role="alert">
+            <span>Unable to refresh latest inventory: {fetchError}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => load(false)}
+              className="h-7 px-2.5 text-xs font-semibold border-rose-500/30"
+            >
+              <RefreshCw className="h-3 w-3 mr-1" />
+              Retry
+            </Button>
           </div>
-        ) : !active ? (
-          <div className="p-12 text-center">
-            <Package className="h-8 w-8 mx-auto text-muted-foreground mb-3" />
-            <p className="font-bold">No business selected</p>
-            <p className="text-sm text-muted-foreground mt-1">Create or select a business to manage inventory.</p>
-            <Button onClick={() => navigate("/dashboard/businesses")} className="mt-4">Go to Businesses</Button>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="p-12 text-center">
-            <Package className="h-8 w-8 mx-auto text-muted-foreground mb-3" />
-            <p className="font-bold">{search || categoryFilter !== "all" || statusFilter !== "all" ? "No matching products" : "No products yet"}</p>
-            <p className="text-sm text-muted-foreground mt-1">{search || categoryFilter !== "all" || statusFilter !== "all" ? "Try adjusting your filters or search." : "Add your first product to start tracking stock, batches and pricing."}</p>
-          </div>
-        ) : (
+        )}
+
+        {!bizLoading && !loading && active && products.length > 0 && filtered.length > 0 && (
           <>
             {/* Desktop Table View (lg and above) */}
             <div className="hidden lg:block overflow-x-auto">
@@ -930,8 +1303,8 @@ const UserInventory = () => {
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-3">
                             {p.images && p.images[0]
-                              ? <img src={p.images[0]} alt="" className="h-10 w-10 rounded-xl object-cover border border-border shrink-0" />
-                              : <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><Package className="h-4 w-4" /></div>}
+                              ? <img src={p.images[0]} alt={p.name} className="h-10 w-10 rounded-xl object-cover border border-sky-500/25 shadow-sm shadow-sky-500/15 animate-float-soft shrink-0" />
+                              : <div className="h-10 w-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0"><Package className="h-4 w-4" /></div>}
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <p className="font-bold text-sm truncate text-foreground">{p.name}</p>
@@ -1107,10 +1480,10 @@ const UserInventory = () => {
                   return (
                     <div
                       key={`card-${p.id}`}
-                      className={`rounded-2xl border p-3.5 sm:p-4 transition-all ${
+                      className={`premium-card card-glow-sky p-3.5 sm:p-4 ${
                         isSelected
-                          ? "bg-sky-500/10 border-sky-500/40 shadow-sm"
-                          : "bg-card/70 border-border/80 hover:border-border"
+                          ? "bg-sky-500/10 border-sky-500/40"
+                          : ""
                       }`}
                     >
                       {/* Top Header Row */}
@@ -1123,9 +1496,9 @@ const UserInventory = () => {
                             className="rounded border-border text-sky-500 accent-sky-500 focus:ring-sky-500 cursor-pointer h-4 w-4 bg-background shrink-0"
                           />
                           {p.images && p.images[0] ? (
-                            <img src={p.images[0]} alt="" className="h-11 w-11 rounded-xl object-cover border border-border shrink-0" />
+                            <img src={p.images[0]} alt={p.name} className="h-11 w-11 rounded-xl object-cover border border-sky-500/25 shadow-sm shadow-sky-500/15 animate-float-soft shrink-0" />
                           ) : (
-                            <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                            <div className="h-11 w-11 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
                               <Package className="h-5 w-5" />
                             </div>
                           )}
@@ -1338,7 +1711,7 @@ const UserInventory = () => {
             <Button
               disabled={bulkUpdatingStatus}
               onClick={() => handleBulkStatusChange(targetBulkStatus)}
-              className="bg-sky-500 hover:bg-sky-600 text-white font-bold"
+              className="cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 font-bold"
             >
               {bulkUpdatingStatus ? "Updating..." : "Apply Status"}
             </Button>

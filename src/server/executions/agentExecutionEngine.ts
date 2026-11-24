@@ -83,6 +83,9 @@ const TASK_DEFAULT_TOOLS: Record<TaskType, string[]> = {
   cafe_recipe_costing: ["inventory.products.list"],
   cafe_stock_audit: ["inventory.products.list"],
   cafe_sales_velocity: ["reports.sales.summary"],
+  referral_audit: ["referrals.application.assess", "referrals.risk.screen"],
+  commission_audit: ["referrals.commission.audit"],
+  withdrawal_screen: ["referrals.withdrawal.screen"],
   custom_tool_run: [],
 };
 
@@ -113,8 +116,11 @@ export class AgentExecutionEngine {
         if (Array.isArray(parsed)) {
           for (const item of parsed) {
             this.executions.set(item.execution_id, item);
-            if (item.idempotency_key && item.business_id) {
-              this.idempotencyIndex.set(`${item.business_id}:${item.idempotency_key}`, item.execution_id);
+            if (item.idempotency_key && item.business_id && item.requesting_user_id) {
+              this.idempotencyIndex.set(
+                `${item.business_id}:${item.requesting_user_id}:${item.idempotency_key}`,
+                item.execution_id
+              );
             }
           }
         }
@@ -125,6 +131,7 @@ export class AgentExecutionEngine {
   }
 
   private persistExecutions(): void {
+    if (process.env.VITEST) return;
     try {
       const records = Array.from(this.executions.values());
       fs.writeFileSync(EXECUTIONS_STORE_FILE, JSON.stringify(records, null, 2), "utf-8");
@@ -175,9 +182,9 @@ export class AgentExecutionEngine {
     const business_id = (payload.business_id || "").trim();
     const agent_id = (payload.agent_id || "").trim().toUpperCase();
 
-    // 1. Idempotency Check
+    // 1. Idempotency Check (scoped to business + authenticated user + key)
     if (payload.idempotency_key && business_id) {
-      const existingId = this.idempotencyIndex.get(`${business_id}:${payload.idempotency_key}`);
+      const existingId = this.idempotencyIndex.get(`${business_id}:${caller.userId}:${payload.idempotency_key}`);
       if (existingId) {
         const existing = this.executions.get(existingId);
         if (existing) {
@@ -381,7 +388,19 @@ export class AgentExecutionEngine {
 
     execution.requested_tool_ids = toolsToExecute;
 
-    // 8. Capability & Permission Verification
+    // 8. Capability, Permission & Effective Configuration Restriction Verification
+    const effConfig = execution.resolved_configuration_snapshot?.effective_configuration;
+    if (effConfig?.general?.enabled_status === false) {
+      return this.failExecution(
+        execution,
+        "configuration_error",
+        `Agent '${agent_id}' is disabled by effective configuration.`,
+        "rejected"
+      );
+    }
+    const restrictedTools = effConfig?.tools?.restricted_tool_ids || [];
+    const allowedCfgTools = effConfig?.tools?.allowed_tool_ids || [];
+
     const agentPermissions = activeVersionRecord?.permissions || agent.permissions || [];
     for (const toolId of toolsToExecute) {
       const canonicalToolId = TOOL_ALIASES[toolId] || toolId;
@@ -395,7 +414,24 @@ export class AgentExecutionEngine {
         );
       }
 
+      if (restrictedTools.includes(canonicalToolId) || restrictedTools.includes(toolId)) {
+        return this.failExecution(
+          execution,
+          "authorization_error",
+          `Tool '${canonicalToolId}' is restricted for agent '${agent_id}' in organization '${business_id}'.`,
+          "rejected"
+        );
+      }
+
       if (toolDef.module_id !== "system") {
+        if (allowedCfgTools.length > 0 && !allowedCfgTools.includes(canonicalToolId)) {
+          return this.failExecution(
+            execution,
+            "authorization_error",
+            `Tool '${canonicalToolId}' is not enabled in effective configuration for '${agent_id}'.`,
+            "rejected"
+          );
+        }
         const hasAllPerms = toolDef.required_permissions.every((p) => agentPermissions.includes(p));
         if (!hasAllPerms) {
           return this.failExecution(
@@ -411,7 +447,7 @@ export class AgentExecutionEngine {
     // Store execution in active map
     this.executions.set(execution.execution_id, execution);
     if (payload.idempotency_key) {
-      this.idempotencyIndex.set(`${business_id}:${payload.idempotency_key}`, execution.execution_id);
+      this.idempotencyIndex.set(`${business_id}:${caller.userId}:${payload.idempotency_key}`, execution.execution_id);
     }
 
     // 9. Transition to queued -> running
@@ -666,11 +702,47 @@ export class AgentExecutionEngine {
       return { execution: null as any, error: `Execution '${params.executionId}' not found.` };
     }
 
+    const auth = await organizationAuthService.authorizeOrganizationAccess({
+      userId: params.caller.userId,
+      businessId: execution.business_id,
+      requiredRole: "manager",
+      isPlatformAdmin: params.caller.isPlatformAdmin,
+    });
+    if (!auth.allowed) {
+      return {
+        execution: null as any,
+        error: `Access denied: ${auth.reason || "Manager or admin authorization required to resume execution."}`,
+      };
+    }
+
     if (execution.status !== "awaiting_approval") {
       return {
         execution,
         error: `Execution is in state '${execution.status}' and cannot be resumed (must be 'awaiting_approval').`,
       };
+    }
+
+    if (execution.approval_reference && execution.approval_reference !== params.approvalId) {
+      return {
+        execution,
+        error: "Approval ID does not match the pending approval reference for this execution.",
+      };
+    }
+
+    if (params.decision === "approved") {
+      const approvalRecord = toolGatewayService.getApproval(params.approvalId);
+      if (
+        !approvalRecord ||
+        approvalRecord.business_id !== execution.business_id ||
+        approvalRecord.agent_id !== execution.agent_id ||
+        approvalRecord.status !== "approved" ||
+        new Date() > new Date(approvalRecord.expires_at)
+      ) {
+        return {
+          execution,
+          error: "Approval record is missing, not approved, expired, or belongs to a different organization/agent.",
+        };
+      }
     }
 
     if (params.decision === "rejected") {
@@ -898,6 +970,84 @@ export class AgentExecutionEngine {
       offset,
       limit,
     };
+  }
+
+  /**
+   * Cross-organization platform admin query for executions & failure investigation.
+   */
+  public listPlatformExecutions(filter: ExecutionFilterOptions & { failure_code?: string; search?: string }): {
+    executions: AgentExecutionRecord[];
+    total: number;
+    offset: number;
+    limit: number;
+  } {
+    let records = Array.from(this.executions.values());
+
+    if (filter.business_id) {
+      records = records.filter((r) => r.business_id === filter.business_id);
+    }
+    if (filter.agent_id) {
+      const cleanAgentId = filter.agent_id.trim().toUpperCase();
+      records = records.filter((r) => r.agent_id.toUpperCase() === cleanAgentId);
+    }
+    if (filter.category_id) {
+      const cleanCat = filter.category_id.trim().toUpperCase();
+      records = records.filter((r) => (r.category_id || "").toUpperCase() === cleanCat);
+    }
+    if (filter.status) {
+      records = records.filter((r) => r.status === filter.status);
+    }
+    if (filter.failure_code) {
+      records = records.filter((r) => r.failure_code === filter.failure_code);
+    }
+    if (filter.task_type) {
+      records = records.filter((r) => r.task_type === filter.task_type);
+    }
+    if (filter.requesting_user_id) {
+      records = records.filter((r) => r.requesting_user_id === filter.requesting_user_id);
+    }
+    if (filter.start_date) {
+      const startMs = new Date(filter.start_date).getTime();
+      if (!Number.isNaN(startMs)) {
+        records = records.filter((r) => new Date(r.created_at).getTime() >= startMs);
+      }
+    }
+    if (filter.end_date) {
+      const endMs = new Date(filter.end_date).getTime();
+      if (!Number.isNaN(endMs)) {
+        records = records.filter((r) => new Date(r.created_at).getTime() <= endMs);
+      }
+    }
+    if (filter.search) {
+      const q = filter.search.toLowerCase().trim();
+      records = records.filter(
+        (r) =>
+          r.execution_id.toLowerCase().includes(q) ||
+          r.agent_id.toLowerCase().includes(q) ||
+          (r.agent_name || "").toLowerCase().includes(q) ||
+          r.business_id.toLowerCase().includes(q) ||
+          (r.correlation_id || "").toLowerCase().includes(q) ||
+          (r.failure_reason || "").toLowerCase().includes(q)
+      );
+    }
+
+    records.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    const total = records.length;
+    const offset = Math.max(0, filter.offset || 0);
+    const limit = Math.min(200, Math.max(1, filter.limit || 50));
+    const paginated = records.slice(offset, offset + limit);
+
+    return {
+      executions: paginated,
+      total,
+      offset,
+      limit,
+    };
+  }
+
+  public getPlatformExecutionById(executionId: string): AgentExecutionRecord | null {
+    return this.executions.get(executionId) || null;
   }
 
   /**

@@ -28,7 +28,9 @@ import UserPanelGate from "@/components/UserPanelGate";
 import { usePlan } from "@/hooks/usePlan";
 import { usePricingPlans } from "@/hooks/usePricingPlans";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
+import { Skeleton } from "@/components/ui/skeleton";
 import { usePlatformSettings } from "@/components/PlatformSettingsProvider";
+import { useMoney } from "@/lib/currency";
 import { usePaymentGateways } from "@/hooks/usePaymentGateways";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,8 +51,10 @@ import {
   validateCoupon,
   getPendingCoupon,
   clearPendingCoupon,
-  findActiveAnnouncementCoupon,
 } from "@/lib/couponHelper";
+import { PayPalScriptProvider } from "@paypal/react-paypal-js";
+import { PayPalCardSection, PayPalWalletSection, CaptureResult } from "@/components/checkout/PayPalPayment";
+import { StripeCardSection } from "@/components/checkout/StripePayment";
 import jsPDF from "jspdf";
 
 interface InvoiceRecord {
@@ -86,12 +90,57 @@ const detectCardBrand = (digits: string): "VISA" | "Mastercard" | "American Expr
   return "Card";
 };
 
+const formatBrandedInvoiceNumber = (rawNumber: string, prefixSetting?: string | null): string => {
+  const cleanRaw = String(rawNumber || "").trim();
+  const cleanPrefix = String(prefixSetting || "").trim().replace(/-+$/, "");
+  if (!cleanPrefix) return cleanRaw;
+  if (/^INV-/i.test(cleanRaw) && cleanPrefix.toUpperCase() !== "INV") {
+    return `${cleanPrefix}-${cleanRaw.replace(/^INV-/i, "")}`;
+  }
+  return cleanRaw;
+};
+
+const loadImageAsPngDataUrl = (src?: string | null): Promise<{ dataUrl: string; width: number; height: number } | null> => {
+  if (!src) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (!src.startsWith("data:") && !src.startsWith("/")) {
+      img.crossOrigin = "anonymous";
+    }
+    const timer = setTimeout(() => resolve(null), 4000);
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || 200;
+        canvas.height = img.naturalHeight || 80;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(null);
+        ctx.drawImage(img, 0, 0);
+        resolve({
+          dataUrl: canvas.toDataURL("image/png"),
+          width: canvas.width,
+          height: canvas.height,
+        });
+      } catch {
+        resolve(src.startsWith("data:image/png") ? { dataUrl: src, width: 200, height: 80 } : null);
+      }
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+};
+
 export const UserSubscription = () => {
   const [searchParams] = useSearchParams();
   const { planId, fullName, email, userId } = usePlan();
   const { plans: livePricing, loading: pricingLoading, priceOf, ctaTextOf, badgeOf } = usePricingPlans();
   const { activeBusiness } = useActiveBusiness();
   const { settings } = usePlatformSettings();
+  const { price: fx } = useMoney({ scope: "platform" });
   const { toast } = useToast();
 
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly" | "lifetime">("monthly");
@@ -99,7 +148,16 @@ export const UserSubscription = () => {
   const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [activeSub, setActiveSub] = useState<any>(null);
 
-  const { paypalClientId, paypal } = usePaymentGateways();
+  const {
+    paypalClientId,
+    paypal,
+    loading: gatewaysLoading,
+    paypalCardFieldsSupported,
+    paypalConfigReason,
+    stripeEnabled,
+    stripePublishableKey,
+    stripeConfigReason,
+  } = usePaymentGateways();
   const isPaypalEnabled = paypal ? paypal.enabled : true;
 
   // Real payment method state — only real methods; never fake demo/fluffy cards
@@ -125,6 +183,24 @@ export const UserSubscription = () => {
     isAnnouncementPromo?: boolean;
   } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
+  const [upgradeReferralCode, setUpgradeReferralCode] = useState(() => {
+    try {
+      const fromUrl = searchParams.get("ref") || searchParams.get("referral") || "";
+      const stored = localStorage.getItem("geflow_referral_code") || "";
+      return (fromUrl || stored).trim().toUpperCase();
+    } catch {
+      return "";
+    }
+  });
+  const [upgradeReferralApplied, setUpgradeReferralApplied] = useState<{
+    code: string;
+    discountBps: number;
+    discountAmountCents: number;
+    label: string;
+  } | null>(null);
+  const [upgradeReferralError, setUpgradeReferralError] = useState("");
+  const [validatingReferral, setValidatingReferral] = useState(false);
+  const [upgradeCheckoutTab, setUpgradeCheckoutTab] = useState<"card" | "paypal">("card");
   const [upgradeBusy, setUpgradeBusy] = useState(false);
   const [selectedCycleForUpgrade, setSelectedCycleForUpgrade] = useState<"monthly" | "yearly" | "lifetime">("monthly");
 
@@ -143,6 +219,7 @@ export const UserSubscription = () => {
   const [reminderSending, setReminderSending] = useState(false);
   const [reminderSent, setReminderSent] = useState(false);
   const autoRenewalReminderSentRef = React.useRef(false);
+  const userRemovedReferralRef = React.useRef(false);
 
   // Sync form inputs when editing existing payment card
   useEffect(() => {
@@ -169,7 +246,11 @@ export const UserSubscription = () => {
     if (!activeUserId) return;
     setLoadingPaymentMethod(true);
     try {
-      const res = await fetch(`/api/user/subscription/payment-method?userId=${encodeURIComponent(activeUserId)}`);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      const res = await fetch(`/api/user/subscription/payment-method?userId=${encodeURIComponent(activeUserId)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.paymentMethod) {
@@ -408,80 +489,127 @@ export const UserSubscription = () => {
   }, [isNearExpiry, userId, email, currentPlanNormalized, daysRemaining, activeSub]);
 
   // PDF Generator for Invoices
-  const handleDownloadInvoice = (inv: InvoiceRecord) => {
+  const handleDownloadInvoice = async (inv: InvoiceRecord) => {
     try {
       const doc = new jsPDF();
-      const appName = settings?.app_name || "GeFlow";
+      const appName = (settings?.app_name || "GeFlow").trim();
+      const branding = settings?.invoice_branding || {};
+      const includeBranding = branding.include_branding !== false;
+      const companyAddress = String(branding.company_address || "").trim();
+      const taxId = String(branding.tax_id || "").trim();
+      const invoiceFooter =
+        String(branding.invoice_footer || "").trim() ||
+        `Thank you for choosing ${appName}. This receipt verifies active architectural authorization and encryption rights.`;
+      const displayInvNumber = formatBrandedInvoiceNumber(inv.invoice_number, settings?.invoice_prefix);
 
-      doc.setFontSize(22);
-      doc.setFont("helvetica", "bold");
-      doc.text(appName, 20, 24);
+      let leftHeaderBottomY = 30;
+      const logoAsset = includeBranding ? await loadImageAsPngDataUrl(settings?.logo_url) : null;
+      if (logoAsset?.dataUrl) {
+        try {
+          const maxW = 42;
+          const maxH = 16;
+          const aspect = logoAsset.width && logoAsset.height ? logoAsset.width / logoAsset.height : 2.5;
+          const drawH = Math.min(maxH, maxW / aspect);
+          const drawW = drawH * aspect;
+          doc.addImage(logoAsset.dataUrl, "PNG", 20, 12, drawW, drawH);
+          doc.setFontSize(10);
+          doc.setFont("helvetica", "bold");
+          doc.text(appName, 20, 14 + drawH + 5);
+          leftHeaderBottomY = 14 + drawH + 9;
+        } catch {
+          doc.setFontSize(22);
+          doc.setFont("helvetica", "bold");
+          doc.text(appName, 20, 24);
+          leftHeaderBottomY = 28;
+        }
+      } else {
+        doc.setFontSize(22);
+        doc.setFont("helvetica", "bold");
+        doc.text(appName, 20, 24);
+        leftHeaderBottomY = 29;
+      }
 
       doc.setFontSize(9);
       doc.setFont("helvetica", "normal");
-      doc.text("Official Tax Invoice & Audit Receipt", 20, 30);
+      doc.setTextColor(95, 100, 115);
+      if (includeBranding && settings?.tagline) {
+        doc.text(String(settings.tagline), 20, leftHeaderBottomY);
+        leftHeaderBottomY += 4.5;
+      } else {
+        doc.text("Official Tax Invoice & Audit Receipt", 20, leftHeaderBottomY);
+        leftHeaderBottomY += 4.5;
+      }
+      if (includeBranding && companyAddress) {
+        doc.text(companyAddress.slice(0, 75), 20, leftHeaderBottomY);
+        leftHeaderBottomY += 4.5;
+      }
+      if (includeBranding && taxId) {
+        doc.text(`Tax ID: ${taxId}`, 20, leftHeaderBottomY);
+        leftHeaderBottomY += 4.5;
+      }
 
+      doc.setTextColor(20, 24, 35);
       doc.setFontSize(16);
       doc.setFont("helvetica", "bold");
       doc.text("INVOICE", 190, 24, { align: "right" });
 
       doc.setFontSize(10);
       doc.setFont("helvetica", "normal");
-      doc.text(`#${inv.invoice_number}`, 190, 30, { align: "right" });
+      doc.text(`#${displayInvNumber}`, 190, 30, { align: "right" });
       doc.text(`Date: ${inv.issue_date}`, 190, 36, { align: "right" });
 
+      const dividerY = Math.max(46, leftHeaderBottomY + 3);
       doc.setDrawColor(220, 220, 230);
-      doc.line(20, 44, 190, 44);
+      doc.line(20, dividerY, 190, dividerY);
 
+      const metaY = dividerY + 10;
       doc.setFontSize(9);
       doc.setFont("helvetica", "bold");
-      doc.text("BILL TO:", 20, 54);
+      doc.text("BILL TO:", 20, metaY);
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
-      doc.text(inv.client_name, 20, 60);
-      doc.text(inv.billing_email, 20, 66);
+      doc.text(inv.client_name, 20, metaY + 6);
+      doc.text(inv.billing_email, 20, metaY + 12);
 
       doc.setFont("helvetica", "bold");
-      doc.text("PAYMENT METHOD:", 190, 54, { align: "right" });
+      doc.text("PAYMENT METHOD:", 190, metaY, { align: "right" });
       doc.setFont("helvetica", "normal");
-      doc.text(inv.payment_method, 190, 60, { align: "right" });
+      doc.text(inv.payment_method, 190, metaY + 6, { align: "right" });
 
-      // Table Box
+      const tableY = metaY + 24;
       doc.setFillColor(245, 247, 250);
-      doc.rect(20, 78, 170, 10, "F");
+      doc.rect(20, tableY, 170, 10, "F");
 
       doc.setFontSize(9);
       doc.setFont("helvetica", "bold");
-      doc.text("TIER DESCRIPTION", 25, 84);
-      doc.text("CYCLE", 120, 84);
-      doc.text("AMOUNT", 185, 84, { align: "right" });
+      doc.text("TIER DESCRIPTION", 25, tableY + 6.5);
+      doc.text("STATUS", 120, tableY + 6.5);
+      doc.text("AMOUNT", 185, tableY + 6.5, { align: "right" });
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
-      doc.text(`GeFlow ${inv.plan} Subscription Tier`, 25, 96);
-      doc.text("Recurring Period", 120, 96);
-      doc.text(`$${inv.amount.toFixed(2)}`, 185, 96, { align: "right" });
+      doc.text(`${appName} ${inv.plan} Subscription Tier`, 25, tableY + 18);
+      doc.text(String(inv.status || "Paid").toUpperCase(), 120, tableY + 18);
+      doc.text(`$${Number(inv.amount || 0).toFixed(2)}`, 185, tableY + 18, { align: "right" });
 
-      doc.line(20, 104, 190, 104);
+      doc.line(20, tableY + 26, 190, tableY + 26);
 
       doc.setFontSize(11);
       doc.setFont("helvetica", "bold");
-      doc.text("TOTAL PAID:", 120, 114);
-      doc.text(`$${inv.amount.toFixed(2)}`, 185, 114, { align: "right" });
+      doc.text("TOTAL PAID:", 120, tableY + 36);
+      doc.text(`$${Number(inv.amount || 0).toFixed(2)}`, 185, tableY + 36, { align: "right" });
 
       doc.setFontSize(8);
       doc.setFont("helvetica", "italic");
-      doc.text(
-        "Thank you for choosing GeFlow. This receipt verifies active architectural authorization and encryption rights.",
-        20,
-        140
-      );
+      doc.setTextColor(110, 115, 130);
+      const footerLines = doc.splitTextToSize(invoiceFooter, 170);
+      doc.text(footerLines, 20, Math.min(272, tableY + 62));
 
-      doc.save(`${inv.invoice_number}.pdf`);
+      doc.save(`${displayInvNumber}.pdf`);
       toast({
         title: "Invoice Downloaded",
-        description: `Receipt ${inv.invoice_number} saved as PDF.`,
+        description: `Receipt ${displayInvNumber} saved as PDF.`,
       });
     } catch (err) {
       toast({
@@ -509,16 +637,120 @@ export const UserSubscription = () => {
   }, [selectedPlanKey, selectedCycleForUpgrade, planPricing, priceOf]);
 
   const calculatedDiscountAmount = useMemo(() => {
-    if (!couponApplied || !appliedCouponData) return 0;
-    if (appliedCouponData.discountType === "percent") {
-      return +((rawUpgradePrice * appliedCouponData.discountValue) / 100).toFixed(2);
+    if (couponApplied && appliedCouponData) {
+      if (appliedCouponData.discountType === "percent") {
+        return +((rawUpgradePrice * appliedCouponData.discountValue) / 100).toFixed(2);
+      }
+      return Math.min(rawUpgradePrice, appliedCouponData.amount);
     }
-    return Math.min(rawUpgradePrice, appliedCouponData.amount);
-  }, [couponApplied, appliedCouponData, rawUpgradePrice]);
+    if (upgradeReferralApplied && upgradeReferralApplied.discountAmountCents > 0) {
+      return Math.min(rawUpgradePrice, +(upgradeReferralApplied.discountAmountCents / 100).toFixed(2));
+    }
+    return 0;
+  }, [couponApplied, appliedCouponData, upgradeReferralApplied, rawUpgradePrice]);
 
   const finalUpgradePrice = useMemo(() => {
     return Math.max(0, +(rawUpgradePrice - calculatedDiscountAmount).toFixed(2));
   }, [rawUpgradePrice, calculatedDiscountAmount]);
+
+  const handleApplyUpgradeReferral = useCallback(
+    async (overrideCode?: string, overridePlan?: string, overrideCycle?: "monthly" | "yearly" | "lifetime", silent: boolean = false) => {
+      const codeClean = (overrideCode !== undefined ? overrideCode : upgradeReferralCode).trim().toUpperCase();
+      if (!codeClean && !userId) {
+        if (!silent) setUpgradeReferralError("Enter a referral code to apply discount.");
+        return;
+      }
+      if (!codeClean && userRemovedReferralRef.current) return;
+      const targetPlan = overridePlan || selectedPlanKey;
+      const targetCycle = overrideCycle || selectedCycleForUpgrade;
+      if (targetPlan === "free") {
+        setUpgradeReferralApplied(null);
+        if (codeClean) setUpgradeReferralError("Referral discounts apply to paid Standard or Premium plans.");
+        return;
+      }
+      const priceToValidate =
+        targetCycle === "lifetime"
+          ? priceOf(targetPlan, "lifetime", targetPlan === "standard" ? 199.99 : 349.99)
+          : targetPlan === "standard"
+          ? targetCycle === "yearly"
+            ? planPricing.standard.yearly
+            : planPricing.standard.monthly
+          : targetCycle === "yearly"
+          ? planPricing.premium.yearly
+          : planPricing.premium.monthly;
+
+      if (codeClean) {
+        userRemovedReferralRef.current = false;
+        setUpgradeReferralCode(codeClean);
+      }
+      setValidatingReferral(true);
+      if (codeClean) setUpgradeReferralError("");
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        const res = await fetch("/api/referrals/discount-preview", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            referralCode: codeClean || undefined,
+            referredUserId: userId || undefined,
+            plan: targetPlan,
+            cycle: targetCycle,
+            subtotalCents: Math.round(priceToValidate * 100),
+            existingCouponCode: couponApplied && appliedCouponData ? appliedCouponData.code : null,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || "Unable to verify referral code.");
+        }
+        if (!json.valid) {
+          setUpgradeReferralApplied(null);
+          if (codeClean) {
+            setUpgradeReferralError(json.reason || "Referral code is not eligible on this order.");
+          }
+          if (!silent && codeClean) {
+            toast({
+              title: "Referral Not Applied",
+              description: json.reason || "Referral code is not eligible on this order.",
+              variant: "destructive",
+            });
+          }
+          return;
+        }
+        const appliedCode = String(json.codeUsed || codeClean).toUpperCase();
+        const discountCents = Number(json.discountCents ?? json.discountAmountCents ?? 0);
+        try {
+          localStorage.setItem("geflow_referral_code", appliedCode);
+        } catch {
+          /* ignore */
+        }
+        setUpgradeReferralCode(appliedCode);
+        setUpgradeReferralError("");
+        setUpgradeReferralApplied({
+          code: appliedCode,
+          discountBps: Number(json.discountBps || 0),
+          discountAmountCents: discountCents,
+          label: `${Math.round(Number(json.discountBps || 0) / 100)}% REFERRAL OFF`,
+        });
+        if (!silent) {
+          toast({
+            title: "Referral Discount Applied!",
+            description: `Saved ${Math.round(Number(json.discountBps || 0) / 100)}% (${appliedCode}) on this upgrade.`,
+          });
+        }
+      } catch (e: any) {
+        setUpgradeReferralApplied(null);
+        if (codeClean) setUpgradeReferralError(e?.message || "Failed to verify referral code.");
+      } finally {
+        setValidatingReferral(false);
+      }
+    },
+    [upgradeReferralCode, selectedPlanKey, selectedCycleForUpgrade, priceOf, planPricing, userId, couponApplied, appliedCouponData, toast]
+  );
 
   // Apply Coupon
   const handleApplyCoupon = async (overrideCode?: string, overridePlan?: string) => {
@@ -532,6 +764,8 @@ export const UserSubscription = () => {
       const priceToValidate =
         planToValidate === "free"
           ? 0
+          : selectedCycleForUpgrade === "lifetime"
+          ? priceOf(planToValidate, "lifetime", planToValidate === "standard" ? 199.99 : 349.99)
           : planToValidate === "standard"
           ? selectedCycleForUpgrade === "yearly"
             ? planPricing.standard.yearly
@@ -542,6 +776,10 @@ export const UserSubscription = () => {
 
       const res = await validateCoupon(codeClean, planToValidate, priceToValidate, selectedCycleForUpgrade);
       if (res.valid) {
+        if (upgradeReferralApplied) {
+          setUpgradeReferralApplied(null);
+          setUpgradeReferralError("Cleared referral discount — coupon and referral discounts cannot be stacked.");
+        }
         setCouponDiscount(res.discountType === "percent" ? res.discountValue : 0);
         setCouponApplied(true);
         setAppliedCouponData({
@@ -578,40 +816,46 @@ export const UserSubscription = () => {
     }
   };
 
-  // Re-validate applied coupon whenever selected plan or cycle changes
+  // Re-validate applied coupon / referral whenever selected plan or cycle changes
   useEffect(() => {
-    if (!appliedCouponData?.code) return;
-    let isMounted = true;
-    (async () => {
-      const priceToValidate =
-        selectedPlanKey === "free"
-          ? 0
-          : selectedPlanKey === "standard"
-          ? selectedCycleForUpgrade === "yearly"
-            ? planPricing.standard.yearly
-            : planPricing.standard.monthly
-          : selectedCycleForUpgrade === "yearly"
-          ? planPricing.premium.yearly
-          : planPricing.premium.monthly;
+    if (!upgradeModalOpen || selectedPlanKey === "free") return;
+    if (appliedCouponData?.code) {
+      let isMounted = true;
+      (async () => {
+        const priceToValidate =
+          selectedCycleForUpgrade === "lifetime"
+            ? priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 199.99 : 349.99)
+            : selectedPlanKey === "standard"
+            ? selectedCycleForUpgrade === "yearly"
+              ? planPricing.standard.yearly
+              : planPricing.standard.monthly
+            : selectedCycleForUpgrade === "yearly"
+            ? planPricing.premium.yearly
+            : planPricing.premium.monthly;
 
-      const res = await validateCoupon(appliedCouponData.code, selectedPlanKey, priceToValidate, selectedCycleForUpgrade);
-      if (!isMounted) return;
-      if (!res.valid) {
-        setCouponApplied(false);
-        setAppliedCouponData(null);
-        setCouponDiscount(0);
-        toast({
-          title: "Coupon Not Valid For Selected Plan",
-          description: res.reason || `Coupon ${appliedCouponData.code} is not applicable to the ${selectedPlanKey} plan.`,
-          variant: "destructive",
-        });
-      } else {
-        setCouponDiscount(res.discountType === "percent" ? res.discountValue : 0);
-        setAppliedCouponData((prev) => prev ? { ...prev, amount: res.amount } : null);
-      }
-    })();
-    return () => { isMounted = false; };
-  }, [selectedPlanKey, selectedCycleForUpgrade, planPricing, toast]);
+        const res = await validateCoupon(appliedCouponData.code, selectedPlanKey, priceToValidate, selectedCycleForUpgrade);
+        if (!isMounted) return;
+        if (!res.valid) {
+          setCouponApplied(false);
+          setAppliedCouponData(null);
+          setCouponDiscount(0);
+          toast({
+            title: "Coupon Not Valid For Selected Plan",
+            description: res.reason || `Coupon ${appliedCouponData.code} is not applicable to the ${selectedPlanKey} plan.`,
+            variant: "destructive",
+          });
+        } else {
+          setCouponDiscount(res.discountType === "percent" ? res.discountValue : 0);
+          setAppliedCouponData((prev) => (prev ? { ...prev, amount: res.amount } : null));
+        }
+      })();
+      return () => {
+        isMounted = false;
+      };
+    } else if (upgradeReferralCode.trim() || (userId && !userRemovedReferralRef.current)) {
+      handleApplyUpgradeReferral(upgradeReferralCode || undefined, selectedPlanKey, selectedCycleForUpgrade, true);
+    }
+  }, [upgradeModalOpen, selectedPlanKey, selectedCycleForUpgrade, planPricing, priceOf, appliedCouponData?.code, toast]);
 
   // Open Upgrade Modal
   const openUpgradeModal = (planKey: string) => {
@@ -627,6 +871,10 @@ export const UserSubscription = () => {
         setCouponCode(target);
         setTimeout(() => {
           handleApplyCoupon(target, planKey);
+        }, 50);
+      } else if (planKey !== "free" && (upgradeReferralCode.trim() || (userId && !userRemovedReferralRef.current))) {
+        setTimeout(() => {
+          handleApplyUpgradeReferral(upgradeReferralCode || undefined, planKey, billingCycle, true);
         }, 50);
       }
     }
@@ -649,88 +897,93 @@ export const UserSubscription = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
-  // Execute Upgrade
-  const handleConfirmUpgrade = async () => {
+  // Execute verified free-tier switch ONLY (paid upgrades always go through verified PayPal/Card checkout below)
+  const handleDowngradeToFree = async () => {
+    if (selectedPlanKey !== "free") {
+      toast({
+        title: "Payment Verification Required",
+        description: "Complete Card or PayPal checkout to activate a paid or lifetime plan.",
+        variant: "destructive",
+      });
+      return;
+    }
     setUpgradeBusy(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("No active session found.");
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("No active session found.");
 
-      const rawPrice = rawUpgradePrice;
-      const finalPrice = finalUpgradePrice;
-
-      // 1. Update Profile Plan
-      await supabase
-        .from("profiles")
-        .update({
-          plan: selectedPlanKey,
-        })
-        .eq("user_id", user.id);
-
-      // 2. Insert into subscriptions table
-      const nextDate = new Date();
-      if (selectedCycleForUpgrade === "lifetime") {
-        nextDate.setFullYear(nextDate.getFullYear() + 100);
-      } else if (selectedCycleForUpgrade === "yearly") {
-        nextDate.setFullYear(nextDate.getFullYear() + 1);
-      } else {
-        nextDate.setDate(nextDate.getDate() + 30);
+      const res = await fetch("/api/user/plan", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ plan: "free" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Could not switch to the Free tier.");
       }
 
-      await supabase.from("subscriptions").insert({
-        owner_user_id: user.id,
-        business_id: activeBusiness?.id || null,
-        tier: selectedPlanKey,
-        cycle: selectedCycleForUpgrade,
-        status: "active",
-        amount: finalPrice,
-        next_billing_date: selectedCycleForUpgrade === "lifetime" ? null : nextDate.toISOString(),
-      });
-
-      // 3. Generate new official invoice
-      const newInvNumber = `INV-${Math.floor(10000 + Math.random() * 90000)}`;
-      const newInv: InvoiceRecord = {
-        id: `inv-${Date.now()}`,
-        invoice_number: newInvNumber,
-        client_name: fullName || user.email?.split("@")[0] || "Workspace Owner",
-        billing_email: user.email || "owner@geflowai.com",
-        plan: selectedPlanKey.toUpperCase(),
-        payment_method: paymentCard ? `${paymentCard.brand} •••• ${paymentCard.last4}` : "Authorized Billing Card",
-        amount: finalPrice,
-        status: "paid",
-        issue_date: new Date().toISOString().slice(0, 10),
-      };
-
-      await supabase.from("invoices").insert({
-        invoice_number: newInvNumber,
-        client_name: newInv.client_name,
-        billing_email: newInv.billing_email,
-        plan: newInv.plan,
-        payment_method: newInv.payment_method,
-        amount: newInv.amount,
-        status: "paid",
-        issue_date: newInv.issue_date,
-        owner_user_id: user.id,
-        business_id: activeBusiness?.id || null,
-      });
-
-      setInvoices((prev) => [newInv, ...prev]);
-
       toast({
-        title: "Tier Activated Successfully!",
-        description: `You are now authorized on the ${selectedPlanKey.toUpperCase()} tier.`,
+        title: "Switched to Free Tier",
+        description: "Your workspace has been switched to the Free tier.",
       });
-
       setUpgradeModalOpen(false);
       await loadSubscriptionData();
     } catch (err: any) {
       toast({
-        title: "Upgrade Failed",
-        description: err?.message || "Could not complete transaction.",
+        title: "Action Failed",
+        description: err?.message || "Could not switch plan.",
         variant: "destructive",
       });
     } finally {
       setUpgradeBusy(false);
+    }
+  };
+
+  const ensureAuthenticatedForUpgrade = useCallback(async (): Promise<boolean> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token || !session?.user) {
+      toast({
+        title: "Authentication Required",
+        description: "Please sign in again before completing checkout.",
+        variant: "destructive",
+      });
+      return false;
+    }
+    return true;
+  }, [toast]);
+
+  const handleUpgradeCheckoutSuccess = async (result: CaptureResult) => {
+    try {
+      localStorage.removeItem("geflow_referral_code");
+    } catch {
+      /* ignore */
+    }
+    const newInv: InvoiceRecord = {
+      id: `inv-${Date.now()}`,
+      invoice_number: result.invoiceNumber || `INV-${(result.orderId || Date.now().toString()).slice(-8).toUpperCase()}`,
+      client_name: fullName || email?.split("@")[0] || "Workspace Owner",
+      billing_email: result.payerEmail || email || "owner@geflowai.com",
+      plan: String(result.plan || selectedPlanKey).toUpperCase(),
+      payment_method: result.method || "PayPal",
+      amount: Number(result.amount || finalUpgradePrice),
+      status: "paid",
+      issue_date: new Date().toISOString().slice(0, 10),
+    };
+    setInvoices((prev) => [newInv, ...prev]);
+
+    toast({
+      title: "Payment Verified & Plan Activated!",
+      description: `Your ${String(result.plan || selectedPlanKey).toUpperCase()} (${result.cycle || selectedCycleForUpgrade}) tier is now active.`,
+    });
+
+    setUpgradeModalOpen(false);
+    await loadSubscriptionData();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("panel:refresh"));
     }
   };
 
@@ -761,9 +1014,14 @@ export const UserSubscription = () => {
         const rawYy = parts[1]?.trim() || "28";
         const yy = rawYy.length === 2 ? `20${rawYy}` : rawYy;
 
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
         const res = await fetch("/api/user/subscription/payment-method", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             userId,
             type: "card",
@@ -804,9 +1062,14 @@ export const UserSubscription = () => {
           setSavingCard(false);
           return;
         }
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
         const res = await fetch("/api/user/subscription/payment-method", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             userId,
             type: "paypal",
@@ -849,8 +1112,11 @@ export const UserSubscription = () => {
     if (!userId) return;
     setRemovingPaymentMethod(true);
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
       const res = await fetch(`/api/user/subscription/payment-method?userId=${encodeURIComponent(userId)}`, {
         method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -919,16 +1185,25 @@ export const UserSubscription = () => {
     }, 400);
   };
 
-  // Cancel subscription
+  // Cancel subscription via authenticated server endpoint
   const handleCancelSub = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) return;
 
-      await supabase
-        .from("profiles")
-        .update({ plan: "free" })
-        .eq("user_id", user.id);
+      const res = await fetch("/api/user/plan", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ plan: "free" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Could not cancel subscription.");
+      }
 
       toast({
         title: "Subscription Cancelled",
@@ -936,10 +1211,10 @@ export const UserSubscription = () => {
       });
       setManageModalOpen(false);
       await loadSubscriptionData();
-    } catch {
+    } catch (e: any) {
       toast({
         title: "Action Failed",
-        description: "Could not cancel subscription.",
+        description: e?.message || "Could not cancel subscription.",
         variant: "destructive",
       });
     }
@@ -952,9 +1227,14 @@ export const UserSubscription = () => {
     if (currentPlanNormalized === "free" || currentPlanNormalized === "lifetime") return;
     setUpdatingUpcomingCycle(true);
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
       const res = await fetch("/api/user/subscription/change-upcoming-cycle", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           userId,
           upcomingCycle: newCycle,
@@ -993,16 +1273,16 @@ export const UserSubscription = () => {
         {/* EXPIRY & RENEWAL NOTIFICATION SYSTEM (AUTO-SYNCED)                        */}
         {/* ========================================================================= */}
         {!expiryNotificationDismissed && (isNearExpiry || (isAdminManualPlan && !paymentCard && currentPlanNormalized !== "free")) && (
-          <div className={`p-4 sm:p-5 rounded-2xl text-xs flex flex-col md:flex-row md:items-center justify-between gap-4 border shadow-xs ${
+          <div className={`glass-card animate-enter p-4 sm:p-5 rounded-2xl text-xs flex flex-col md:flex-row md:items-center justify-between gap-4 border ${
             !paymentCard
-              ? "bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
-              : "bg-sky-500/10 border-sky-500/30 text-sky-950 dark:text-sky-200"
+              ? "card-glow-amber bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
+              : "card-glow-sky bg-sky-500/10 border-sky-500/30 text-sky-950 dark:text-sky-200"
           }`}>
             <div className="flex items-start sm:items-center gap-3">
               <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 font-bold ${
                 !paymentCard
                   ? "bg-amber-500 text-slate-950 shadow-sm"
-                  : "bg-sky-500 text-slate-950 shadow-sm"
+                  : "bg-sky-500 text-white shadow-sm"
               }`}>
                 {!paymentCard ? <ShieldAlert className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
               </div>
@@ -1042,7 +1322,7 @@ export const UserSubscription = () => {
                 <Button
                   size="sm"
                   onClick={() => setCardModalOpen(true)}
-                  className="h-9 px-3.5 text-xs font-extrabold rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs gap-1.5"
+                  className="cta-btn h-9 px-3.5 text-xs font-extrabold rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white border-0 gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5 stroke-[2.5]" /> Add Payment Method
                 </Button>
@@ -1053,7 +1333,7 @@ export const UserSubscription = () => {
                 variant="outline"
                 onClick={handleSendRenewalReminder}
                 disabled={reminderSending}
-                className="h-9 px-3 text-xs font-bold rounded-xl border-border/80 hover:bg-muted gap-1.5"
+                className="cta-btn-outline h-9 px-3 text-xs font-bold rounded-xl gap-1.5"
                 title="Send a renewal reminder email and notification to your account"
               >
                 {reminderSending ? (
@@ -1081,12 +1361,12 @@ export const UserSubscription = () => {
         {/* ========================================================================= */}
         {/* TOP ACTIVE SUBSCRIPTION BANNER CARD                                       */}
         {/* ========================================================================= */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-card border border-border/80 shadow-xs relative overflow-hidden">
+        <div className="premium-card card-glow-multi animate-enter stagger-1 p-6 sm:p-8 rounded-3xl relative overflow-hidden group">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             {/* Left Side: Plan Info & Limits */}
             <div className="flex-1 space-y-4">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-purple-500/10 dark:bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0 border border-purple-500/20">
+                <div className="w-12 h-12 rounded-2xl bg-purple-500/10 dark:bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0 border border-purple-500/20 group-hover:scale-110 transition-transform">
                   <Crown className="w-6 h-6 stroke-[2.2]" />
                 </div>
                 <div>
@@ -1118,7 +1398,7 @@ export const UserSubscription = () => {
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <Button
                   onClick={() => openUpgradeModal("premium")}
-                  className="h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-sky-400 hover:bg-sky-500 text-slate-950 shadow-md shadow-sky-400/20 border-0 flex items-center gap-1.5 transition-all active:scale-[0.98]"
+                  className="cta-btn h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center gap-1.5"
                 >
                   <ArrowUpRight className="w-4 h-4 stroke-[2.5]" /> Upgrade Plan
                 </Button>
@@ -1126,7 +1406,7 @@ export const UserSubscription = () => {
                 <Button
                   variant="outline"
                   onClick={() => setManageModalOpen(true)}
-                  className="h-11 px-5 rounded-2xl text-xs font-bold text-foreground border-border/80 hover:bg-muted/60 transition-colors"
+                  className="cta-btn-outline h-11 px-5 rounded-2xl text-xs font-bold text-foreground"
                 >
                   Manage Subscription
                 </Button>
@@ -1186,7 +1466,7 @@ export const UserSubscription = () => {
         {/* SECTION: UPCOMING PLAN RENEWAL & BILLING CYCLE MANAGEMENT                 */}
         {/* ========================================================================= */}
         {currentPlanNormalized !== "free" && currentPlanNormalized !== "lifetime" && activeSub?.cycle !== "lifetime" && (
-          <div className="p-5 sm:p-6 rounded-3xl bg-card border border-border/80 shadow-xs space-y-4">
+          <div className="glass-card card-glow-sky animate-enter stagger-2 p-5 sm:p-6 rounded-3xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0 border border-sky-500/20">
@@ -1204,7 +1484,7 @@ export const UserSubscription = () => {
 
               {/* Cycle Status Badge */}
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
                   NEXT BILLING: {activeSub?.cycle === "yearly" ? "YEARLY PLAN" : "MONTHLY PLAN"}
                 </span>
               </div>
@@ -1230,13 +1510,13 @@ export const UserSubscription = () => {
                   onClick={() => handleChangeUpcomingCycle("monthly")}
                   className={`h-10 px-4 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
                     activeSub?.cycle === "monthly"
-                      ? "bg-primary text-primary-foreground border-primary shadow-xs cursor-default"
-                      : "bg-card border-border hover:bg-muted text-foreground"
+                      ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white border-sky-500 shadow-sm cursor-default"
+                      : "cta-btn-outline bg-card text-foreground"
                   }`}
                 >
                   <span>Monthly</span>
                   <span className="font-mono text-[10px] opacity-80">
-                    (${planPricing[currentPlanNormalized as "standard" | "premium"]?.monthly || 9.99}/mo)
+                    ({fx(planPricing[currentPlanNormalized as "standard" | "premium"]?.monthly || 9.99)}/mo)
                   </span>
                   {activeSub?.cycle === "monthly" && <Check className="w-3.5 h-3.5" />}
                 </button>
@@ -1247,13 +1527,13 @@ export const UserSubscription = () => {
                   onClick={() => handleChangeUpcomingCycle("yearly")}
                   className={`h-10 px-4 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
                     activeSub?.cycle === "yearly"
-                      ? "bg-primary text-primary-foreground border-primary shadow-xs cursor-default"
-                      : "bg-card border-border hover:bg-muted text-foreground"
+                      ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white border-sky-500 shadow-sm cursor-default"
+                      : "cta-btn-outline bg-card text-foreground"
                   }`}
                 >
                   <span>Yearly</span>
                   <span className="font-mono text-[10px] opacity-80">
-                    (${planPricing[currentPlanNormalized as "standard" | "premium"]?.yearly || 99.9}/yr)
+                    ({fx(planPricing[currentPlanNormalized as "standard" | "premium"]?.yearly || 99.9)}/yr)
                   </span>
                   <span className="px-1 py-0.2 rounded text-[9px] font-black bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
                     -20%
@@ -1269,7 +1549,7 @@ export const UserSubscription = () => {
               <span>
                 <strong>Automatic Renewal Guarantee:</strong> If unchanged, your workspace automatically renews on the current{" "}
                 <strong className="text-foreground uppercase">{activeSub?.cycle === "yearly" ? "Yearly" : "Monthly"}</strong> cycle at{" "}
-                <strong className="text-foreground">${currentRenewalRate.toFixed(2)}</strong> on{" "}
+                <strong className="text-foreground">{fx(currentRenewalRate)}</strong> on{" "}
                 <strong className="text-foreground">{nextAuditDate}</strong>.
               </span>
             </div>
@@ -1338,14 +1618,14 @@ export const UserSubscription = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
             {/* 1. FREE PLAN */}
             <div
-              className={`p-6 sm:p-7 rounded-3xl bg-card border flex flex-col justify-between transition-all ${
+              className={`premium-card card-glow-sky animate-enter stagger-1 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
                 currentPlanNormalized === "free"
-                  ? "border-sky-500/60 ring-2 ring-sky-500/20 shadow-md"
-                  : "border-border/80 hover:border-border"
+                  ? "border-sky-500/60 ring-2 ring-sky-500/20"
+                  : ""
               }`}
             >
               <div className="space-y-5">
-                <div className="w-12 h-12 rounded-2xl bg-slate-500/10 text-slate-500 flex items-center justify-center border border-slate-500/20">
+                <div className="w-12 h-12 rounded-2xl bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center border border-slate-500/20 group-hover:scale-110 transition-transform">
                   <Box className="w-6 h-6" />
                 </div>
                 <div>
@@ -1399,7 +1679,7 @@ export const UserSubscription = () => {
                   className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
                     currentPlanNormalized === "free"
                       ? "border-border text-muted-foreground cursor-default"
-                      : "bg-sky-400 hover:bg-sky-500 text-slate-950 shadow-md shadow-sky-400/20 border-0"
+                      : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                   }`}
                 >
                   {currentPlanNormalized === "free" ? "ACTIVE TIER" : "SWITCH TO FREE"}
@@ -1409,14 +1689,14 @@ export const UserSubscription = () => {
 
             {/* 2. STANDARD PLAN */}
             <div
-              className={`p-6 sm:p-7 rounded-3xl bg-card border flex flex-col justify-between transition-all ${
+              className={`premium-card card-glow-indigo animate-enter stagger-2 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
                 currentPlanNormalized === "standard"
-                  ? "border-sky-500/60 ring-2 ring-sky-500/20 shadow-md"
-                  : "border-border/80 hover:border-border"
+                  ? "border-sky-500/60 ring-2 ring-sky-500/20"
+                  : ""
               }`}
             >
               <div className="space-y-5">
-                <div className="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center border border-sky-500/20">
+                <div className="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center border border-sky-500/20 group-hover:scale-110 transition-transform">
                   <Zap className="w-6 h-6" />
                 </div>
                 <div>
@@ -1428,7 +1708,7 @@ export const UserSubscription = () => {
 
                 <div className="flex items-baseline gap-1">
                   <span className="text-3xl sm:text-4xl font-black text-foreground">
-                    ${billingCycle === "lifetime" ? priceOf("standard", "lifetime", 199.99).toFixed(2) : billingCycle === "yearly" ? planPricing.standard.yearly.toFixed(2) : planPricing.standard.monthly.toFixed(2)}
+                    {fx(billingCycle === "lifetime" ? priceOf("standard", "lifetime", 199.99) : billingCycle === "yearly" ? planPricing.standard.yearly : planPricing.standard.monthly)}
                   </span>
                   <span className="text-xs font-bold text-muted-foreground uppercase">
                     {billingCycle === "lifetime" ? "ONE-TIME" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
@@ -1475,7 +1755,7 @@ export const UserSubscription = () => {
                     currentPlanNormalized === "lifetime" ||
                     (currentPlanNormalized === "standard" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime"))
                       ? "border-border bg-muted/60 text-muted-foreground cursor-default"
-                      : "bg-sky-400 hover:bg-sky-500 text-slate-950 shadow-md shadow-sky-400/20 border-0 flex items-center justify-center gap-1.5"
+                      : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center justify-center gap-1.5"
                   }`}
                 >
                   {currentPlanNormalized === "lifetime" ? (
@@ -1493,14 +1773,14 @@ export const UserSubscription = () => {
 
             {/* 3. PREMIUM PLAN */}
             <div
-              className={`p-6 sm:p-7 rounded-3xl bg-card border flex flex-col justify-between transition-all ${
+              className={`premium-card card-glow-violet animate-enter stagger-3 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
                 currentPlanNormalized === "premium"
-                  ? "border-purple-500/60 ring-2 ring-purple-500/20 shadow-md"
-                  : "border-border/80 hover:border-border"
+                  ? "border-purple-500/60 ring-2 ring-purple-500/20"
+                  : ""
               }`}
             >
               <div className="space-y-5">
-                <div className="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20">
+                <div className="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20 group-hover:scale-110 transition-transform">
                   <Crown className="w-6 h-6" />
                 </div>
                 <div>
@@ -1512,7 +1792,7 @@ export const UserSubscription = () => {
 
                 <div className="flex items-baseline gap-1">
                   <span className="text-3xl sm:text-4xl font-black text-foreground">
-                    ${billingCycle === "lifetime" ? priceOf("premium", "lifetime", 349.99).toFixed(2) : billingCycle === "yearly" ? planPricing.premium.yearly.toFixed(2) : planPricing.premium.monthly.toFixed(2)}
+                    {fx(billingCycle === "lifetime" ? priceOf("premium", "lifetime", 349.99) : billingCycle === "yearly" ? planPricing.premium.yearly : planPricing.premium.monthly)}
                   </span>
                   <span className="text-xs font-bold text-muted-foreground uppercase">
                     {billingCycle === "lifetime" ? "ONE-TIME" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
@@ -1555,7 +1835,7 @@ export const UserSubscription = () => {
                   className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
                     currentPlanNormalized === "premium" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime")
                       ? "border-border bg-muted/60 text-muted-foreground cursor-default"
-                      : "bg-sky-400 hover:bg-sky-500 text-slate-950 shadow-md shadow-sky-400/20 border-0 flex items-center justify-center gap-1.5"
+                      : "cta-btn bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white border-0 flex items-center justify-center gap-1.5"
                   }`}
                 >
                   {currentPlanNormalized === "premium" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime") ? (
@@ -1574,7 +1854,7 @@ export const UserSubscription = () => {
         {/* ========================================================================= */}
         {/* DETAILED INFRASTRUCTURE COMPARISON TABLE                                  */}
         {/* ========================================================================= */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-card border border-border/80 shadow-xs overflow-hidden space-y-4">
+        <div className="premium-card card-glow-sky animate-enter p-6 sm:p-8 rounded-3xl overflow-hidden space-y-4">
           <div className="pb-3 border-b border-border/60">
             <h3 className="text-lg font-bold text-foreground">Infrastructure Comparison</h3>
             <p className="text-xs text-muted-foreground">
@@ -1673,7 +1953,7 @@ export const UserSubscription = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* LEFT: AUTHORIZED GATEWAY */}
-          <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs flex flex-col justify-between space-y-5">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-6 sm:p-7 rounded-3xl flex flex-col justify-between space-y-5">
             <div className="space-y-4">
               <div className="flex items-center gap-2.5">
                 <CreditCard className="w-5 h-5 text-sky-500" />
@@ -1701,7 +1981,7 @@ export const UserSubscription = () => {
                   </div>
                   <Button
                     onClick={() => setCardModalOpen(true)}
-                    className="h-8 px-3.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs shrink-0 gap-1.5"
+                    className="cta-btn h-8 px-3.5 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white border-0 shrink-0 gap-1.5"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add Payment Method
                   </Button>
@@ -1805,18 +2085,26 @@ export const UserSubscription = () => {
             <Button
               variant="outline"
               onClick={() => setCardModalOpen(true)}
-              className="w-full h-11 rounded-2xl border-dashed border-border/80 hover:border-sky-500/60 hover:bg-sky-500/5 text-xs font-bold text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5 transition-colors"
+              className="cta-btn-outline w-full h-11 rounded-2xl border-dashed text-xs font-bold text-foreground flex items-center justify-center gap-1.5"
             >
               <Plus className="w-4 h-4" /> {paymentCard ? "LINK OR REPLACE PAYMENT METHOD" : "ADD PERSONAL PAYMENT METHOD"}
             </Button>
           </div>
 
           {/* RIGHT: RECENT AUDIT HISTORY (INVOICES) */}
-          <div className="p-6 sm:p-7 rounded-3xl bg-card border border-border/80 shadow-xs flex flex-col justify-between space-y-4">
+          <div className="glass-card card-glow-violet animate-enter stagger-2 p-6 sm:p-7 rounded-3xl flex flex-col justify-between space-y-4">
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <FileText className="w-5 h-5 text-purple-400" />
+                  {settings?.invoice_branding?.include_branding !== false && settings?.logo_url ? (
+                    <img
+                      src={settings.logo_url}
+                      alt={settings?.app_name || "Brand Logo"}
+                      className="h-6 max-w-[90px] object-contain rounded-md"
+                    />
+                  ) : (
+                    <FileText className="w-5 h-5 text-purple-400" />
+                  )}
                   <h3 className="text-base font-bold text-foreground">Recent Audit History</h3>
                 </div>
                 <span className="text-[10px] font-bold text-muted-foreground uppercase">
@@ -1827,20 +2115,33 @@ export const UserSubscription = () => {
               {/* Invoices List */}
               <div className="space-y-2.5 divide-y divide-border/30 max-h-56 overflow-y-auto pr-1">
                 {loadingInvoices ? (
-                  <div className="py-8 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-sky-500" /> Loading receipts...
+                  <div className="space-y-3 py-2">
+                    {Array.from({ length: 3 }).map((_, i) => (
+                      <div key={i} className="flex items-center justify-between gap-3 py-1">
+                        <div className="flex items-center gap-3">
+                          <Skeleton className="w-8 h-8 rounded-xl shrink-0" />
+                          <div className="space-y-1">
+                            <Skeleton className="h-3.5 w-24" />
+                            <Skeleton className="h-2.5 w-16" />
+                          </div>
+                        </div>
+                        <Skeleton className="h-4 w-14" />
+                      </div>
+                    ))}
                   </div>
                 ) : invoices.length === 0 ? (
                   <p className="text-xs text-muted-foreground py-6 text-center">No invoices on record.</p>
                 ) : (
-                  invoices.slice(0, 3).map((inv) => (
+                  invoices.slice(0, 5).map((inv) => {
+                    const displayInvNum = formatBrandedInvoiceNumber(inv.invoice_number, settings?.invoice_prefix);
+                    return (
                     <div key={inv.id} className="pt-2.5 first:pt-0 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
                           <FileText className="w-4 h-4" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-foreground">{inv.invoice_number}</p>
+                          <p className="text-xs font-bold text-foreground">{displayInvNum}</p>
                           <p className="text-[10px] text-muted-foreground uppercase">
                             {new Date(inv.issue_date).toLocaleDateString("en-US", {
                               month: "short",
@@ -1868,7 +2169,7 @@ export const UserSubscription = () => {
                         </button>
                       </div>
                     </div>
-                  ))
+                  );})
                 )}
               </div>
             </div>
@@ -1877,10 +2178,10 @@ export const UserSubscription = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* UPGRADE / CHECKOUT CONFIRMATION MODAL                                     */}
+      {/* UPGRADE / CHECKOUT CONFIRMATION MODAL (VERIFIED PAYMENT REQUIRED)         */}
       {/* ========================================================================= */}
       <Dialog open={upgradeModalOpen} onOpenChange={setUpgradeModalOpen}>
-        <DialogContent className="max-w-md p-6 sm:p-7 rounded-3xl">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-6 sm:p-7 rounded-3xl">
           <DialogHeader>
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-sky-400/15 text-sky-500 flex items-center justify-center shrink-0">
@@ -1888,10 +2189,12 @@ export const UserSubscription = () => {
               </div>
               <div>
                 <DialogTitle className="text-xl sm:text-2xl font-bold tracking-tight text-foreground capitalize">
-                  Activate {selectedPlanKey} Tier
+                  {selectedPlanKey === "free" ? "Switch to Free Tier" : `Checkout • ${selectedPlanKey} Plan`}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                  Confirm architectural authorization and billing parameters.
+                  {selectedPlanKey === "free"
+                    ? "Revert your workspace to the complimentary Free tier."
+                    : "Complete secure Card or PayPal checkout to unlock your upgraded plan."}
                 </DialogDescription>
               </div>
             </div>
@@ -1899,57 +2202,47 @@ export const UserSubscription = () => {
 
           <div className="space-y-4 pt-3 text-xs">
             {/* Cycle Selector */}
-            <div>
-              <label className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground block mb-1.5">
-                BILLING FREQUENCY
-              </label>
-              <div className={`grid ${selectedPlanKey === "free" ? "grid-cols-2" : "grid-cols-1 sm:grid-cols-3"} gap-2`}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCycleForUpgrade("monthly")}
-                  className={`p-2.5 sm:p-3 rounded-2xl border text-left transition-all ${
-                    selectedCycleForUpgrade === "monthly"
-                      ? "border-sky-500 bg-sky-500/5 text-foreground font-bold"
-                      : "border-border/80 text-muted-foreground hover:border-border"
-                  }`}
-                >
-                  <p className="text-xs">Monthly</p>
-                  <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
-                    $
-                    {selectedPlanKey === "premium"
-                      ? planPricing.premium.monthly
-                      : selectedPlanKey === "standard"
-                      ? planPricing.standard.monthly
-                      : 0}
-                    /mo
-                  </p>
-                </button>
+            {selectedPlanKey !== "free" && (
+              <div>
+                <label className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground block mb-1.5">
+                  BILLING FREQUENCY
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCycleForUpgrade("monthly")}
+                    className={`p-2.5 sm:p-3 rounded-2xl border text-left transition-all ${
+                      selectedCycleForUpgrade === "monthly"
+                        ? "border-sky-500 bg-sky-500/5 text-foreground font-bold"
+                        : "border-border/80 text-muted-foreground hover:border-border"
+                    }`}
+                  >
+                    <p className="text-xs">Monthly</p>
+                    <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
+                      {fx(selectedPlanKey === "premium" ? planPricing.premium.monthly : planPricing.standard.monthly)}
+                      /mo
+                    </p>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedCycleForUpgrade("yearly")}
-                  className={`p-2.5 sm:p-3 rounded-2xl border text-left transition-all ${
-                    selectedCycleForUpgrade === "yearly"
-                      ? "border-sky-500 bg-sky-500/5 text-foreground font-bold"
-                      : "border-border/80 text-muted-foreground hover:border-border"
-                  }`}
-                >
-                  <p className="text-xs flex items-center justify-between">
-                    <span>Yearly</span>
-                    <span className="text-[9px] font-black text-emerald-500">-20%</span>
-                  </p>
-                  <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
-                    $
-                    {selectedPlanKey === "premium"
-                      ? planPricing.premium.yearly
-                      : selectedPlanKey === "standard"
-                      ? planPricing.standard.yearly
-                      : 0}
-                    /yr
-                  </p>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCycleForUpgrade("yearly")}
+                    className={`p-2.5 sm:p-3 rounded-2xl border text-left transition-all ${
+                      selectedCycleForUpgrade === "yearly"
+                        ? "border-sky-500 bg-sky-500/5 text-foreground font-bold"
+                        : "border-border/80 text-muted-foreground hover:border-border"
+                    }`}
+                  >
+                    <p className="text-xs flex items-center justify-between">
+                      <span>Yearly</span>
+                      <span className="text-[9px] font-black text-emerald-500">-20%</span>
+                    </p>
+                    <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
+                      {fx(selectedPlanKey === "premium" ? planPricing.premium.yearly : planPricing.standard.yearly)}
+                      /yr
+                    </p>
+                  </button>
 
-                {selectedPlanKey !== "free" && (
                   <button
                     type="button"
                     onClick={() => setSelectedCycleForUpgrade("lifetime")}
@@ -1964,116 +2257,281 @@ export const UserSubscription = () => {
                       <span className="text-[9px] font-black text-amber-500">DEAL</span>
                     </p>
                     <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
-                      ${priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 199.99 : 349.99).toFixed(2)}
+                      {fx(priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 199.99 : 349.99))}
                     </p>
                   </button>
-                )}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Coupon Field */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
-                  PROMOTIONAL COUPON
-                </label>
-                {couponApplied && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCouponApplied(false);
-                      setAppliedCouponData(null);
-                      setCouponDiscount(0);
-                      setCouponCode("");
-                    }}
-                    className="text-[10px] text-muted-foreground hover:text-destructive underline cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <Input
-                  value={couponCode}
-                  onChange={(e) => {
-                    setCouponCode(e.target.value);
-                    if (couponApplied) {
-                      setCouponApplied(false);
-                      setAppliedCouponData(null);
-                      setCouponDiscount(0);
-                    }
-                  }}
-                  placeholder="Enter discount code"
-                  className="h-11 rounded-2xl uppercase tracking-wider text-xs font-mono font-bold"
-                  disabled={couponApplied}
-                />
-                <Button
-                  type="button"
-                  onClick={() => handleApplyCoupon()}
-                  disabled={validatingCoupon || couponApplied || !couponCode.trim()}
-                  variant="outline"
-                  className="h-11 px-4 rounded-2xl text-xs font-bold shrink-0"
-                >
-                  {validatingCoupon ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : couponApplied ? "Applied ✓" : "Apply"}
-                </Button>
-              </div>
-            </div>
+            {/* Coupon & Referral Fields (paid plans only) */}
+            {selectedPlanKey !== "free" && (
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                      PROMOTIONAL COUPON
+                    </label>
+                    {couponApplied && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCouponApplied(false);
+                          setAppliedCouponData(null);
+                          setCouponDiscount(0);
+                          setCouponCode("");
+                        }}
+                        className="text-[10px] text-muted-foreground hover:text-destructive underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      value={couponCode}
+                      onChange={(e) => {
+                        setCouponCode(e.target.value);
+                        if (couponApplied) {
+                          setCouponApplied(false);
+                          setAppliedCouponData(null);
+                          setCouponDiscount(0);
+                        }
+                      }}
+                      placeholder="Enter discount code"
+                      className="h-10 rounded-2xl uppercase tracking-wider text-xs font-mono font-bold"
+                      disabled={couponApplied}
+                    />
+                    <Button
+                      type="button"
+                      onClick={() => handleApplyCoupon()}
+                      disabled={validatingCoupon || couponApplied || !couponCode.trim()}
+                      variant="outline"
+                      className="h-10 px-4 rounded-2xl text-xs font-bold shrink-0"
+                    >
+                      {validatingCoupon ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : couponApplied ? "Applied ✓" : "Apply"}
+                    </Button>
+                  </div>
+                </div>
 
-            {/* Payment Method Preview */}
-            <div className="p-3.5 rounded-2xl bg-muted/40 border border-border/70 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                {paymentCard?.type === "paypal" ? (
-                  <Wallet className="w-4 h-4 text-sky-500" />
-                ) : (
-                  <CreditCard className="w-4 h-4 text-sky-500" />
-                )}
-                <span className="font-bold text-foreground text-xs">
-                  {paymentCard
-                    ? paymentCard.type === "paypal"
-                      ? `PayPal (${paymentCard.paypalEmail})`
-                      : `${paymentCard.brand || "Card"} •••• ${paymentCard.last4}`
-                    : "No payment method linked yet"}
-                </span>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                      REFERRAL CODE (OPTIONAL)
+                    </label>
+                    {upgradeReferralApplied && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          userRemovedReferralRef.current = true;
+                          setUpgradeReferralApplied(null);
+                          setUpgradeReferralCode("");
+                          setUpgradeReferralError("");
+                          try {
+                            localStorage.removeItem("geflow_referral_code");
+                          } catch {
+                            /* ignore */
+                          }
+                        }}
+                        className="text-[10px] text-muted-foreground hover:text-destructive underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      value={upgradeReferralCode}
+                      onChange={(e) => {
+                        setUpgradeReferralCode(e.target.value.toUpperCase());
+                        setUpgradeReferralError("");
+                        if (upgradeReferralApplied) setUpgradeReferralApplied(null);
+                      }}
+                      placeholder="GEF-XXXX"
+                      className="h-10 rounded-2xl uppercase tracking-wider text-xs font-mono font-bold"
+                    />
+                    <Button
+                      type="button"
+                      onClick={() => handleApplyUpgradeReferral()}
+                      disabled={validatingReferral || !upgradeReferralCode.trim()}
+                      variant="outline"
+                      className="h-10 px-4 rounded-2xl text-xs font-bold shrink-0"
+                    >
+                      {validatingReferral ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : upgradeReferralApplied ? "Verified ✓" : "Apply"}
+                    </Button>
+                  </div>
+                  {upgradeReferralError && (
+                    <div className="mt-1 space-y-1">
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400">{upgradeReferralError}</p>
+                      {couponApplied && upgradeReferralCode.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const codeToUse = upgradeReferralCode.trim().toUpperCase();
+                            setCouponApplied(false);
+                            setAppliedCouponData(null);
+                            setCouponDiscount(0);
+                            setCouponCode("");
+                            userRemovedReferralRef.current = false;
+                            setTimeout(() => handleApplyUpgradeReferral(codeToUse, selectedPlanKey, selectedCycleForUpgrade, false), 60);
+                          }}
+                          className="text-[11px] font-semibold text-primary underline cursor-pointer"
+                        >
+                          Remove coupon & apply referral instead
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setUpgradeModalOpen(false);
-                  setCardModalOpen(true);
-                }}
-                className="text-[11px] font-bold text-sky-500 hover:underline"
-              >
-                {paymentCard ? "Change" : "Add Method"}
-              </button>
-            </div>
+            )}
 
             {/* Price Summary */}
             <div className="p-4 rounded-2xl bg-sky-500/5 border border-sky-500/20 space-y-1.5">
               <div className="flex justify-between text-muted-foreground">
                 <span>Subtotal</span>
-                <span>${rawUpgradePrice.toFixed(2)}</span>
+                <span>{fx(rawUpgradePrice)}</span>
               </div>
               {couponApplied && appliedCouponData && (
                 <div className="flex justify-between text-emerald-500 font-bold">
-                  <span>Discount ({appliedCouponData.label})</span>
-                  <span>-${calculatedDiscountAmount.toFixed(2)}</span>
+                  <span>Coupon ({appliedCouponData.label})</span>
+                  <span>-{fx(calculatedDiscountAmount)}</span>
+                </div>
+              )}
+              {!couponApplied && upgradeReferralApplied && calculatedDiscountAmount > 0 && (
+                <div className="flex justify-between text-emerald-500 font-bold">
+                  <span>Referral ({upgradeReferralApplied.code})</span>
+                  <span>-{fx(calculatedDiscountAmount)}</span>
                 </div>
               )}
               <div className="flex justify-between font-bold text-sm text-foreground pt-1.5 border-t border-sky-500/20">
                 <span>Total Due Now</span>
                 <span className="text-base text-sky-400 font-black">
-                  ${finalUpgradePrice.toFixed(2)}
+                  {fx(finalUpgradePrice)}
                 </span>
               </div>
             </div>
 
-            <Button
-              onClick={handleConfirmUpgrade}
-              disabled={upgradeBusy}
-              className="w-full h-12 rounded-2xl bg-sky-400 hover:bg-sky-500 text-slate-950 font-bold text-sm shadow-md shadow-sky-400/20 transition-all active:scale-[0.99] border-0"
-            >
-              {upgradeBusy ? "Authorizing Network..." : "Authorize & Activate Tier"}
-            </Button>
+            {selectedPlanKey === "free" ? (
+              <Button
+                onClick={handleDowngradeToFree}
+                disabled={upgradeBusy}
+                className="cta-btn w-full h-12 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm border-0"
+              >
+                {upgradeBusy ? "Updating Plan..." : "Confirm Switch to Free Tier"}
+              </Button>
+            ) : gatewaysLoading ? (
+              <div className="py-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin text-sky-500" />
+                <span>Checking payment gateway...</span>
+              </div>
+            ) : !stripeEnabled && !stripePublishableKey && !paypalClientId ? (
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs">
+                {stripeConfigReason || paypalConfigReason || "Online checkout gateway is not currently enabled. Paid plans cannot be activated without verified payment."}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 p-1 bg-muted/60 rounded-2xl border border-border/70">
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeCheckoutTab("card")}
+                    className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all ${
+                      upgradeCheckoutTab === "card"
+                        ? "bg-card text-foreground shadow-xs border border-border/80"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <CreditCard className="w-4 h-4 text-sky-500" />
+                    <span>PAY WITH CARD</span>
+                    {stripeEnabled && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 font-extrabold">
+                        STRIPE
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUpgradeCheckoutTab("paypal")}
+                    className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-extrabold tracking-wider transition-all ${
+                      upgradeCheckoutTab === "paypal"
+                        ? "bg-card text-foreground shadow-xs border border-border/80"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Wallet className="w-4 h-4 text-sky-500" />
+                    <span>PAY WITH PAYPAL</span>
+                  </button>
+                </div>
+
+                {upgradeCheckoutTab === "card" && stripeEnabled ? (
+                  stripePublishableKey ? (
+                    <StripeCardSection
+                      publishableKey={stripePublishableKey}
+                      plan={selectedPlanKey}
+                      cycle={selectedCycleForUpgrade}
+                      amount={finalUpgradePrice}
+                      couponCode={couponApplied && appliedCouponData ? appliedCouponData.code : null}
+                      referralCode={!couponApplied ? (upgradeReferralApplied?.code || upgradeReferralCode.trim() || null) : null}
+                      email={email || undefined}
+                      fullName={fullName || undefined}
+                      ensureAuth={ensureAuthenticatedForUpgrade}
+                      onSuccess={handleUpgradeCheckoutSuccess}
+                      ctaLabel={selectedCycleForUpgrade === "lifetime" ? "COMPLETE LIFETIME PURCHASE" : "COMPLETE UPGRADE PAYMENT"}
+                      priceLabel={fx(finalUpgradePrice)}
+                    />
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs">
+                      {stripeConfigReason || "Stripe card checkout is enabled in Admin → Payment Settings, waiting for valid Publishable & Secret keys."}
+                    </div>
+                  )
+                ) : paypalClientId ? (
+                  <PayPalScriptProvider
+                    key={paypalClientId}
+                    options={{
+                      clientId: paypalClientId,
+                      currency: "USD",
+                      intent: "capture",
+                      components: paypalCardFieldsSupported ? "buttons,card-fields" : "buttons",
+                    }}
+                  >
+                    {upgradeCheckoutTab === "card" ? (
+                      <PayPalCardSection
+                        plan={selectedPlanKey}
+                        cycle={selectedCycleForUpgrade}
+                        amount={finalUpgradePrice}
+                        couponCode={couponApplied && appliedCouponData ? appliedCouponData.code : null}
+                        referralCode={!couponApplied ? (upgradeReferralApplied?.code || upgradeReferralCode.trim() || null) : null}
+                        email={email || undefined}
+                        fullName={fullName || undefined}
+                        ensureAuth={ensureAuthenticatedForUpgrade}
+                        onSuccess={handleUpgradeCheckoutSuccess}
+                        ctaLabel={selectedCycleForUpgrade === "lifetime" ? "COMPLETE LIFETIME PURCHASE" : "COMPLETE UPGRADE PAYMENT"}
+                        priceLabel={fx(finalUpgradePrice)}
+                      />
+                    ) : (
+                      <PayPalWalletSection
+                        plan={selectedPlanKey}
+                        cycle={selectedCycleForUpgrade}
+                        amount={finalUpgradePrice}
+                        couponCode={couponApplied && appliedCouponData ? appliedCouponData.code : null}
+                        referralCode={!couponApplied ? (upgradeReferralApplied?.code || upgradeReferralCode.trim() || null) : null}
+                        email={email || undefined}
+                        fullName={fullName || undefined}
+                        payerEmail={email || undefined}
+                        ensureAuth={ensureAuthenticatedForUpgrade}
+                        onSuccess={handleUpgradeCheckoutSuccess}
+                        ctaLabel={selectedCycleForUpgrade === "lifetime" ? "PAY LIFETIME WITH PAYPAL" : "PAY WITH PAYPAL"}
+                        priceLabel={fx(finalUpgradePrice)}
+                      />
+                    )}
+                  </PayPalScriptProvider>
+                ) : (
+                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs">
+                    {paypalConfigReason || "PayPal checkout is currently disabled. Please switch to Pay with Card."}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -2125,7 +2583,7 @@ export const UserSubscription = () => {
             <Button
               onClick={handleSaveManage}
               disabled={savingManage}
-              className="w-full h-11 rounded-2xl bg-sky-400 hover:bg-sky-500 text-slate-950 font-bold text-xs shadow-md border-0"
+              className="cta-btn w-full h-11 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0"
             >
               {savingManage ? "Saving..." : "Save Preferences"}
             </Button>
@@ -2319,7 +2777,7 @@ export const UserSubscription = () => {
             <Button
               type="submit"
               disabled={savingCard}
-              className="w-full h-11 rounded-2xl bg-sky-400 hover:bg-sky-500 text-slate-950 font-bold text-xs shadow-md border-0 mt-2 gap-2"
+              className="cta-btn w-full h-11 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0 mt-2 gap-2"
             >
               {savingCard ? (
                 <>

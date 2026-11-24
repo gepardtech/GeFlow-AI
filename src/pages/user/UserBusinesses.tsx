@@ -329,11 +329,11 @@ const UserBusinesses = () => {
                 setWizardOpen(true);
               }
             }}
-            className="h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-sky-400 hover:bg-sky-500 text-slate-950 shadow-md shadow-sky-500/20 border-0 shrink-0 gap-2 transition-transform active:scale-[0.98]"
+            className="cta-btn h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white shadow-md shadow-sky-500/25 border-0 shrink-0 gap-2"
           >
             {isBranchLimitReached ? (
               <>
-                <Lock className="w-4 h-4 stroke-[2.5] text-slate-950" /> Branch Limit Reached
+                <Lock className="w-4 h-4 stroke-[2.5]" /> Branch Limit Reached
               </>
             ) : (
               <>
@@ -421,7 +421,7 @@ const UserBusinesses = () => {
           </div>
         ) : filteredBusinesses.length === 0 ? (
           /* Empty State */
-          <div className="p-12 text-center rounded-3xl bg-card border border-dashed border-border space-y-4">
+          <div className="glass-card card-glow-sky animate-enter p-12 text-center rounded-3xl border-dashed space-y-4">
             <div className="w-16 h-16 rounded-3xl bg-sky-500/10 text-sky-500 mx-auto flex items-center justify-center">
               <Building2 className="w-8 h-8" />
             </div>
@@ -435,14 +435,14 @@ const UserBusinesses = () => {
             </div>
             <Button
               onClick={() => setWizardOpen(true)}
-              className="rounded-2xl h-10 px-5 bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-md shadow-sky-500/15"
+              className="cta-btn rounded-2xl h-10 px-5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0"
             >
               <Plus className="w-4 h-4 mr-1.5" /> Create Your First Business
             </Button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pt-2">
-            {filteredBusinesses.map((biz) => {
+            {filteredBusinesses.map((biz, idx) => {
               const isCurrentlyActive = biz.id === activeId;
               const joinedDate = new Date(biz.created_at).toLocaleDateString(undefined, {
                 month: "short",
@@ -450,21 +450,22 @@ const UserBusinesses = () => {
               });
               const cur = (biz.currency || "USD").toUpperCase();
               const sym = currencySymbol(cur);
+              const staggerClass = `stagger-${(idx % 6) + 1}`;
 
               return (
                 <div
                   key={biz.id}
-                  className={`p-6 rounded-3xl bg-card border shadow-xs relative flex flex-col justify-between space-y-5 transition-all group ${
+                  className={`premium-card card-glow-sky animate-enter ${staggerClass} p-6 rounded-3xl relative flex flex-col justify-between space-y-5 group ${
                     isCurrentlyActive
-                      ? "border-sky-500/80 ring-1 ring-sky-500/40 shadow-md shadow-sky-500/5"
-                      : "border-border/80 hover:border-sky-500/40"
+                      ? "border-sky-500/80 ring-1 ring-sky-500/40"
+                      : ""
                   }`}
                 >
                   {/* Top Row: Logo / Icon + Active Badge + 3-Dots Menu */}
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-3">
                       {/* Logo / Avatar */}
-                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-sky-600 text-slate-950 flex items-center justify-center shadow-md shadow-sky-400/20 font-black text-2xl tracking-tighter">
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-md shadow-sky-500/25 font-black text-2xl tracking-tighter group-hover:scale-110 transition-transform">
                         {biz.business_name.charAt(0).toUpperCase()}
                       </div>
 
@@ -625,7 +626,7 @@ const UserBusinesses = () => {
                   <div className="flex items-center gap-2">
                     <Button
                       onClick={() => handleEnterWorkspace(biz)}
-                      className="flex-1 h-11 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white dark:bg-card dark:hover:bg-muted dark:text-foreground border border-transparent dark:border-border text-xs font-extrabold tracking-wider uppercase flex items-center justify-center gap-2 shadow-xs transition-transform active:scale-[0.98]"
+                      className="cta-btn flex-1 h-11 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-extrabold tracking-wider uppercase flex items-center justify-center gap-2"
                     >
                       {isCurrentlyActive ? "OPEN WORKSPACE" : "SWITCH TO BUSINESS"}{" "}
                       <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -634,7 +635,7 @@ const UserBusinesses = () => {
                     <Button
                       variant="outline"
                       onClick={() => handleOpenEdit(biz)}
-                      className="h-11 px-3.5 rounded-2xl text-xs font-bold"
+                      className="cta-btn-outline h-11 px-3.5 rounded-2xl text-xs font-bold"
                       title="Edit Business"
                     >
                       <Edit2 className="w-4 h-4" />
@@ -650,9 +651,9 @@ const UserBusinesses = () => {
         {/* BOTTOM NETWORK STATS STRIP (3 Cards)                                      */}
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-4">
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs flex items-center justify-between">
+          <div className="glass-card card-glow-emerald animate-enter stagger-1 p-5 rounded-2xl flex items-center justify-between group">
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <RefreshCw className="w-5 h-5" />
               </div>
               <div>
@@ -664,12 +665,12 @@ const UserBusinesses = () => {
                 </p>
               </div>
             </div>
-            <Sparkles className="w-4 h-4 text-muted-foreground/60" />
+            <Sparkles className="w-4 h-4 text-emerald-500/60" />
           </div>
 
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs flex items-center justify-between">
+          <div className="glass-card card-glow-sky animate-enter stagger-2 p-5 rounded-2xl flex items-center justify-between group">
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
@@ -681,12 +682,12 @@ const UserBusinesses = () => {
                 </p>
               </div>
             </div>
-            <Sparkles className="w-4 h-4 text-muted-foreground/60" />
+            <Sparkles className="w-4 h-4 text-sky-500/60" />
           </div>
 
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs flex items-center justify-between">
+          <div className="glass-card card-glow-violet animate-enter stagger-3 p-5 rounded-2xl flex items-center justify-between group">
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <Zap className="w-5 h-5" />
               </div>
               <div>
@@ -698,7 +699,7 @@ const UserBusinesses = () => {
                 </p>
               </div>
             </div>
-            <Sparkles className="w-4 h-4 text-muted-foreground/60" />
+            <Sparkles className="w-4 h-4 text-violet-500/60" />
           </div>
         </div>
       </div>
@@ -784,7 +785,7 @@ const UserBusinesses = () => {
             <Button
               variant="outline"
               onClick={() => setLimitDialogOpen(false)}
-              className="h-11 px-5 rounded-2xl text-xs font-bold"
+              className="cta-btn-outline h-11 px-5 rounded-2xl text-xs font-bold"
             >
               Close
             </Button>
@@ -793,7 +794,7 @@ const UserBusinesses = () => {
                 setLimitDialogOpen(false);
                 navigate("/dashboard/subscription");
               }}
-              className="h-11 px-5 rounded-2xl text-xs font-extrabold bg-sky-500 hover:bg-sky-600 text-white"
+              className="cta-btn h-11 px-5 rounded-2xl text-xs font-extrabold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
             >
               Upgrade Subscription
             </Button>

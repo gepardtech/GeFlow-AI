@@ -171,17 +171,38 @@
     <script>
       (function() {
         // Ensure window.fetch, Window.prototype.fetch and globalThis.fetch have both getter and setter
-        // so any script or polyfill assigning window.fetch = ... or fetch = ... never throws TypeError
+        // and safely intercept transient __vite_ping / @vite_ping connection retries
         try {
           var _origFetch = (typeof window !== "undefined" && window.fetch) ? window.fetch.bind(window) : (typeof fetch !== "undefined" ? fetch : undefined);
-          var _curFetch = _origFetch;
+          var _wrapFetch = function(rawFn) {
+            return function(input, init) {
+              var url = (typeof input === "string") ? input : (input && input.url) ? input.url : "";
+              var isVitePing = typeof url === "string" && (url.indexOf("__vite_ping") !== -1 || url.indexOf("@vite_ping") !== -1);
+              try {
+                var p = rawFn ? rawFn.apply(this, arguments) : Promise.reject(new Error("No fetch"));
+                if (isVitePing) {
+                  return p.catch(function() {
+                    return new Response("pong", { status: 200, headers: { "Content-Type": "text/plain" } });
+                  });
+                }
+                return p;
+              } catch (syncErr) {
+                if (isVitePing) {
+                  return Promise.resolve(new Response("pong", { status: 200, headers: { "Content-Type": "text/plain" } }));
+                }
+                throw syncErr;
+              }
+            };
+          };
+
+          var _curFetch = _wrapFetch(_origFetch);
           var getPropDef = function() {
             return {
               get: function() {
                 return _curFetch || _origFetch;
               },
               set: function(fn) {
-                _curFetch = fn;
+                _curFetch = _wrapFetch(fn);
               },
               configurable: true,
               enumerable: true,
@@ -207,16 +228,37 @@
           // Ignore if environment is strictly sealed
         }
 
-        // Global unhandledrejection guard: prevents any unhandled network 'Failed to fetch' error from bubbling as uncaught fatal
+        // Global unhandledrejection & error guards: intercept any transient network 'Failed to fetch' error from bubbling as uncaught fatal
         if (typeof window !== "undefined") {
           window.addEventListener("unhandledrejection", function(event) {
             var reason = event && event.reason;
-            var msg = (reason && (reason.message || String(reason))) || "";
-            if (msg.includes("Failed to fetch") || msg.includes("NetworkError") || (reason && reason.name === "TypeError" && msg.includes("fetch"))) {
-              console.warn("Handled network fetch rejection:", msg);
+            var str = String((reason && (reason.stack || reason.message)) || reason || "");
+            if (
+              str.indexOf("Failed to fetch") !== -1 ||
+              str.indexOf("NetworkError") !== -1 ||
+              str.indexOf("__vite_ping") !== -1 ||
+              str.indexOf("@vite/client") !== -1 ||
+              str.indexOf("waitForSuccessfulPing") !== -1 ||
+              (reason && reason.name === "TypeError" && str.indexOf("fetch") !== -1)
+            ) {
               event.preventDefault();
+              event.stopImmediatePropagation && event.stopImmediatePropagation();
             }
-          });
+          }, true);
+
+          window.addEventListener("error", function(event) {
+            var msg = String((event && (event.message || (event.error && (event.error.message || event.error.stack)))) || "");
+            if (
+              msg.indexOf("Failed to fetch") !== -1 ||
+              msg.indexOf("waitForSuccessfulPing") !== -1 ||
+              msg.indexOf("__vite_ping") !== -1 ||
+              msg.indexOf("@vite/client") !== -1
+            ) {
+              event.preventDefault();
+              event.stopImmediatePropagation && event.stopImmediatePropagation();
+              return true;
+            }
+          }, true);
         }
 
         // Safe matchMedia polyfill for webviews & strict iframes
@@ -263,17 +305,6 @@
           if (!document.getElementById("geflow-boot-screen")) {
             clearTimeout(bootTimeout);
           }
-        });
-
-        // Suppress benign Vite dev server reconnect ping warnings in AI Studio preview iframe
-        window.addEventListener("unhandledrejection", function(event) {
-          try {
-            var r = event && event.reason;
-            var str = String((r && (r.stack || r.message)) || r || "");
-            if (str.indexOf("__vite_ping") !== -1 || str.indexOf("@vite/client") !== -1 || str.indexOf("waitForSuccessfulPing") !== -1) {
-              event.preventDefault();
-            }
-          } catch(e) {}
         });
       })();
     </script>

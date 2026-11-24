@@ -13,6 +13,7 @@ import { usePricingPlans } from "@/hooks/usePricingPlans";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 import { usePaymentGateways } from "@/hooks/usePaymentGateways";
 import { PayPalCardSection, PayPalWalletSection, CaptureResult } from "@/components/checkout/PayPalPayment";
+import { StripeCardSection } from "@/components/checkout/StripePayment";
 import {
   validateCoupon,
   getPendingCoupon,
@@ -52,7 +53,16 @@ const Checkout = () => {
   const { toast } = useToast();
   const { symbol: sym, taxRate, invoiceNo, price: fx } = useMoney({ scope: "platform" });
   const { priceOf, featuresOf, byKey } = usePricingPlans();
-  const { paypalClientId } = usePaymentGateways();
+  const {
+    paypalEnabled,
+    paypalClientId,
+    loading: gatewaysLoading,
+    paypalCardFieldsSupported,
+    paypalConfigReason,
+    stripeEnabled,
+    stripePublishableKey,
+    stripeConfigReason,
+  } = usePaymentGateways();
 
   const rawPlanParam = (params.get("plan") || "").toLowerCase().trim();
   const rawPeriodParam = (
@@ -123,6 +133,15 @@ const Checkout = () => {
 
   const [loading, setLoading] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"card" | "paypal">("card");
+
+  useEffect(() => {
+    if (gatewaysLoading) return;
+    if (stripeEnabled && !paypalEnabled) {
+      setPaymentMethod("card");
+    } else if (!stripeEnabled && !paypalCardFieldsSupported && paypalClientId) {
+      setPaymentMethod("paypal");
+    }
+  }, [gatewaysLoading, stripeEnabled, paypalEnabled, paypalCardFieldsSupported, paypalClientId]);
   const [paypalEmail, setPaypalEmail] = useState("");
   const [coupon, setCoupon] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -135,21 +154,47 @@ const Checkout = () => {
   } | null>(null);
   const [couponError, setCouponError] = useState("");
   const [couponLoading, setCouponLoading] = useState(false);
+
+  // Referral discount state (non-stackable with promo coupons)
+  const [referralCode, setReferralCode] = useState(() => {
+    try {
+      const fromUrl = params.get("ref") || params.get("referral") || "";
+      const stored = localStorage.getItem("geflow_referral_code") || "";
+      return (fromUrl || stored).trim().toUpperCase();
+    } catch {
+      return "";
+    }
+  });
+  const [referralApplied, setReferralApplied] = useState<{
+    code: string;
+    discountBps: number;
+    discountAmountCents: number;
+    label: string;
+  } | null>(null);
+  const [referralError, setReferralError] = useState("");
+  const [referralLoading, setReferralLoading] = useState(false);
+
   const [invoice, setInvoice] = useState<InvoiceData | null>(null);
   const [showInvoice, setShowInvoice] = useState(false);
   const [isAdminEmail, setIsAdminEmail] = useState(false);
 
-  // Tracking refs to respect user intent on coupon removal and CTA auto-apply
+  // Tracking refs to respect user intent on coupon/referral removal and CTA auto-apply
   const hasAutoAppliedRef = useRef(false);
   const userRemovedCouponRef = useRef(false);
+  const userRemovedReferralRef = useRef(false);
 
   const discount = useMemo(() => {
-    if (!appliedCoupon) return 0;
-    if (appliedCoupon.discountType === "percent" && appliedCoupon.discountValue) {
-      return +((subtotal * appliedCoupon.discountValue) / 100).toFixed(2);
+    if (appliedCoupon) {
+      if (appliedCoupon.discountType === "percent" && appliedCoupon.discountValue) {
+        return +((subtotal * appliedCoupon.discountValue) / 100).toFixed(2);
+      }
+      return Math.min(subtotal, appliedCoupon.amount);
     }
-    return Math.min(subtotal, appliedCoupon.amount);
-  }, [appliedCoupon, subtotal]);
+    if (referralApplied && referralApplied.discountAmountCents > 0) {
+      return +(referralApplied.discountAmountCents / 100).toFixed(2);
+    }
+    return 0;
+  }, [appliedCoupon, referralApplied, subtotal]);
 
   const total = useMemo(() => +(Math.max(subtotal - discount, 0) + tax).toFixed(2), [subtotal, discount, tax]);
 
@@ -178,6 +223,10 @@ const Checkout = () => {
     try {
       const res = await validateCoupon(code, plan, subtotal, period);
       if (res.valid) {
+        if (referralApplied) {
+          setReferralApplied(null);
+          setReferralError("Replaced active referral discount — coupon and referral discounts cannot be stacked.");
+        }
         setAppliedCoupon({
           code: res.code,
           amount: res.amount,
@@ -219,7 +268,78 @@ const Checkout = () => {
     } finally {
       setCouponLoading(false);
     }
-  }, [coupon, plan, subtotal, period, toast, appliedCoupon]);
+  }, [coupon, plan, subtotal, period, toast, appliedCoupon, referralApplied]);
+
+  const applyReferralDiscount = useCallback(async (overrideCode?: string, silent: boolean = false) => {
+    const code = (overrideCode !== undefined ? overrideCode : referralCode).trim().toUpperCase();
+    if (!code) {
+      setReferralError("Enter a referral code to preview savings.");
+      return;
+    }
+    setReferralCode(code);
+    setReferralLoading(true);
+    setReferralError("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      const res = await fetch("/api/referrals/discount-preview", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          referralCode: code,
+          referredUserId: currentUser?.id,
+          plan,
+          cycle: period,
+          subtotalCents: Math.round(subtotal * 100),
+          existingCouponCode: appliedCoupon?.code || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Unable to verify referral code.");
+      }
+      if (!json.valid) {
+        setReferralApplied(null);
+        setReferralError(json.reason || "Referral code is invalid or inactive.");
+        if (!silent) {
+          toast({
+            title: json.stackingBlocked ? "Referral Not Applied" : "Referral Code Invalid",
+            description: json.reason || "Code not active.",
+            variant: "destructive",
+          });
+        }
+        return;
+      }
+      const appliedCode = (json.codeUsed || code).toUpperCase();
+      const discountCents = Number(json.discountCents ?? json.discountAmountCents ?? 0);
+      try { localStorage.setItem("geflow_referral_code", appliedCode); } catch { /* ignore */ }
+      setReferralApplied({
+        code: appliedCode,
+        discountBps: Number(json.discountBps || 0),
+        discountAmountCents: discountCents,
+        label: `${(Number(json.discountBps || 0) / 100).toFixed(0)}% REFERRAL OFF`,
+      });
+      if (!silent) {
+        toast({ title: "Referral Discount Applied", description: `Saved ${(Number(json.discountBps || 0) / 100).toFixed(0)}% on ${period} plan.` });
+      }
+    } catch (e: any) {
+      setReferralApplied(null);
+      setReferralError(e?.message || "Failed to validate referral code.");
+    } finally {
+      setReferralLoading(false);
+    }
+  }, [referralCode, currentUser?.id, plan, period, subtotal, appliedCoupon?.code, toast]);
+
+  useEffect(() => {
+    if (userRemovedReferralRef.current) return;
+    if ((referralCode || currentUser?.id) && !appliedCoupon && subtotal > 0) {
+      applyReferralDiscount(referralCode || undefined, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, period, subtotal, appliedCoupon?.code, currentUser?.id]);
 
   const handleRemoveCoupon = useCallback(() => {
     userRemovedCouponRef.current = true;
@@ -374,9 +494,35 @@ const Checkout = () => {
     if (!signUpData.session) {
       // Email confirmation is on — sign in so the payment can be authorised.
       const { data: loginData } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (loginData?.user) setCurrentUser(loginData.user);
+      if (loginData?.user) {
+        setCurrentUser(loginData.user);
+        if (referralCode.trim()) {
+          fetch("/api/referrals/attribute", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              referredUserId: loginData.user.id,
+              referredEmail: loginData.user.email || email.trim().toLowerCase(),
+              referralCode: referralCode.trim().toUpperCase(),
+              source: "checkout",
+            }),
+          }).catch(() => {});
+        }
+      }
     } else if (signUpData.user) {
       setCurrentUser(signUpData.user);
+      if (referralCode.trim()) {
+        fetch("/api/referrals/attribute", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            referredUserId: signUpData.user.id,
+            referredEmail: signUpData.user.email || email.trim().toLowerCase(),
+            referralCode: referralCode.trim().toUpperCase(),
+            source: "checkout",
+          }),
+        }).catch(() => {});
+      }
     }
     setLoading(false);
     setResolvedName(fullName.trim() || email.split("@")[0]);
@@ -389,27 +535,12 @@ const Checkout = () => {
     let userHasBusiness = !!result.hasBusiness;
 
     if (activeUser) {
-      const invNumber = result.invoiceNumber || invoiceNo(Date.now().toString());
       try {
-        await fetch("/api/checkout/activate-plan", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            userId: activeUser.id,
-            email: activeUser.email || email,
-            fullName: resolvedName || fullName || activeUser.email?.split("@")[0] || "Customer",
-            plan,
-            cycle: period,
-            amount: Number(total),
-            paymentMethod: result.method,
-            invoiceNumber: invNumber,
-          }),
-        });
-      } catch (err) {
-        console.warn("Error calling activate-plan:", err);
+        localStorage.removeItem("geflow_referral_code");
+      } catch {
+        /* ignore */
       }
 
-      // Check if user has any existing registered businesses
       const { count } = await supabase
         .from("businesses")
         .select("id", { count: "exact", head: true })
@@ -429,7 +560,7 @@ const Checkout = () => {
       discount,
       couponCode: appliedCoupon?.code,
       tax,
-      total,
+      total: Number(result.amount || total),
       currencySymbol: sym,
       taxRate,
     };
@@ -445,7 +576,7 @@ const Checkout = () => {
       const fromCta = sessionStorage.getItem("geflow_from_announcement_cta");
       const couponCode = appliedCoupon?.code;
       if (annId || fromCta || couponCode) {
-        trackAnnouncementConversion(annId || couponCode || "announcement_cta", Number(total) || 0);
+        trackAnnouncementConversion(annId || couponCode || "announcement_cta", Number(result.amount || total) || 0);
         sessionStorage.removeItem("geflow_announcement_id");
         sessionStorage.removeItem("geflow_from_announcement_cta");
       }
@@ -464,20 +595,15 @@ const Checkout = () => {
     cycle: period,
     amount: Number(total),
     couponCode: appliedCoupon?.code ?? null,
+    referralCode: !appliedCoupon ? (referralApplied?.code || referralCode.trim() || null) : null,
+    email,
+    fullName: resolvedName || fullName,
     ensureAuth,
     onSuccess: handleSuccess,
   };
 
   return (
     <Layout>
-      <PayPalScriptProvider
-        options={{
-          clientId: paypalClientId ?? "test",
-          currency: "USD",
-          intent: "capture",
-          components: "buttons,card-fields",
-        }}
-      >
       <section className="py-10 md:py-16">
         <div className="container mx-auto px-4 max-w-6xl">
           <Link to="/pricing" className="inline-flex items-center gap-2 text-sm font-semibold text-foreground/80 hover:text-primary transition-colors mb-8">
@@ -515,7 +641,9 @@ const Checkout = () => {
                   type="button"
                   onClick={() => setAuthMode("signup")}
                   className={`py-2.5 rounded-lg text-xs font-bold tracking-wider transition-all ${
-                    authMode === "signup" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"
+                    authMode === "signup"
+                      ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   NEW ACCOUNT
@@ -524,7 +652,9 @@ const Checkout = () => {
                   type="button"
                   onClick={() => setAuthMode("login")}
                   className={`py-2.5 rounded-lg text-xs font-bold tracking-wider transition-all ${
-                    authMode === "login" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"
+                    authMode === "login"
+                      ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   EXISTING ACCOUNT
@@ -550,7 +680,7 @@ const Checkout = () => {
                 </div>
                 {authMode === "login" && (
                   <p className="text-xs text-muted-foreground">Don't have an account?{" "}
-                    <button type="button" onClick={() => setAuthMode("signup")} className="font-semibold text-primary hover:underline">Create one</button>
+                    <button type="button" onClick={() => setAuthMode("signup")} className="font-semibold text-sky-600 dark:text-sky-400 hover:underline">Create one</button>
                   </p>
                 )}
               </div>
@@ -569,18 +699,26 @@ const Checkout = () => {
                     onClick={() => setPaymentMethod("card")}
                     className={`flex items-center justify-center gap-2 py-3 rounded-lg text-xs font-bold tracking-wider transition-all ${
                       paymentMethod === "card"
-                        ? "bg-primary text-primary-foreground shadow-md"
+                        ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
                     }`}
                   >
-                    <CreditCard className="h-4 w-4" /> PAY WITH CARD
+                    <CreditCard className="h-4 w-4" />
+                    <span>PAY WITH CARD</span>
+                    {stripeEnabled && (
+                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-extrabold tracking-wider ${
+                        paymentMethod === "card" ? "bg-white/20 text-white" : "bg-sky-500/10 text-sky-600 dark:text-sky-400"
+                      }`}>
+                        STRIPE
+                      </span>
+                    )}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("paypal")}
                     className={`flex items-center justify-center gap-2 py-3 rounded-lg text-xs font-bold tracking-wider transition-all ${
                       paymentMethod === "paypal"
-                        ? "bg-primary text-primary-foreground shadow-md"
+                        ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md"
                         : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
                     }`}
                   >
@@ -588,39 +726,86 @@ const Checkout = () => {
                   </button>
                 </div>
 
-                {!paypalClientId ? (
+                {gatewaysLoading ? (
                   <p className="text-sm text-muted-foreground py-6 text-center">
-                    Online payments are being configured. Please try again shortly.
+                    Loading payment gateway configuration...
                   </p>
+                ) : !stripeEnabled && !stripePublishableKey && !paypalClientId ? (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300 text-center">
+                    {stripeConfigReason || paypalConfigReason || "Online payments are being configured. Please check Admin → Payment Settings or try again shortly."}
+                  </div>
                 ) : paymentMethod === "card" ? (
-                  <PayPalCardSection {...payProps} ctaLabel={ctaLabel} priceLabel={fx(Number(total))} />
-                ) : (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="text-[10px] font-bold tracking-wider text-muted-foreground mb-2 block uppercase">
-                        PayPal Account Identity (Optional)
-                      </label>
-                      <div className="relative">
-                        <Wallet className="h-4 w-4 text-muted-foreground absolute left-4 top-1/2 -translate-y-1/2" />
-                        <Input
-                          type="email"
-                          value={paypalEmail}
-                          onChange={(e) => setPaypalEmail(e.target.value)}
-                          placeholder="you@paypal.com"
-                          className="h-12 pl-11 bg-background/80 dark:bg-muted/30 border-input"
-                        />
+                  stripeEnabled ? (
+                    stripePublishableKey ? (
+                      <StripeCardSection
+                        publishableKey={stripePublishableKey}
+                        {...payProps}
+                        ctaLabel={ctaLabel}
+                        priceLabel={fx(Number(total))}
+                      />
+                    ) : (
+                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300 text-center">
+                        {stripeConfigReason || "Stripe card checkout is enabled in Admin → Payment Settings, waiting for valid Publishable & Secret keys."}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-2">
-                        You can specify your PayPal email or proceed directly to login in the popup window.
-                      </p>
+                    )
+                  ) : paypalClientId ? (
+                    <PayPalScriptProvider
+                      key={paypalClientId}
+                      options={{
+                        clientId: paypalClientId,
+                        currency: "USD",
+                        intent: "capture",
+                        components: paypalCardFieldsSupported ? "buttons,card-fields" : "buttons",
+                      }}
+                    >
+                      <PayPalCardSection {...payProps} ctaLabel={ctaLabel} priceLabel={fx(Number(total))} />
+                    </PayPalScriptProvider>
+                  ) : (
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300 text-center">
+                      {stripeConfigReason || "Card checkout is not enabled. Enable Stripe in Admin → Payment Settings."}
                     </div>
+                  )
+                ) : paypalClientId ? (
+                  <PayPalScriptProvider
+                    key={paypalClientId}
+                    options={{
+                      clientId: paypalClientId,
+                      currency: "USD",
+                      intent: "capture",
+                      components: paypalCardFieldsSupported ? "buttons,card-fields" : "buttons",
+                    }}
+                  >
+                    <div className="space-y-4">
+                      <div>
+                        <label className="text-[10px] font-bold tracking-wider text-muted-foreground mb-2 block uppercase">
+                          PayPal Account Identity (Optional)
+                        </label>
+                        <div className="relative">
+                          <Wallet className="h-4 w-4 text-muted-foreground absolute left-4 top-1/2 -translate-y-1/2" />
+                          <Input
+                            type="email"
+                            value={paypalEmail}
+                            onChange={(e) => setPaypalEmail(e.target.value)}
+                            placeholder="you@paypal.com"
+                            className="h-12 pl-11 bg-background/80 dark:bg-muted/30 border-input"
+                          />
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-2">
+                          You can specify your PayPal email or proceed directly to login in the popup window.
+                        </p>
+                      </div>
 
-                    <PayPalWalletSection
-                      {...payProps}
-                      ctaLabel={ctaLabel}
-                      priceLabel={fx(Number(total))}
-                      payerEmail={paypalEmail}
-                    />
+                      <PayPalWalletSection
+                        {...payProps}
+                        ctaLabel={ctaLabel}
+                        priceLabel={fx(Number(total))}
+                        payerEmail={paypalEmail}
+                      />
+                    </div>
+                  </PayPalScriptProvider>
+                ) : (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300 text-center">
+                    {paypalConfigReason || "PayPal checkout is currently disabled. Please switch to Pay with Card."}
                   </div>
                 )}
               </div>
@@ -649,6 +834,12 @@ const Checkout = () => {
                 {appliedCoupon && (
                   <div className="flex justify-between text-primary">
                     <span>Coupon ({appliedCoupon.code})</span>
+                    <span className="font-semibold">−{fx(discount)}</span>
+                  </div>
+                )}
+                {!appliedCoupon && referralApplied && (
+                  <div className="flex justify-between text-primary">
+                    <span>Referral ({referralApplied.code})</span>
                     <span className="font-semibold">−{fx(discount)}</span>
                   </div>
                 )}
@@ -698,6 +889,64 @@ const Checkout = () => {
                 )}
               </div>
 
+              {/* Referral Code */}
+              <div className="border-t border-border pt-4 mt-4">
+                <label className="text-[10px] font-bold tracking-wider text-muted-foreground mb-2 block">REFERRAL CODE (OPTIONAL)</label>
+                <div className="flex gap-2">
+                  <Input
+                    value={referralCode}
+                    onChange={(e) => {
+                      setReferralCode(e.target.value.toUpperCase());
+                      setReferralError("");
+                    }}
+                    placeholder="GEF-XXXX"
+                    className="h-10 uppercase font-mono font-bold"
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => applyReferralDiscount()}
+                    disabled={referralLoading || !referralCode.trim()}
+                    variant="outline"
+                    className="h-10 px-4 text-xs font-bold tracking-wider"
+                  >
+                    {referralLoading ? "..." : referralApplied ? "VERIFIED" : "APPLY"}
+                  </Button>
+                </div>
+                {referralError && (
+                  <div className="mt-2 space-y-1">
+                    <p className="text-xs text-amber-600 dark:text-amber-400">{referralError}</p>
+                    {appliedCoupon && referralCode.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const codeToUse = referralCode.trim().toUpperCase();
+                          handleRemoveCoupon();
+                          userRemovedReferralRef.current = false;
+                          setTimeout(() => applyReferralDiscount(codeToUse, false), 60);
+                        }}
+                        className="text-xs font-semibold text-primary underline cursor-pointer"
+                      >
+                        Remove coupon ({appliedCoupon.code}) & apply referral instead
+                      </button>
+                    )}
+                  </div>
+                )}
+                {referralApplied && !appliedCoupon && (
+                  <div className="flex items-center justify-between mt-2.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs">
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                      ✓ {referralApplied.label} ({referralApplied.code}) active
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => { userRemovedReferralRef.current = true; setReferralApplied(null); setReferralCode(""); setReferralError(""); try { localStorage.removeItem("geflow_referral_code"); } catch { /* ignore */ } }}
+                      className="text-muted-foreground hover:text-destructive text-xs font-semibold underline ml-2 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="border-t border-border" />
 
               <div className="flex items-center justify-between py-5">
@@ -728,7 +977,6 @@ const Checkout = () => {
         </div>
       </section>
       <InvoiceDialog open={showInvoice} onClose={() => setShowInvoice(false)} onContinue={handleContinue} invoice={invoice} />
-      </PayPalScriptProvider>
     </Layout>
   );
 };

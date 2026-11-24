@@ -129,10 +129,10 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
 
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
+        <DialogContent data-ai-demo="true" className="max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
           <DialogHeader className="space-y-1.5 text-left border-b border-border/60 pb-4">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest bg-primary/10 text-primary px-3 py-1 rounded-full uppercase">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest bg-sky-500/10 text-sky-600 dark:text-sky-400 px-3 py-1 rounded-full uppercase">
                 <Sparkles className="h-3.5 w-3.5" /> GeFlow Intelligence Analysis
               </span>
               <span className="text-xs text-muted-foreground ml-auto truncate font-medium">
@@ -271,7 +271,7 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={handleOpenAi}
-              className="w-full sm:w-auto h-10 px-4 rounded-xl border border-primary/30 text-primary text-xs font-bold hover:bg-primary/5 transition flex items-center justify-center gap-1.5"
+              className="cta-btn-outline w-full sm:w-auto h-10 px-4 rounded-xl border border-sky-500/30 text-sky-600 dark:text-sky-400 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" /> Ask Maryam AI
             </button>
@@ -279,14 +279,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
               <button
                 type="button"
                 onClick={onClose}
-                className="w-1/2 sm:w-auto h-10 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted transition"
+                className="cta-btn-outline w-1/2 sm:w-auto h-10 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate(targetPath)}
-                className="w-1/2 sm:w-auto h-10 px-5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap"
+                className="cta-btn w-1/2 sm:w-auto h-10 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 {kpis.totalProducts === 0 ? "Go to Inventory Hub" : "Go to Restock & Low Stock"}
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -360,7 +360,7 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
@@ -368,14 +368,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
               <button
                 type="button"
                 onClick={() => handleNavigate("/dashboard/analytics")}
-                className="h-9 px-3.5 rounded-xl border border-primary/30 text-primary text-xs font-bold hover:bg-primary/5"
+                className="cta-btn-outline h-9 px-3.5 rounded-xl border border-sky-500/30 text-sky-600 dark:text-sky-400 text-xs font-bold cursor-pointer"
               >
                 Analytics
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate("/dashboard/pos")}
-                className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+                className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 Open POS Terminal <ArrowRight className="h-3.5 w-3.5" />
               </button>
@@ -446,14 +446,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/analytics")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               View Full Profit Analytics <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -506,14 +506,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/reports")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               Open Financial Reports <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -597,14 +597,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/inventory")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               Go to Inventory Hub <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -684,14 +684,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/low-stock")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               Go to Low Stock Management <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -741,14 +741,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/analytics")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               Detailed Analytics <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -816,14 +816,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/reports")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               Go to Full Reports & Ledger <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -895,14 +895,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/inventory")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               Open Inventory Catalog <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -964,14 +964,14 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-border text-xs font-bold hover:bg-muted"
+              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/low-stock")}
-              className="h-9 px-4 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 flex items-center gap-1.5"
+              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               Resolve Low Stock Alerts <ArrowRight className="h-3.5 w-3.5" />
             </button>

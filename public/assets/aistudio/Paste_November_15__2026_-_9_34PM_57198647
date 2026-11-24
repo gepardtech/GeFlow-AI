@@ -1,0 +1,1992 @@
+# GeFlow AI — Complete Referral Management System Implementation
+## Admin Panel (5 Pages) + User Panel (4 Pages)
+
+### 1. PROJECT OBJECTIVE
+
+Implement a complete, professional, production-ready Referral Management System inside the existing GeFlow AI application.
+
+The system must include:
+
+- Admin Referral Management Panel.
+- User Referral Panel.
+- Referral applications and approval workflow.
+- Referral codes and tracking links.
+- Direct referral attribution.
+- Subscription-based commission structures.
+- Five commission levels.
+- Commission calculation and transaction management.
+- Referral commission wallet and ledger.
+- Withdrawal requests and payout processing.
+- Payout methods and gateway integration.
+- Three specialized Referral AI Agents.
+- Fraud and risk monitoring.
+- Referral reports and audit history.
+- Complete database integration, security, permissions and backend workflows.
+
+This is an implementation task, not a prototype or static UI design task.
+
+All pages, components, forms, buttons, filters, charts, tables, actions and workflows must be connected to real application data and functional backend operations.
+
+---
+
+# 2. CRITICAL IMPLEMENTATION RULES
+
+Before making changes, follow these mandatory instructions.
+
+1. Inspect the complete existing GeFlow AI project.
+2. Identify the actual framework, architecture, database, authentication system, API structure, payment integrations, routing and existing AI agent infrastructure.
+3. Treat the restored stable application as the source of truth.
+4. Do not assume that the project uses a particular framework, database or backend service.
+5. Reuse existing database collections/tables, services, APIs, components and utilities whenever appropriate.
+6. Do not create duplicate database systems, wallet systems, authentication systems or AI runtimes.
+7. Do not modify unrelated GeFlow AI modules.
+8. Preserve all existing UI layouts and functionalities outside the Referral Management System.
+9. Do not introduce fake records, demo transactions, fake earnings or fabricated payout statuses into production.
+10. Do not use mock data as a substitute for real backend integration.
+11. Do not leave non-functional buttons, placeholder pages or decorative controls.
+12. Do not directly manipulate financial balances from frontend components.
+13. All financial operations must be validated and executed by trusted backend services.
+14. Use secure database transactions and idempotency protection for financial operations.
+15. Use additive, non-destructive and versioned database migrations.
+16. Do not delete or rename existing tables, collections, fields, APIs or routes without verifying dependencies and obtaining explicit approval.
+17. Do not install unnecessary packages or upgrade unrelated dependencies.
+18. Do not deploy to production without explicit authorization.
+
+### Existing application protection
+
+Before implementation:
+
+- Record existing route structure.
+- Inspect existing admin and user sidebar components.
+- Inspect subscription and payment systems.
+- Inspect user profiles and organization/business relationships.
+- Inspect existing commission, wallet or credit functionality, if any.
+- Inspect existing AI agent registry and execution infrastructure.
+- Identify existing shared UI components.
+- Identify existing API and database naming conventions.
+
+Create an implementation baseline and preserve unrelated functionality.
+
+If a build or migration fails, stop, identify the root cause, correct it and retest before continuing.
+
+---
+
+# 3. FINAL PAGE STRUCTURE
+
+Implement exactly these sidebar pages.
+
+## A. ADMIN PANEL
+
+Parent navigation: **Referral Management**
+
+1. Overview
+2. Applications & Users
+3. Referrals & Commissions
+4. Wallets & Withdrawals
+5. Settings & AI Automation
+
+No additional standalone Referral sidebar pages are permitted.
+
+Related functionality must be organized inside these five pages using tabs, sections, tables, filters, detail drawers and modals.
+
+### Admin Route Structure
+
+Use the existing routing conventions. The intended route organization is:
+
+- `/admin/referrals/overview`
+- `/admin/referrals/applications-users`
+- `/admin/referrals/referrals-commissions`
+- `/admin/referrals/wallets-withdrawals`
+- `/admin/referrals/settings-automation`
+
+Do not break existing route references. If existing routes are already linked elsewhere, preserve backward compatibility through appropriate redirects or route aliases.
+
+## B. USER PANEL
+
+Parent navigation: **Referral**
+
+1. Referral Program
+2. Referral Dashboard
+3. Referrals & Commissions
+4. Wallet & Withdrawals
+
+### User Route Structure
+
+- `/dashboard/referrals/program`
+- `/dashboard/referrals/dashboard`
+- `/dashboard/referrals/referrals-commissions`
+- `/dashboard/referrals/wallet-withdrawals`
+
+No additional standalone Referral sidebar pages are permitted.
+
+---
+
+# 4. ADMIN PANEL — PAGE-BY-PAGE IMPLEMENTATION
+
+## PAGE 1: OVERVIEW
+
+### Purpose
+
+Provide administrators with a complete operational overview of the Referral Management System.
+
+### Demo Layout
+
+**Top Header**
+- Page title: Referral Overview
+- Short description
+- Date range filter
+- Refresh action
+
+**KPI Cards**
+
+Display:
+
+1. Total Referral Users
+2. Pending Applications
+3. Total Direct Referrals
+4. Qualified Referrals
+5. Total Commission Generated
+6. Pending Commission
+7. Available Commission Liability
+8. Pending Withdrawals
+
+**Performance Section**
+
+- Referral registrations chart.
+- Qualified referrals chart.
+- Commission generation trend.
+- Withdrawal and payout trend.
+
+**Operational Sections**
+
+- Recent referral applications.
+- Recent commission transactions.
+- Pending withdrawal requests.
+- Fraud/risk alerts.
+- AI agent operational status.
+
+### Functional Requirements
+
+- All KPI values must come from actual database records.
+- Date filters must update relevant charts and statistics.
+- Cards should link to the relevant sections of existing Referral pages.
+- Recent records must open the relevant detail view.
+- Display appropriate empty states when no records exist.
+- Do not generate fake chart data.
+- Clearly distinguish pending, available, reserved, paid and reversed commission amounts.
+
+---
+
+## PAGE 2: APPLICATIONS & USERS
+
+### Purpose
+
+Manage referral program applications and approved referral accounts in one place.
+
+### Demo Layout
+
+**Page Header**
+- Applications & Users
+- Search
+- Status filter
+- Subscription plan filter
+
+**Tabs**
+
+1. Applications
+2. Approved Users
+3. Suspended Users
+
+### Applications Tab
+
+Display a searchable table containing:
+
+- Applicant
+- Email
+- Subscription Plan
+- Application Date
+- Application Status
+- Actions
+
+Available actions:
+
+- View Application
+- Approve
+- Reject
+- Request Additional Information, if supported
+- View Applicant Profile
+
+Approval and rejection must require appropriate authorization. Rejection must support an optional or required reason according to configured policy.
+
+### Approved Users Tab
+
+Display:
+
+- User
+- Email
+- Subscription Plan
+- Referral Code
+- Current Commission Level
+- Direct Referrals
+- Qualified Referrals
+- Total Commission
+- Account Status
+
+Available actions:
+
+- View Details
+- Suspend
+- Reactivate
+- Change Referral Level
+- Review Referral Activity
+
+### User Detail Drawer
+
+Display:
+
+- Account information.
+- Subscription information.
+- Referral application history.
+- Referral code.
+- Direct referral statistics.
+- Commission history.
+- Wallet summary.
+- Withdrawal history.
+- Risk flags.
+- Administrative action history.
+
+All actions must be recorded in the audit history.
+
+Do not allow administrators to approve users who are not eligible under the configured program rules without an explicitly authorized exception workflow.
+
+---
+
+## PAGE 3: REFERRALS & COMMISSIONS
+
+### Purpose
+
+Manage referral attribution, referral codes, commission configuration and commission transactions in one consolidated page.
+
+### Demo Layout
+
+**Page Header**
+- Referrals & Commissions
+- Search
+- Date filter
+- Subscription filter
+
+**Tabs**
+
+1. Referral Tracking
+2. Codes & Links
+3. Commission Rules
+4. Transactions
+
+### Tab 1: Referral Tracking
+
+Display:
+
+- Referrer
+- Referred Customer
+- Referral Code
+- Registration Date
+- Attribution Status
+- Subscription Status
+- Qualification Status
+
+Features:
+
+- Search by user, email or referral code.
+- View referral relationship.
+- View referral activity.
+- Review attribution.
+- Authorized attribution reassignment with mandatory reason and audit record.
+
+Only direct referral relationships should generate referral commission.
+
+### Tab 2: Codes & Links
+
+Display:
+
+- Referral User
+- Current Referral Code
+- Referral Link
+- Code Status
+- Creation Date
+- Total Attributed Registrations
+
+Features:
+
+- View referral code.
+- Search codes.
+- Inspect code history.
+- Suspend or reactivate codes when authorized.
+- Detect duplicate or invalid codes.
+
+Changing a referral code must never silently change existing referral attribution.
+
+### Tab 3: Commission Rules
+
+Display three subscription structures:
+
+**Monthly**
+
+| Level | Commission | Target |
+|---|---:|---:|
+| Level 1 | 2% | 10 |
+| Level 2 | 3% | 15 |
+| Level 3 | 5% | 20 |
+| Level 4 | 7% | 25 |
+| Level 5 | 10% | 30 |
+
+**Yearly**
+
+| Level | Commission | Target |
+|---|---:|---:|
+| Level 1 | 3% | 5 |
+| Level 2 | 5% | 10 |
+| Level 3 | 7% | 15 |
+| Level 4 | 10% | 20 |
+| Level 5 | 15% | Final |
+
+**Lifetime**
+
+| Level | Commission | Target |
+|---|---:|---:|
+| Level 1 | 3% | 5 |
+| Level 2 | 5% | 10 |
+| Level 3 | 7% | 15 |
+| Level 4 | 10% | 20 |
+| Level 5 | 15% | Final |
+
+Targets represent cumulative qualified direct referral milestones for progression to the next level. Level 5 is the final level.
+
+The commission percentage is determined by the referrer's active subscription structure and commission level.
+
+Administrators can:
+
+- View all commission structures.
+- Edit rates if authorized by business policy.
+- Configure progression targets.
+- Review level progression.
+- Manually upgrade or downgrade a user's level with a mandatory reason.
+- View historical changes.
+
+Any configuration change must be versioned and auditable.
+
+### Tab 4: Transactions
+
+Display:
+
+- Transaction ID
+- Referrer
+- Referred Customer
+- Subscription Plan Purchased
+- Referrer's Commission Structure
+- Commission Level
+- Commission Rate
+- Eligible Payment Base
+- Commission Amount
+- Status
+- Created Date
+
+Transaction details must show the complete calculation breakdown.
+
+Never allow administrators to silently edit or delete historical commission transactions. Corrections must use auditable adjustment or reversal entries.
+
+---
+
+## PAGE 4: WALLETS & WITHDRAWALS
+
+### Purpose
+
+Manage commission liabilities, wallet ledgers, withdrawal requests and payouts.
+
+### Demo Layout
+
+**Summary Cards**
+
+- Total Available Balance
+- Total Pending Balance
+- Total Reserved Balance
+- Total Paid Commission
+- Pending Withdrawal Amount
+
+**Tabs**
+
+1. Wallet Overview
+2. Withdrawals
+3. Payout Methods
+
+### Tab 1: Wallet Overview
+
+Display a searchable wallet table:
+
+- User
+- Available Balance
+- Pending Balance
+- Reserved Balance
+- Lifetime Earned
+- Total Withdrawn
+- Last Transaction
+
+Wallet details must display the complete immutable transaction ledger.
+
+### Tab 2: Withdrawals
+
+Display:
+
+- Withdrawal ID
+- User
+- Requested Amount
+- Payout Method
+- Request Date
+- Verification Status
+- Processing Status
+- Payout Reference
+
+Actions:
+
+- View Details
+- Approve
+- Reject
+- Process Payout
+- Retry Eligible Failed Payouts
+
+Every action must follow authorization, validation and audit requirements.
+
+### Tab 3: Payout Methods
+
+Display supported payout providers and configuration status.
+
+Features:
+
+- Configure supported payout gateways.
+- View provider connection status.
+- Configure provider credentials securely.
+- Test provider connectivity where supported.
+- Review payout failures.
+
+Never expose secret API credentials in the frontend or logs.
+
+A gateway must only be displayed as operational if its real integration is configured and verified.
+
+---
+
+## PAGE 5: SETTINGS & AI AUTOMATION
+
+### Purpose
+
+Provide a centralized control center for referral program settings, AI automation, risk management, reports and audit history.
+
+### Demo Layout
+
+**Page Header**
+- Settings & AI Automation
+- Configuration status
+
+**Tabs**
+
+1. Program Settings
+2. AI Agents
+3. Risk & Fraud
+4. Reports & Audit
+
+### Tab 1: Program Settings
+
+Organize settings into logical sections:
+
+**Eligibility**
+- Monthly subscription eligibility.
+- Yearly subscription eligibility.
+- Lifetime subscription eligibility.
+- Free-plan restrictions.
+- Application and approval requirements.
+
+**Discount Rules**
+- Monthly referral discount: use existing subscription discount configuration.
+- Yearly referral discount: 20%.
+- Lifetime referral discount: 30%.
+
+**Commission Rules**
+- Monthly, Yearly and Lifetime rates.
+- Level progression targets.
+- Commission holding/validation period.
+- Commission eligibility conditions.
+
+**Withdrawal Rules**
+- Minimum withdrawal: $100.
+- Maximum withdrawal: $500.
+- One withdrawal request per calendar month.
+- Processing target: within 3 working days.
+- Supported payout methods.
+
+Configuration changes must validate values and preserve previous versions.
+
+### Tab 2: AI Agents
+
+Display three independent AI agents:
+
+1. Referral Management Agent
+2. Commission Management Agent
+3. Withdrawal Management Agent
+
+For each agent show:
+
+- Agent name.
+- Operational status.
+- Enabled/disabled status.
+- Assigned permissions.
+- Last execution.
+- Recent activity.
+- Errors.
+- Execution history.
+
+Allow authorized administrators to enable, disable and configure agents.
+
+These are platform-level Referral operational agents. They must use GeFlow's existing AI agent registry, execution infrastructure and shared tool gateway wherever available.
+
+Do not create a duplicate AI runtime.
+
+### Tab 3: Risk & Fraud
+
+Display:
+
+- Suspicious referral registrations.
+- Duplicate account signals.
+- Unusual referral activity.
+- Payment reversals.
+- Chargebacks.
+- Suspicious withdrawal requests.
+- Risk review status.
+
+Actions:
+
+- Review case.
+- Mark as investigated.
+- Place an authorized temporary hold.
+- Release a hold.
+- Record investigation notes.
+
+AI-generated risk flags must not automatically confiscate funds or permanently suspend an account without the required authorized policy workflow.
+
+### Tab 4: Reports & Audit
+
+Reports:
+
+- Referral performance.
+- Subscription conversion.
+- Commission generation.
+- Commission liabilities.
+- Withdrawal performance.
+- Payout success/failure.
+- Referral user performance.
+- Fraud and risk statistics.
+
+Audit history:
+
+- Administrator.
+- Action.
+- Target record.
+- Previous value.
+- New value.
+- Reason.
+- Timestamp.
+
+Provide filters and export options where supported by the existing application.
+
+---
+
+# 5. USER PANEL — PAGE-BY-PAGE IMPLEMENTATION
+
+## PAGE 1: REFERRAL PROGRAM
+
+### Purpose
+
+Explain the referral program, display eligibility and allow eligible users to apply.
+
+### Demo Layout
+
+**Program Header**
+- Referral Program
+- Short introduction.
+
+**Eligibility Card**
+
+Display:
+
+- Current subscription plan.
+- Eligibility status.
+- Application status.
+- Approval status.
+
+**Commission Structure**
+
+Display the applicable Monthly, Yearly or Lifetime commission rates.
+
+**Program Benefits**
+
+- Earn commission from qualified direct referrals.
+- Track referrals.
+- Monitor commission progress.
+- Request withdrawals after meeting requirements.
+
+**Application Section**
+
+Eligible users can submit a referral program application.
+
+Application fields should only collect information that is genuinely required.
+
+Display:
+
+- Application submitted.
+- Under review.
+- Approved.
+- Rejected with reason.
+- Suspended.
+
+### Rules
+
+- Free users cannot apply and cannot earn referral commission.
+- Monthly, Yearly and Lifetime paid subscribers can apply.
+- All applications require administrator approval.
+- Users cannot generate active referral links before approval.
+- Ineligible users must see a clear explanation.
+- Existing approved referral users must not be forced to apply again after deployment.
+
+---
+
+## PAGE 2: REFERRAL DASHBOARD
+
+### Purpose
+
+Provide users with a simple overview of their referral performance and earnings.
+
+### Demo Layout
+
+**Welcome Header**
+
+- Referral Dashboard.
+- Current commission level.
+- Subscription structure.
+
+**KPI Cards**
+
+1. Total Direct Referrals
+2. Qualified Referrals
+3. Pending Commission
+4. Available Commission
+5. Lifetime Commission Earned
+
+**Referral Link Section**
+
+- Referral code.
+- Referral URL.
+- Copy link button.
+- Copy code button.
+- Share options where supported.
+
+**Level Progress Section**
+
+- Current level.
+- Current commission percentage.
+- Qualified referral count.
+- Next level target.
+- Progress indicator.
+
+**Performance Section**
+
+- Referral registrations chart.
+- Qualified referral chart.
+- Commission earnings chart.
+
+**Recent Activity**
+
+- Recent referrals.
+- Recent commission transactions.
+
+Do not display fabricated earnings or estimated commissions as confirmed earnings.
+
+---
+
+## PAGE 3: REFERRALS & COMMISSIONS
+
+### Purpose
+
+Give users complete visibility into their direct referrals and commission transactions.
+
+### Demo Layout
+
+**Tabs**
+
+1. My Referrals
+2. Commission History
+
+### My Referrals
+
+Display:
+
+- Referred customer.
+- Registration date.
+- Subscription status.
+- Qualification status.
+- Referral attribution status.
+
+Protect referred customers' personal information. Only expose information the referral user is authorized to view.
+
+### Commission History
+
+Display:
+
+- Transaction ID.
+- Referred customer reference.
+- Subscription type.
+- Commission level.
+- Commission percentage.
+- Eligible payment base.
+- Commission amount.
+- Status.
+- Date.
+
+Commission status labels:
+
+- Pending
+- Available
+- Reserved
+- Paid
+- Reversed
+- On Hold
+
+Provide transaction detail views and filters.
+
+---
+
+## PAGE 4: WALLET & WITHDRAWALS
+
+### Purpose
+
+Provide users with a transparent commission wallet and complete withdrawal management.
+
+### Demo Layout
+
+**Wallet Summary**
+
+- Available Balance.
+- Pending Balance.
+- Reserved Balance.
+- Lifetime Earned.
+- Total Withdrawn.
+
+**Withdrawal Request Section**
+
+Display:
+
+- Minimum withdrawal: $100.
+- Maximum withdrawal: $500.
+- Remaining monthly request eligibility.
+- Available withdrawable balance.
+- Selected payout method.
+- Amount input.
+- Request withdrawal button.
+
+**Payout Methods**
+
+- Add supported payout method.
+- Edit payout details.
+- Remove payout method when safe and authorized.
+- Set default payout method.
+
+**Withdrawal History**
+
+Display:
+
+- Request ID.
+- Amount.
+- Request date.
+- Payout method.
+- Current status.
+- Processing date.
+- Transaction reference.
+
+Users must be able to view clear explanations for rejected or failed withdrawals.
+
+Never expose internal provider credentials or another user's financial information.
+
+---
+
+# 6. REFERRAL BUSINESS RULES
+
+These rules are mandatory and must be enforced by the backend.
+
+## 6.1 Eligibility
+
+| Subscription | Can Apply | Can Earn Commission |
+|---|---|---|
+| Free | No | No |
+| Monthly | Yes | Yes |
+| Yearly | Yes | Yes |
+| Lifetime | Yes | Yes |
+
+All paid-plan users must receive administrator approval before referral program activation.
+
+If an approved referral user's subscription becomes ineligible, follow the configured account suspension and commission policy. Do not silently delete existing commissions.
+
+## 6.2 Direct Referral Commission
+
+The system uses direct-only commission distribution.
+
+Only the direct referrer earns commission from a referred customer's eligible subscription payment.
+
+The five levels represent the referrer's commission rate tiers. They do NOT represent five different upline commission recipients.
+
+Never distribute one transaction across five upline users.
+
+## 6.3 Commission Structure Selection
+
+The referrer's active subscription determines the commission structure.
+
+Examples:
+
+- Monthly referrer uses Monthly commission rates.
+- Yearly referrer uses Yearly commission rates.
+- Lifetime referrer uses Lifetime commission rates.
+
+The referred customer's purchased subscription determines the eligible payment base.
+
+Example:
+
+A Monthly referral user refers a customer who purchases a Yearly subscription.
+
+The eligible payment base comes from the referred customer's Yearly purchase, but the referrer earns according to their Monthly commission rate and current level.
+
+## 6.4 Referral Level Progression
+
+Qualification is based on cumulative qualified direct referrals.
+
+Use the finalized rate and target tables from the Admin Commission Rules section.
+
+Progression must:
+
+- Count only qualified direct referrals.
+- Exclude unqualified, fraudulent or reversed referrals according to policy.
+- Prevent duplicate qualification counting.
+- Record every level change.
+- Support authorized manual overrides.
+- Preserve historical commission rates used for past transactions.
+
+The exact milestone interpretation is cumulative direct qualified referral totals. Level 5 is the final level.
+
+## 6.5 Referral Code
+
+- Generate a default unique referral code based on the user's username or approved fallback.
+- Allow a user to request a custom referral code.
+- Validate uniqueness.
+- Preserve old code history.
+- Prevent unauthorized code modification.
+- Do not change existing referral attribution when codes change.
+
+## 6.6 Referral Attribution
+
+Default attribution rule:
+
+The first valid referral attribution wins and becomes locked when the referred account is successfully created.
+
+Prevent:
+
+- Duplicate referral attribution.
+- Self-referrals.
+- Referral loops.
+- Invalid referral codes.
+- Repeated attribution attempts.
+
+Administrator reassignment is permitted only through an authorized action with a mandatory reason and complete audit history.
+
+## 6.7 Referral Discounts
+
+- Monthly: follow the existing subscription discount configuration.
+- Yearly: 20%.
+- Lifetime: 30%.
+
+Discount eligibility and commission eligibility are separate rules.
+
+Do not calculate commission from the undiscounted subscription price when a discount was actually applied.
+
+---
+
+# 7. COMMISSION CALCULATION ENGINE
+
+Commission calculations must be deterministic and backend-controlled.
+
+### Eligible Commission Base
+
+Commission base = verified subscription payment amount after discounts.
+
+Exclude:
+
+- Separately collected taxes.
+- Gateway fees.
+- Refunded amounts.
+- Chargeback amounts.
+- Non-subscription charges.
+- Ineligible add-ons.
+
+Use the exact verified payment records.
+
+Use decimal-safe monetary arithmetic or integer minor currency units. Do not use unsafe JavaScript floating-point arithmetic for financial calculations.
+
+### Calculation Example
+
+Suppose:
+
+- Referrer plan: Monthly.
+- Referrer commission level: Level 3.
+- Level 3 commission: 5%.
+- Referred customer's eligible subscription payment after discount: $100.
+
+Commission:
+
+$100 × 5% = $5.
+
+The commission rate must be stored as a historical snapshot on the transaction.
+
+Changing the referrer's level or plan later must not recalculate old transactions.
+
+### Commission Creation
+
+Create a commission transaction only after receiving a verified eligible payment event.
+
+Required safeguards:
+
+- Verify payment webhook authenticity.
+- Validate payment status.
+- Validate subscription ownership.
+- Validate referral attribution.
+- Validate referrer eligibility.
+- Validate commission structure.
+- Validate duplicate event/idempotency key.
+
+Never create commission from an unverified frontend request.
+
+### Commission Lifecycle
+
+1. Payment verified.
+2. Commission calculated.
+3. Commission recorded as Pending.
+4. Validation/holding period begins.
+5. If no refund, chargeback or fraud hold exists, commission becomes Available.
+6. On withdrawal request, eligible amount becomes Reserved.
+7. On confirmed successful payout, reserved amount becomes Paid.
+8. On verified refund or chargeback, create appropriate reversal or compensating ledger entries.
+
+Never delete original financial records.
+
+---
+
+# 8. REFERRAL COMMISSION WALLET
+
+Implement a separate Referral Commission Wallet.
+
+It must remain separate from:
+
+- Promotional Tokens.
+- Subscription Credits.
+- Any existing GeFlow business wallet or unrelated credit system.
+
+### Wallet Balance Categories
+
+- Pending Balance.
+- Available Balance.
+- Reserved Balance.
+- Paid/Lifetime Withdrawn Amount.
+
+### Ledger Rules
+
+The wallet must be ledger-based.
+
+Do not maintain an independently editable balance.
+
+Every credit, reservation, release, payout and reversal must have a corresponding ledger entry.
+
+Use database transactions and concurrency-safe balance calculations.
+
+The displayed wallet balance must reconcile with the underlying ledger.
+
+Protect against:
+
+- Duplicate credits.
+- Duplicate withdrawals.
+- Negative available balances.
+- Concurrent withdrawal races.
+- Unauthorized wallet modifications.
+
+---
+
+# 9. WITHDRAWAL & PAYOUT SYSTEM
+
+### Withdrawal Rules
+
+- Minimum: $100.
+- Maximum: $500.
+- One withdrawal request per calendar month.
+- Processing target: within 3 working days.
+- Only available commission can be withdrawn.
+- Pending and reserved funds cannot be withdrawn again.
+
+The one-request limit must use the application's configured business timezone and calendar-month boundaries.
+
+### Request Workflow
+
+1. User submits withdrawal request.
+2. Backend validates eligibility.
+3. Backend validates monthly request limit.
+4. Backend validates amount limits.
+5. Backend verifies available balance.
+6. Backend reserves the requested amount atomically.
+7. Request enters Pending/Review.
+8. Authorized processing begins.
+9. Provider or authorized administrator processes payout.
+10. Verified payout success finalizes the debit.
+11. Verified failure follows a safe release/retry workflow.
+
+### Payout Automation
+
+Automatic payouts are allowed only when a real, supported and configured payout provider exists.
+
+Requirements:
+
+- Provider credentials stored securely.
+- Signed/verified provider webhooks where supported.
+- Unique payout idempotency keys.
+- Provider transaction reference.
+- Retry protection.
+- Reconciliation.
+- Failure handling.
+
+If no real payout provider exists, provide a secure manual admin payout workflow.
+
+Never display a payout as successful without verified provider confirmation or verified administrative reconciliation.
+
+---
+
+# 10. THREE REFERRAL AI AGENTS
+
+Implement three independent operational agents using the existing GeFlow AI agent infrastructure wherever available.
+
+## AGENT 1: Referral Management Agent
+
+Responsibilities:
+
+- Monitor referral applications.
+- Check eligibility.
+- Detect duplicate and suspicious registrations.
+- Monitor referral attribution.
+- Track referral qualification.
+- Monitor referral code activity.
+- Identify unusual referral patterns.
+- Generate operational recommendations.
+
+The agent may recommend approval or rejection, but final decisions must follow configured authorization policies.
+
+## AGENT 2: Commission Management Agent
+
+Responsibilities:
+
+- Monitor verified subscription payment events.
+- Check commission eligibility.
+- Request deterministic backend commission calculations.
+- Monitor pending commission validation periods.
+- Detect duplicate commission events.
+- Identify suspicious commission patterns.
+- Monitor commission reversals.
+- Generate commission reconciliation alerts.
+
+The agent must never independently calculate or write financial balances.
+
+## AGENT 3: Withdrawal Management Agent
+
+Responsibilities:
+
+- Monitor withdrawal requests.
+- Validate request eligibility through authorized backend tools.
+- Check amount limits and monthly request limits.
+- Identify suspicious payout activity.
+- Coordinate payout processing.
+- Monitor provider status and payout webhooks.
+- Detect failed or delayed payouts.
+- Generate reconciliation and processing alerts.
+
+The agent must never independently mark a payout as successful.
+
+### AI Agent Safety Rules
+
+AI agents may monitor, assess, orchestrate and invoke authorized typed backend tools.
+
+All critical operations must remain deterministic backend services.
+
+Never allow an AI agent to:
+
+- Invent financial values.
+- Directly edit wallet balances.
+- Bypass eligibility rules.
+- Approve unauthorized payouts.
+- Delete financial history.
+- Override payment verification.
+- Execute unrestricted database queries.
+- Expose private user or payment information.
+
+All agent actions must be logged with:
+
+- Agent ID.
+- Execution ID.
+- Trigger.
+- Tool invoked.
+- Input reference.
+- Output/result.
+- Timestamp.
+- Status.
+- Error details, if any.
+
+Apply role-based tool permissions and least-privilege access.
+
+---
+
+# 11. DATABASE COLLECTIONS / TABLES & RELATIONSHIPS
+
+IMPORTANT:
+
+Inspect the existing database before creating any collection or table.
+
+The following are logical data entities required by the Referral Management System. They are not instructions to blindly create duplicate collections.
+
+Map them to existing tables/collections wherever possible.
+
+If an equivalent entity already exists, reuse and extend it through a safe migration.
+
+If it does not exist, create the minimum required structure using the project's existing naming conventions.
+
+## A. Referral Accounts & Applications
+
+### 1. referral_applications
+
+Purpose: Store referral program applications.
+
+Suggested fields:
+
+- id
+- user_id
+- subscription_id or subscription reference
+- applied_at
+- status
+- reviewed_by
+- reviewed_at
+- rejection_reason
+- application_metadata
+- created_at
+- updated_at
+
+### 2. referral_accounts
+
+Purpose: Store approved referral program accounts.
+
+Suggested fields:
+
+- id
+- user_id
+- status
+- approved_by
+- approved_at
+- referral_code_id
+- commission_plan_snapshot or active commission plan reference
+- current_level
+- manual_level_override
+- override_reason
+- suspended_at
+- suspension_reason
+- created_at
+- updated_at
+
+Enforce one valid referral account per user unless the existing application explicitly supports a different model.
+
+### 3. referral_codes
+
+Purpose: Manage unique referral codes and tracking links.
+
+Suggested fields:
+
+- id
+- referral_account_id
+- code
+- status
+- is_default
+- created_at
+- activated_at
+- deactivated_at
+
+Requirements:
+
+- Globally unique normalized code.
+- Code history must be preserved.
+- Never rewrite historical attribution.
+
+### 4. referral_attributions
+
+Purpose: Record the relationship between a referred customer and the direct referrer.
+
+Suggested fields:
+
+- id
+- referred_user_id
+- referrer_user_id
+- referral_account_id
+- referral_code_id
+- attribution_status
+- attributed_at
+- locked_at
+- qualification_status
+- qualified_at
+- reassigned_by
+- reassignment_reason
+- created_at
+- updated_at
+
+Enforce the first-valid-attribution rule and prevent multiple active referrers for the same referred user.
+
+## B. Commission Configuration
+
+### 5. referral_commission_plans
+
+Purpose: Store Monthly, Yearly and Lifetime commission structures.
+
+Suggested fields:
+
+- id
+- plan_type
+- version
+- status
+- effective_from
+- effective_until
+- created_by
+- created_at
+
+### 6. referral_commission_levels
+
+Purpose: Store commission rates and qualification milestones.
+
+Suggested fields:
+
+- id
+- commission_plan_id
+- level_number
+- commission_rate
+- qualification_target
+- is_final_level
+- created_at
+- updated_at
+
+Store each plan's five levels separately and preserve historical versions.
+
+### 7. referral_level_history
+
+Purpose: Track level progression and administrative overrides.
+
+Suggested fields:
+
+- id
+- referral_account_id
+- previous_level
+- new_level
+- change_type
+- qualified_referral_count
+- changed_by
+- reason
+- created_at
+
+## C. Commission Transactions
+
+### 8. referral_commissions
+
+Purpose: Store each generated commission transaction.
+
+Suggested fields:
+
+- id
+- referral_account_id
+- referrer_user_id
+- referred_user_id
+- subscription_id
+- payment_id
+- payment_event_id
+- commission_plan_id
+- commission_plan_version
+- commission_level
+- commission_rate
+- gross_payment_amount
+- discount_amount
+- eligible_payment_base
+- commission_amount
+- currency
+- status
+- hold_until
+- available_at
+- reversed_amount
+- created_at
+- updated_at
+
+Add an appropriate unique idempotency constraint so the same eligible payment cannot create duplicate commissions.
+
+### 9. referral_commission_adjustments
+
+Purpose: Preserve corrections, reversals and compensating financial entries.
+
+Suggested fields:
+
+- id
+- commission_id
+- adjustment_type
+- amount
+- reason
+- related_payment_event_id
+- created_by
+- created_at
+
+Never delete the original commission.
+
+## D. Wallet & Ledger
+
+### 10. referral_wallets
+
+Purpose: Identify each referral user's commission wallet.
+
+Suggested fields:
+
+- id
+- user_id
+- referral_account_id
+- currency
+- wallet_status
+- created_at
+- updated_at
+
+### 11. referral_wallet_ledger
+
+Purpose: Record every wallet movement.
+
+Suggested fields:
+
+- id
+- wallet_id
+- user_id
+- entry_type
+- reference_type
+- reference_id
+- debit_amount
+- credit_amount
+- currency
+- idempotency_key
+- description
+- created_at
+
+Ledger entries must be immutable.
+
+Use appropriate database transactions and constraints to protect against duplicate or concurrent financial operations.
+
+Wallet balances should be derived from the ledger or maintained through a safely reconciled transactional projection.
+
+## E. Withdrawals & Payouts
+
+### 12. referral_withdrawals
+
+Purpose: Store withdrawal requests.
+
+Suggested fields:
+
+- id
+- user_id
+- wallet_id
+- requested_amount
+- currency
+- payout_method_id
+- status
+- verification_status
+- reserved_ledger_entry_id
+- request_month
+- requested_at
+- reviewed_by
+- reviewed_at
+- rejection_reason
+- processed_at
+- created_at
+- updated_at
+
+Enforce the one-request-per-calendar-month rule at the backend/database level where possible.
+
+### 13. referral_payout_methods
+
+Purpose: Store users' approved payout destinations.
+
+Suggested fields:
+
+- id
+- user_id
+- provider
+- method_type
+- encrypted_destination_reference
+- masked_display_value
+- verification_status
+- is_default
+- status
+- created_at
+- updated_at
+
+Never store sensitive payout credentials in plaintext.
+
+### 14. referral_payout_transactions
+
+Purpose: Track actual payout execution.
+
+Suggested fields:
+
+- id
+- withdrawal_id
+- provider
+- provider_transaction_id
+- idempotency_key
+- amount
+- currency
+- status
+- failure_code
+- failure_reason
+- initiated_at
+- confirmed_at
+- created_at
+- updated_at
+
+Enforce uniqueness on provider transaction references and idempotency keys where appropriate.
+
+## F. Settings, AI & Risk
+
+### 15. referral_program_settings
+
+Purpose: Store versioned program configuration.
+
+Suggested fields:
+
+- id
+- setting_key
+- setting_value
+- version
+- status
+- effective_from
+- updated_by
+- updated_at
+
+### 16. referral_risk_cases
+
+Purpose: Track suspicious activities and investigations.
+
+Suggested fields:
+
+- id
+- user_id
+- referral_account_id
+- related_referral_id
+- risk_type
+- risk_score
+- severity
+- status
+- evidence_reference
+- assigned_to
+- resolution
+- created_at
+- resolved_at
+
+### 17. referral_ai_agent_logs
+
+Purpose: Store referral agent executions and tool actions.
+
+Suggested fields:
+
+- id
+- agent_id
+- execution_id
+- trigger_type
+- tool_name
+- related_entity_type
+- related_entity_id
+- execution_status
+- result_summary
+- error_details
+- created_at
+
+Reuse the existing GeFlow AI agent logging infrastructure if it supports the required information.
+
+### 18. referral_audit_logs
+
+Purpose: Store sensitive referral administrative actions.
+
+Suggested fields:
+
+- id
+- actor_id
+- actor_type
+- action
+- entity_type
+- entity_id
+- previous_values
+- new_values
+- reason
+- request_id
+- created_at
+
+Use append-only or otherwise tamper-resistant audit behavior.
+
+---
+
+# 12. DATABASE RELATIONSHIPS
+
+Implement relationships according to the actual database capabilities.
+
+Required logical relationships:
+
+- Users → Referral Applications
+- Users → Referral Accounts
+- Referral Accounts → Referral Codes
+- Referral Accounts → Commission Levels
+- Referrers → Referral Attributions
+- Referred Users → Referral Attributions
+- Referral Attributions → Subscription Payments
+- Referral Commission Plans → Commission Levels
+- Referral Commissions → Verified Payments
+- Referral Commissions → Referral Wallet Ledger
+- Referral Accounts → Referral Wallets
+- Referral Wallets → Wallet Ledger
+- Referral Wallets → Withdrawals
+- Withdrawals → Payout Methods
+- Withdrawals → Payout Transactions
+- Referral Accounts → Level History
+- Referral Accounts → Risk Cases
+- AI Agents → Agent Execution Logs
+- Administrative Actions → Audit Logs
+
+Add appropriate:
+
+- Foreign keys or equivalent references.
+- Unique constraints.
+- Indexes.
+- Query optimization.
+- Transaction boundaries.
+- Data retention rules.
+- Referential integrity protections.
+
+Do not expose sensitive internal relationships through public APIs.
+
+---
+
+# 13. SECURITY & AUTHORIZATION
+
+Implement permissions using the existing GeFlow authentication and authorization architecture.
+
+### Admin permissions
+
+Only authorized administrators may:
+
+- Review applications.
+- Approve or reject applicants.
+- Suspend or reactivate referral accounts.
+- Change commission settings.
+- Override commission levels.
+- Reassign referral attribution.
+- Review and process withdrawals.
+- Configure payout providers.
+- Manage AI agent permissions.
+- Review risk cases.
+- Access sensitive audit information.
+
+Separate read, update, approval and financial processing permissions wherever the existing role system supports them.
+
+### User permissions
+
+Users may only:
+
+- View their own referral account.
+- View their own referral code and link.
+- View their own direct referrals.
+- View their own commission transactions.
+- View their own wallet and ledger.
+- Manage their own supported payout methods.
+- Request their own eligible withdrawals.
+
+Never trust frontend user IDs for authorization.
+
+The backend must derive the authenticated identity and verify record ownership.
+
+### Database access policies
+
+If the database supports Row-Level Security:
+
+- Enable appropriate RLS policies.
+- Protect all referral financial tables.
+- Prevent cross-user data access.
+- Restrict admin-only operations.
+- Keep service credentials server-side.
+- Never expose privileged keys in frontend code.
+
+All critical operations must have server-side authorization.
+
+---
+
+# 14. BACKEND SERVICES & API WORKFLOWS
+
+Organize backend functionality into reusable services following the existing application architecture.
+
+Required logical services:
+
+1. ReferralEligibilityService
+2. ReferralApplicationService
+3. ReferralCodeService
+4. ReferralAttributionService
+5. ReferralQualificationService
+6. ReferralLevelService
+7. CommissionRulesService
+8. CommissionCalculationService
+9. CommissionTransactionService
+10. ReferralWalletService
+11. ReferralLedgerService
+12. WithdrawalService
+13. PayoutService
+14. ReferralRiskService
+15. ReferralAgentService
+16. ReferralReportingService
+
+These are logical service responsibilities, not a requirement to create unnecessary files or duplicate existing services.
+
+### Required backend operations
+
+- Check referral eligibility.
+- Submit referral application.
+- Approve/reject application.
+- Generate referral code.
+- Validate referral code.
+- Record referral attribution.
+- Lock attribution.
+- Evaluate qualification.
+- Determine current commission level.
+- Calculate commission.
+- Create commission transaction.
+- Release pending commission.
+- Reverse commission.
+- Retrieve wallet balance.
+- Retrieve ledger history.
+- Submit withdrawal request.
+- Reserve wallet funds.
+- Approve/reject withdrawal.
+- Execute payout.
+- Confirm payout.
+- Release eligible reserved funds after verified failure.
+- Reconcile wallet balances.
+- Retrieve referral reports.
+- Execute authorized agent tools.
+
+Use the existing API patterns and error handling conventions.
+
+Every financial endpoint must enforce authentication, authorization, input validation, transaction safety and idempotency.
+
+---
+
+# 15. UI/UX DESIGN REQUIREMENTS
+
+Create a professional, modern SaaS dashboard experience consistent with the existing GeFlow AI design system.
+
+### Design direction
+
+- Clean and organized layout.
+- Professional typography.
+- Consistent spacing.
+- Clear visual hierarchy.
+- Responsive desktop, tablet and mobile layouts.
+- Consistent buttons, forms, tables and modals.
+- Professional status badges.
+- Useful charts and data visualizations.
+- Clear loading, empty, error and success states.
+
+### Navigation
+
+Admin Referral Management must contain exactly five sidebar entries.
+
+User Referral must contain exactly four sidebar entries.
+
+Do not create extra sidebar items for tabs or detail views.
+
+### Tables
+
+All relevant tables should support:
+
+- Search.
+- Sorting.
+- Pagination.
+- Useful filters.
+- Loading states.
+- Empty states.
+- Error states.
+- Detail views.
+
+### Forms
+
+Every form must include:
+
+- Correct validation.
+- Required field indicators.
+- Helpful error messages.
+- Submission loading state.
+- Success/failure feedback.
+- Duplicate submission protection.
+
+### Responsive behavior
+
+On smaller screens:
+
+- Sidebar should use the existing responsive navigation pattern.
+- Tables should use an appropriate mobile layout.
+- Forms and dialogs should remain usable.
+- Financial amounts should remain readable.
+
+Do not redesign unrelated parts of the application.
+
+---
+
+# 16. IMPLEMENTATION PHASES
+
+Implement the system in controlled phases.
+
+## Phase 0 — Existing Application Audit
+
+Inspect:
+
+- Framework and architecture.
+- Database and schema.
+- Authentication and authorization.
+- Subscription and payment systems.
+- Existing admin and user navigation.
+- Existing referral implementation.
+- Existing wallet/credit functionality.
+- Existing AI agent infrastructure.
+- Existing UI components and design system.
+
+Deliver an internal implementation map before changing the application.
+
+## Phase 1 — Database & Backend Foundation
+
+- Reuse or extend existing referral entities.
+- Add only genuinely missing entities.
+- Implement migrations.
+- Add constraints and indexes.
+- Implement secure backend services.
+- Implement authorization and database policies.
+- Verify all financial transaction boundaries.
+
+Do not start building disconnected frontend screens before the backend contract is understood.
+
+## Phase 2 — Admin Panel
+
+Implement in this order:
+
+1. Overview
+2. Applications & Users
+3. Referrals & Commissions
+4. Wallets & Withdrawals
+5. Settings & AI Automation
+
+Each page must be connected to real backend functionality before being considered complete.
+
+## Phase 3 — User Panel
+
+Implement in this order:
+
+1. Referral Program
+2. Referral Dashboard
+3. Referrals & Commissions
+4. Wallet & Withdrawals
+
+Ensure users only see their own authorized information.
+
+## Phase 4 — Referral Automation
+
+Implement:
+
+- Referral Management Agent.
+- Commission Management Agent.
+- Withdrawal Management Agent.
+
+Connect agents to authorized backend tools and existing GeFlow AI infrastructure.
+
+Test agent permissions and financial safeguards.
+
+## Phase 5 — Integration & Testing
+
+Test the complete workflow:
+
+1. Eligible user applies.
+2. Administrator approves the application.
+3. User receives a unique referral code and link.
+4. New customer registers through the link.
+5. Referral attribution is recorded and locked.
+6. Referred customer purchases an eligible subscription.
+7. Verified payment event triggers commission calculation.
+8. Commission enters Pending status.
+9. Commission becomes Available after validation.
+10. User sees the commission in their wallet.
+11. User submits a valid withdrawal request.
+12. Funds become Reserved.
+13. Administrator or supported payout provider processes the request.
+14. Verified payout success finalizes the withdrawal.
+15. Wallet and ledger remain fully reconciled.
+
+---
+
+# 17. REQUIRED TEST CASES
+
+At minimum, verify the following scenarios:
+
+### Eligibility
+
+- Free user cannot apply.
+- Monthly user can apply.
+- Yearly user can apply.
+- Lifetime user can apply.
+- Unapproved applicant cannot generate an active referral link.
+- Approved user can access referral functionality.
+- Suspended user cannot create new eligible referral activity.
+
+### Attribution
+
+- Valid referral code works.
+- Invalid referral code is rejected.
+- Self-referral is blocked.
+- Duplicate attribution is blocked.
+- First valid attribution remains locked.
+- Authorized reassignment creates an audit record.
+- Changing a referral code does not modify old attribution.
+
+### Commission
+
+- Correct Monthly rate is applied.
+- Correct Yearly rate is applied.
+- Correct Lifetime rate is applied.
+- Referrer's subscription controls commission rate.
+- Referred customer's eligible payment controls commission base.
+- Referral discount is included in payment base.
+- Taxes and gateway fees are excluded.
+- Duplicate payment webhook does not create duplicate commission.
+- Refund creates a compensating reversal.
+- Chargeback creates a compensating reversal or hold.
+- Historical commission rates remain unchanged.
+
+### Levels
+
+- Qualified direct referral count is accurate.
+- Unqualified referrals do not advance levels.
+- Level progression uses cumulative targets.
+- Level 5 remains the maximum.
+- Manual overrides require authorization and a reason.
+- Level changes are auditable.
+
+### Wallet
+
+- Pending commission is not withdrawable.
+- Available commission is withdrawable.
+- Reserved funds cannot be withdrawn again.
+- Duplicate ledger entries are prevented.
+- Concurrent requests cannot overspend the wallet.
+- Wallet balance reconciles with ledger entries.
+
+### Withdrawals
+
+- Requests below $100 are rejected.
+- Requests above $500 are rejected.
+- One request per calendar month is enforced.
+- Insufficient balance is rejected.
+- Funds are reserved atomically.
+- Rejected requests follow the correct release policy.
+- Failed payout is not marked successful.
+- Successful payout requires verified confirmation.
+- Duplicate payout execution is prevented.
+
+### Security
+
+- Users cannot view another user's wallet.
+- Users cannot view another user's payout details.
+- Users cannot modify commission amounts.
+- Users cannot approve their own applications.
+- Unauthorized administrators cannot process payouts.
+- AI agents cannot bypass financial permissions.
+- Audit records are created for sensitive actions.
+
+### UI & Build
+
+- All nine pages render correctly.
+- Every sidebar link opens the correct page.
+- Tabs and filters work.
+- Tables display real records.
+- Empty/loading/error states work.
+- Forms validate correctly.
+- Mobile layout works.
+- No broken routes.
+- No console-breaking errors.
+- No build errors.
+- Existing unrelated modules remain functional.
+
+---
+
+# 18. ACCEPTANCE CRITERIA
+
+The implementation is complete only when:
+
+- Exactly five Admin Referral pages exist in the sidebar.
+- Exactly four User Referral pages exist in the sidebar.
+- All required features are available inside these pages.
+- All required database relationships are implemented.
+- Existing application architecture is preserved.
+- Referral eligibility is enforced.
+- Referral attribution is reliable.
+- Commission calculations are accurate and idempotent.
+- Commission wallet is ledger-based.
+- Withdrawals follow all configured limits.
+- Payout execution is safely verified.
+- All three AI agents operate within authorized permissions.
+- Admin and User access is properly isolated.
+- All critical workflows pass testing.
+- Existing unrelated GeFlow features remain intact.
+
+# 19. FINAL DEVELOPMENT INSTRUCTIONS
+
+Work only on the Referral Management System described in this prompt.
+
+Do not create additional standalone Referral sidebar pages.
+
+Do not remove functionality merely to reduce the page count.
+
+Do not redesign unrelated GeFlow AI pages.
+
+Do not replace real database integration with mock data.
+
+Do not claim that a workflow is complete unless it has been implemented and tested.
+
+If an external payout provider, API credential, webhook configuration or other dependency is missing, clearly identify it and implement only the safe functionality supported by the existing environment.
+
+If any required database structure or business rule conflicts with the existing production architecture, stop and report the conflict rather than silently breaking existing functionality.
+
+At the end, provide a concise implementation report containing:
+
+1. Pages implemented.
+2. Database entities reused.
+3. New database entities and migrations.
+4. Backend services implemented.
+5. APIs and workflows completed.
+6. AI agents implemented and their permissions.
+7. Security and authorization completed.
+8. Tests passed and failed.
+9. Build status.
+10. Remaining external dependencies.
+11. Any unresolved issues.
+
+**Final instruction: Build a fully functional, secure, professional Referral Management System inside GeFlow AI while preserving the existing stable application and all unrelated functionality.**

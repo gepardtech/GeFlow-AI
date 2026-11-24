@@ -28,6 +28,11 @@ import { BusinessCatalogContext } from "@/server/ai/types";
 import { CategoryValidationContext, ProductSuggestion } from "@/types/aiProductIntelligence";
 import { evaluateProductSuggestionConfidence } from "@/lib/ai/confidenceEvaluator";
 import { CONFIDENCE_THRESHOLDS } from "@/lib/ai/confidenceThresholds";
+import {
+  isExplicitChildType,
+  parseAttributesString,
+} from "./variationGroupingEngine";
+import { arrangeSimilarProductsIntoVariants } from "./aiVariantClusteringEngine";
 
 export interface CategoryLookupItem {
   id: string;
@@ -254,6 +259,14 @@ export const runAIBulkProductPipeline = async (
   const imagesIdx = mappings.find((m) => m.mappedField === "images")?.columnIndex;
   const statusIdx = mappings.find((m) => m.mappedField === "status")?.columnIndex;
   const metaIdx = mappings.find((m) => m.mappedField === "metadata")?.columnIndex;
+  const typeIdx = mappings.find((m) => m.mappedField === "product_type")?.columnIndex;
+  const parentSkuIdx = mappings.find((m) => m.mappedField === "parent_sku")?.columnIndex;
+  const parentNameIdx = mappings.find((m) => m.mappedField === "parent_name")?.columnIndex;
+  const varNameIdx = mappings.find((m) => m.mappedField === "variation_name")?.columnIndex;
+  const attrsIdx = mappings.find((m) => m.mappedField === "attributes")?.columnIndex;
+  const sizeIdx = mappings.find((m) => m.mappedField === "size")?.columnIndex;
+  const colorIdx = mappings.find((m) => m.mappedField === "color")?.columnIndex;
+  const taxIdx = mappings.find((m) => m.mappedField === "tax")?.columnIndex;
 
   // Build category hierarchy
   const primaryCategories = existingCategories.filter((c) => !c.parent_id);
@@ -272,12 +285,13 @@ export const runAIBulkProductPipeline = async (
     DEFAULT_ALLOWED_UOMS[businessContext.industryType?.toLowerCase() || "general"] ||
     DEFAULT_ALLOWED_UOMS.general;
 
-  // 2. Parse raw rows starting AFTER header row
-  const rawDataRows = dataRows.slice(headerRowIndex + 1);
+  // 2. Parse rows (caller already passes rows starting after headerRowIndex)
+  const rawDataRows = dataRows;
   const validParsedRows: Array<{
     rowIndex: number;
-    raw: string[];
+    rawDict: Record<string, string>;
     rawName: string;
+    hasExplicitName: boolean;
     rawSku: string;
     rawCost: string;
     rawPrice: string;
@@ -296,6 +310,13 @@ export const runAIBulkProductPipeline = async (
     rawExpiry: string;
     rawImages: string;
     rawStatus: string;
+    rawType: string;
+    rawParentSku: string;
+    rawParentName: string;
+    rawVariationName: string;
+    rawTax: string;
+    parsedAttrs: Record<string, string>;
+    isChildRow: boolean;
     metadataJson: Record<string, string>;
   }> = [];
 
@@ -307,12 +328,39 @@ export const runAIBulkProductPipeline = async (
     const hasData = row.some((cell) => cell && cell.trim().length > 0);
     if (!hasData) continue;
 
-    const rawName = (nameIdx !== undefined ? row[nameIdx] : "") || "";
-    // If rawName is empty, look for any non-empty cell in first 3 columns
-    const resolvedName = rawName.trim() || row.find((c) => c && c.trim().length > 0) || "";
-    if (!resolvedName) continue;
+    const rawDict: Record<string, string> = {};
+    mappings.forEach((m) => {
+      rawDict[m.uploadedHeader] = row[m.columnIndex] ?? "";
+    });
 
-    // Collect unmapped columns into metadata
+    const rawType = (typeIdx !== undefined ? row[typeIdx] : "")?.trim().toLowerCase() || "";
+    const rawParentSku = (parentSkuIdx !== undefined ? row[parentSkuIdx] : "")?.trim() || "";
+    const rawParentName = (parentNameIdx !== undefined ? row[parentNameIdx] : "")?.trim() || "";
+    const rawVariationName = (varNameIdx !== undefined ? row[varNameIdx] : "")?.trim() || "";
+    const rawAttrs = (attrsIdx !== undefined ? row[attrsIdx] : "")?.trim() || "";
+    const rawSize = (sizeIdx !== undefined ? row[sizeIdx] : "")?.trim() || "";
+    const rawColor = (colorIdx !== undefined ? row[colorIdx] : "")?.trim() || "";
+
+    const parsedAttrs: Record<string, string> = {
+      ...parseAttributesString(rawAttrs),
+    };
+    if (rawSize) parsedAttrs["Size"] = rawSize;
+    if (rawColor) parsedAttrs["Color"] = rawColor;
+
+    const isChildRow =
+      isExplicitChildType(rawType) ||
+      Boolean(rawParentSku) ||
+      Boolean(rawParentName);
+
+    const rawName = (nameIdx !== undefined ? row[nameIdx] : "") || "";
+    let resolvedName = rawName.trim();
+    if (!resolvedName && isChildRow) {
+      const derivedVar = rawVariationName || Object.values(parsedAttrs).join(" / ");
+      const pRef = rawParentName || rawParentSku;
+      resolvedName = pRef && derivedVar ? `${pRef} - ${derivedVar}` : derivedVar || pRef;
+    }
+
+    // Collect metadata
     const metadataJson: Record<string, string> = {};
     if (metaIdx !== undefined && row[metaIdx]) {
       try {
@@ -332,9 +380,10 @@ export const runAIBulkProductPipeline = async (
     });
 
     validParsedRows.push({
-      rowIndex: headerRowIndex + 1 + r,
-      raw: row,
+      rowIndex: headerRowIndex + 1 + r + 1,
+      rawDict,
       rawName: resolvedName,
+      hasExplicitName: resolvedName.length > 0,
       rawSku: (skuIdx !== undefined ? row[skuIdx] : "") || "",
       rawCost: (costIdx !== undefined ? row[costIdx] : "") || "",
       rawPrice: (priceIdx !== undefined ? row[priceIdx] : "") || "",
@@ -353,16 +402,23 @@ export const runAIBulkProductPipeline = async (
       rawExpiry: (expiryIdx !== undefined ? row[expiryIdx] : "") || "",
       rawImages: (imagesIdx !== undefined ? row[imagesIdx] : "") || "",
       rawStatus: (statusIdx !== undefined ? row[statusIdx] : "") || "",
+      rawType,
+      rawParentSku,
+      rawParentName,
+      rawVariationName,
+      rawTax: (taxIdx !== undefined ? row[taxIdx] : "") || "",
+      parsedAttrs,
+      isChildRow,
       metadataJson,
     });
   }
 
-  // 3. Deduplicate unique product titles to minimize AI requests
+  // 3. Deduplicate unique product titles (only non-child products need AI product intelligence)
   const uniqueProductQueries = Array.from(
     new Set(
       validParsedRows
+        .filter((p) => !p.isChildRow && p.rawName.trim().length > 0)
         .map((p) => p.rawName.trim())
-        .filter((n) => n.length > 0)
     )
   );
 
@@ -426,10 +482,18 @@ export const runAIBulkProductPipeline = async (
       currentName: row.rawName,
     });
 
+    if (isExplicitChildType(row.rawType) && !row.rawParentSku && !row.rawParentName) {
+      errors.push("Variation row must specify a Parent SKU or Parent Name reference");
+    }
+
+    if (!row.hasExplicitName) {
+      errors.push("Product Name is required");
+    }
+
     // 4.1 Product Name & AI Suggestion Match
     const cleanRawName = row.rawName.trim() || `Product ${r + 1}`;
     const local = extractLocalHeuristics(cleanRawName);
-    const aiSuggestion = aiSuggestionCache.get(cleanRawName.toLowerCase());
+    const aiSuggestion = row.isChildRow ? undefined : aiSuggestionCache.get(cleanRawName.toLowerCase());
 
     // Normalized Product Title
     let finalTitle = cleanRawName;
@@ -615,13 +679,16 @@ export const runAIBulkProductPipeline = async (
       }
     }
 
+    const taxRes = row.rawTax ? normalizePrice(row.rawTax.replace(/%/g, "")) : { value: 0, isValid: true };
+    const cleanTax = row.rawTax && taxRes.isValid ? taxRes.value : null;
+
     // 4.13 Row Status Determination
     let status: RowStatus = "ready";
     if (errors.length > 0) {
       status = "error";
     } else if (
       warnings.length > 0 ||
-      rowConfidence < CONFIDENCE_THRESHOLDS.AUTO_REVIEW_THRESHOLD
+      (!row.isChildRow && rowConfidence < CONFIDENCE_THRESHOLDS.AUTO_REVIEW_THRESHOLD)
     ) {
       status = "review";
     }
@@ -629,7 +696,7 @@ export const runAIBulkProductPipeline = async (
     normalizedProducts.push({
       id: crypto.randomUUID(),
       rowIndex: row.rowIndex,
-      raw: row.raw,
+      raw: row.rawDict,
       canonical: {
         name: finalTitle,
         original_name: cleanRawName,
@@ -641,34 +708,68 @@ export const runAIBulkProductPipeline = async (
         subcategory_name: subcategoryName,
         stock_unit: finalUom,
         package_type: finalPkg,
-        units_per_package: finalPackSize,
+        pack_size: finalPackSize,
         strength: finalStrength,
-        brand_name: finalBrand,
+        brand: finalBrand,
         purchase_cost: costRes.value,
         retail_price: priceRes.value,
         discount_price: discRes.value,
         stock_units: stockRes.value,
         min_stock_alert: alertRes.value,
-        barcode: barcodeRes.value,
         batch_number: cleanBatch,
         expiry_date: expiryRes.value,
-        images: imagesRes.value,
+        barcode: barcodeRes.value,
         status: finalStatus,
-        metadata: row.metadataJson,
+        images: imagesRes.value,
+        metadata_json: row.metadataJson,
+        product_type: row.rawType || (row.isChildRow ? "variation" : "simple"),
+        parent_sku: row.rawParentSku || null,
+        parent_name: row.rawParentName || null,
+        variation_name:
+          row.rawVariationName ||
+          (Object.keys(row.parsedAttrs).length > 0 ? Object.values(row.parsedAttrs).join(" / ") : null),
+        attributes: row.parsedAttrs,
+        tax: cleanTax,
       },
-      aiSuggestion: aiSuggestion || null,
-      confidence: {
-        overall: rowConfidence,
-        level: rowConfidenceLevel,
-        fieldScores: fieldConfidenceDetails,
-      },
+      ai_normalized: aiNormalized,
+      ai_confidence: rowConfidence,
+      ai_confidence_level: rowConfidenceLevel,
+      ai_field_confidence: fieldConfidenceDetails,
+      ai_suggestion: aiSuggestion || null,
       status,
       errors,
       warnings,
-      aiNormalized,
-      selected: status !== "error", // Auto-select all ready and review rows
+      isDuplicateInFile: false,
+      existingProductId: null,
+      existingProductData: null,
+      duplicateAction: "skip",
+      selected: status !== "error",
     });
   }
 
-  return normalizedProducts;
+  onProgress?.({
+    stage: "Grouping similar & variant products into variable families",
+    current: totalRows,
+    total: totalRows,
+    percentage: 95,
+    currentName: "Organizing parent-child product variations",
+  });
+
+  const arranged = await arrangeSimilarProductsIntoVariants(normalizedProducts, {
+    businessContext,
+    useServerAI: true,
+  });
+
+  onProgress?.({
+    stage: "AI analysis complete",
+    current: totalRows,
+    total: totalRows,
+    percentage: 100,
+    currentName:
+      arranged.groupsCreated > 0
+        ? `Grouped ${arranged.groupedVariantRows} variants into ${arranged.groupsCreated} variable product(s)`
+        : undefined,
+  });
+
+  return arranged.products;
 };

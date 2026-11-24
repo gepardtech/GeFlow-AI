@@ -253,9 +253,9 @@ const Pricing = () => {
               const pop = isPopular("free");
               const displayBadge = badge || (pop ? "POPULAR" : null);
               return (
-                <div className={`premium-card p-7 flex flex-col ${pop ? "ring-2 ring-primary shadow-2xl shadow-primary/20" : ""}`}>
+                <div className={`premium-card card-glow-sky p-7 flex flex-col animate-enter stagger-1 ${pop ? "ring-2 ring-sky-500 shadow-2xl shadow-sky-500/20" : ""}`}>
                   {displayBadge && pos === "top" ? (
-                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-primary text-primary-foreground" : "text-primary bg-primary/10"}`}>
+                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-sky-500 text-white" : "text-sky-600 dark:text-sky-400 bg-sky-500/10"}`}>
                       {displayBadge}
                     </span>
                   ) : <div className="h-7 mb-4" />}
@@ -292,9 +292,9 @@ const Pricing = () => {
               const pop = isPopular("standard");
               const displayBadge = badge || (pop ? "MOST POPULAR" : null);
               return (
-                <div className={`premium-card p-7 flex flex-col relative ${pop ? "ring-2 ring-sky-500 shadow-2xl shadow-sky-500/20" : ""}`}>
+                <div className={`premium-card card-glow-indigo p-7 flex flex-col relative animate-enter stagger-2 ${pop ? "ring-2 ring-sky-500 shadow-2xl shadow-sky-500/20" : ""}`}>
                   {displayBadge && pos === "top" ? (
-                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-sky-500 text-white" : "text-primary bg-primary/10"}`}>
+                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-sky-500 text-white" : "text-sky-600 dark:text-sky-400 bg-sky-500/10"}`}>
                       {displayBadge}
                     </span>
                   ) : <div className="h-7 mb-4" />}
@@ -330,9 +330,9 @@ const Pricing = () => {
               const pop = isPopular("premium");
               const displayBadge = badge || (pop ? "RECOMMENDED" : null);
               return (
-                <div className={`premium-card p-7 flex flex-col relative ${pop ? "ring-2 ring-primary shadow-2xl shadow-primary/20" : ""}`}>
+                <div className={`premium-card card-glow-violet p-7 flex flex-col relative animate-enter stagger-3 ${pop ? "ring-2 ring-violet-500 shadow-2xl shadow-violet-500/20" : ""}`}>
                   {displayBadge && pos === "top" ? (
-                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-primary text-primary-foreground" : "text-secondary bg-secondary/10"}`}>
+                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-violet-600 text-white" : "text-violet-600 dark:text-violet-400 bg-violet-500/10"}`}>
                       {displayBadge}
                     </span>
                   ) : <div className="h-7 mb-4" />}
@@ -381,7 +381,7 @@ const Pricing = () => {
               const claimed = lifetimeCounts.standard || 0;
               const remaining = Math.max(0, limit - claimed);
               return (
-                <div className={`premium-card p-5 sm:p-7 flex flex-col min-w-0 ${pop ? "ring-2 ring-primary shadow-2xl shadow-primary/20" : ""}`}>
+                <div className={`premium-card card-glow-amber p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-1 ${pop ? "ring-2 ring-amber-500 shadow-2xl shadow-amber-500/20" : ""}`}>
                   <div className="flex items-center justify-between mb-4">
                     <span className="inline-block text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full tracking-wider">
                       {badge || `ONLY ${limit} OFFERS AVAILABLE`}
@@ -419,7 +419,7 @@ const Pricing = () => {
               const claimed = lifetimeCounts.premium || 0;
               const remaining = Math.max(0, limit - claimed);
               return (
-                <div className={`premium-card p-5 sm:p-7 flex flex-col min-w-0 ${pop ? "ring-2 ring-secondary shadow-2xl shadow-secondary/20" : ""}`}>
+                <div className={`premium-card card-glow-violet p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-2 ${pop ? "ring-2 ring-violet-500 shadow-2xl shadow-violet-500/20" : ""}`}>
                   <div className="flex items-center justify-between mb-4">
                     <span className="inline-block text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full tracking-wider">
                       {badge || `ONLY ${limit} OFFERS AVAILABLE`}
@@ -455,7 +455,7 @@ const Pricing = () => {
       {/* Live Lifetime Seats Countdown Section */}
       <section className="pb-20">
         <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto rounded-3xl bg-gradient-to-b from-card to-card/60 border border-amber-500/30 p-6 sm:p-8 md:p-10 relative overflow-hidden shadow-xl shadow-amber-500/5">
+          <div className="premium-card card-glow-amber max-w-4xl mx-auto rounded-3xl bg-gradient-to-b from-card to-card/60 border border-amber-500/30 p-6 sm:p-8 md:p-10 relative overflow-hidden shadow-xl shadow-amber-500/10">
             {/* Background subtle glow effect */}
             <div className="absolute -top-24 -right-24 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -520,7 +520,7 @@ const Pricing = () => {
                   const remaining = Math.max(0, limit - claimed);
                   const percent = Math.min(100, Math.round((claimed / Math.max(1, limit)) * 100));
                   return (
-                    <div className="rounded-2xl border border-border/80 bg-background/60 backdrop-blur-xs p-5 flex flex-col justify-between hover:border-amber-500/40 transition-colors">
+                    <div className="glass-card card-glow-violet rounded-2xl border border-border/80 bg-background/60 backdrop-blur-xs p-5 flex flex-col justify-between">
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-3">
                           <span className="text-xs font-bold tracking-wider uppercase text-purple-600 dark:text-purple-400 bg-purple-500/10 px-2.5 py-0.5 rounded-full border border-purple-500/20">
@@ -562,7 +562,7 @@ const Pricing = () => {
                         </div>
                         <Button
                           size="sm"
-                          className="rounded-xl font-bold text-xs bg-purple-600 hover:bg-purple-700 text-white cursor-pointer shadow-xs"
+                          className="cta-btn rounded-xl font-bold text-xs bg-purple-600 hover:bg-purple-500 text-white cursor-pointer shadow-md shadow-purple-500/25 hover:shadow-lg hover:shadow-purple-500/35"
                           asChild
                         >
                           <Link to={getCheckoutUrl("standard", "lifetime")}>
@@ -581,7 +581,7 @@ const Pricing = () => {
                   const remaining = Math.max(0, limit - claimed);
                   const percent = Math.min(100, Math.round((claimed / Math.max(1, limit)) * 100));
                   return (
-                    <div className="rounded-2xl border border-sky-500/30 bg-background/60 backdrop-blur-xs p-5 flex flex-col justify-between hover:border-sky-500/50 transition-colors shadow-xs">
+                    <div className="glass-card card-glow-sky rounded-2xl border border-sky-500/30 bg-background/60 backdrop-blur-xs p-5 flex flex-col justify-between shadow-xs">
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-3">
                           <span className="text-xs font-bold tracking-wider uppercase text-sky-600 dark:text-sky-400 bg-sky-500/10 px-2.5 py-0.5 rounded-full border border-sky-500/20 flex items-center gap-1">
@@ -623,7 +623,7 @@ const Pricing = () => {
                         </div>
                         <Button
                           size="sm"
-                          className="rounded-xl font-bold text-xs bg-sky-500 hover:bg-sky-600 text-white cursor-pointer shadow-xs"
+                          className="cta-btn rounded-xl font-bold text-xs bg-sky-500 hover:bg-sky-600 text-white cursor-pointer shadow-md shadow-sky-500/25 hover:shadow-lg hover:shadow-sky-500/35"
                           asChild
                         >
                           <Link to={getCheckoutUrl("premium", "lifetime")}>
@@ -659,7 +659,7 @@ const Pricing = () => {
             <p className="text-muted-foreground">Real-time feature breakdown synchronized with platform plan limits.</p>
           </div>
 
-          <div className="premium-card max-w-5xl mx-auto overflow-hidden">
+          <div className="premium-card card-glow-indigo max-w-5xl mx-auto overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
@@ -703,7 +703,7 @@ const Pricing = () => {
           </div>
 
           {/* Lifetime Deal Callout within Compare Section */}
-          <div className="mt-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-sky-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-5xl mx-auto shadow-xs">
+          <div className="premium-card card-glow-amber mt-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-sky-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-5xl mx-auto shadow-sm">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                 <Crown className="w-5 h-5 stroke-[2.2]" />
@@ -765,7 +765,7 @@ const Pricing = () => {
       {/* CTA */}
       <section className="pb-24">
         <div className="container mx-auto px-4">
-          <div className="premium-card max-w-4xl mx-auto p-12 md:p-16 text-center">
+          <div className="premium-card card-glow-multi max-w-4xl mx-auto p-12 md:p-16 text-center">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">
               Ready to unlock your business
               <br />

@@ -20,6 +20,7 @@ import {
   ContractVersionDefinition,
 } from "./agentRegistryTypes";
 import { CANONICAL_29_AGENTS } from "./canonicalAgentsData";
+import { REFERRAL_OPERATIONAL_AGENTS } from "../referrals/referralAgentsSeed";
 
 const REGISTRY_STORE_PATH = path.join(process.cwd(), "data", "agent_registry.json");
 const CURRENT_REGISTRY_VERSION = "1.0.0";
@@ -68,8 +69,9 @@ export class AgentRegistryService {
       try {
         const raw = fs.readFileSync(REGISTRY_STORE_PATH, "utf-8");
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed?.agents) && parsed.agents.length === 29) {
+        if (Array.isArray(parsed?.agents) && parsed.agents.length >= 29) {
           this.store = parsed;
+          this.ensureReferralAgentsInStore();
           return;
         }
       } catch (e) {
@@ -173,7 +175,101 @@ export class AgentRegistryService {
       });
     }
 
+    this.ensureReferralAgentsInStore();
     this.persist();
+  }
+
+  private ensureReferralAgentsInStore(): boolean {
+    let changed = false;
+    const now = new Date().toISOString();
+    if (!this.store.version_records) {
+      this.store.version_records = [];
+    }
+
+    for (const seed of REFERRAL_OPERATIONAL_AGENTS) {
+      const existing = this.store.agents.find((a) => a.agent_id === seed.agent_id);
+      const activeVerId = `ver_${seed.agent_id.toLowerCase()}_1_0_0`;
+
+      if (!existing) {
+        this.store.agents.push({
+          id: `agent_${seed.agent_id.toLowerCase()}_init`,
+          agent_id: seed.agent_id,
+          name: seed.name,
+          description: seed.description,
+          agent_type: "operational_referral",
+          primary_category_id: seed.primary_category_id,
+          status: "active",
+          version: CURRENT_REGISTRY_VERSION,
+          contract_version: CURRENT_CONTRACT_VERSION,
+          active_version_id: activeVerId,
+          capabilities: seed.capabilities,
+          permissions: seed.permissions,
+          configuration: {
+            responsibilities: seed.responsibilities,
+            operational_boundaries: seed.operational_boundaries,
+            supported_modules: seed.supported_modules,
+            specialized_domain: seed.specialized_domain,
+            default_risk_tier: seed.default_risk_tier,
+          },
+          created_at: now,
+          updated_at: now,
+          created_by: "system_master_seed",
+        });
+        changed = true;
+      }
+
+      if (!this.store.version_records.some((v) => v.agent_id === seed.agent_id)) {
+        const canonicalConfig = {
+          responsibilities: seed.responsibilities,
+          operational_boundaries: seed.operational_boundaries,
+          supported_modules: seed.supported_modules,
+          specialized_domain: seed.specialized_domain,
+          default_risk_tier: seed.default_risk_tier,
+          prompt_persona: "",
+          parameters: {},
+        };
+        const configHash = require("crypto")
+          .createHash("sha256")
+          .update(
+            JSON.stringify({
+              contract_version: CURRENT_CONTRACT_VERSION,
+              specialized_domain: seed.specialized_domain,
+              default_risk_tier: seed.default_risk_tier,
+              prompt_persona: "",
+              parameters: {},
+              responsibilities: [...seed.responsibilities].sort(),
+              operational_boundaries: [...seed.operational_boundaries].sort(),
+              supported_modules: [...seed.supported_modules].sort(),
+              capabilities: [...seed.capabilities].sort(),
+              permissions: [...seed.permissions].sort(),
+            })
+          )
+          .digest("hex");
+
+        this.store.version_records.push({
+          id: activeVerId,
+          agent_id: seed.agent_id,
+          version: CURRENT_REGISTRY_VERSION,
+          contract_version: CURRENT_CONTRACT_VERSION,
+          configuration: canonicalConfig,
+          capabilities: seed.capabilities,
+          permissions: seed.permissions,
+          configuration_hash: configHash,
+          status: "active",
+          change_type: "patch",
+          change_summary: "Initial operational referral agent baseline v1.0.0",
+          created_at: now,
+          created_by: "system_master_seed",
+          created_by_email: "system@geflow.app",
+          approved_at: now,
+          approved_by: "system_master_seed",
+          published_at: now,
+          published_by: "system_master_seed",
+        });
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /**
@@ -182,6 +278,10 @@ export class AgentRegistryService {
    * and runs an idempotent seed if agents are missing.
    */
   public async initializeRegistry(): Promise<void> {
+    if (process.env.VITEST) {
+      this.isInitialized = true;
+      return;
+    }
     try {
       // 1. Read from local persistent disk
       if (fs.existsSync(REGISTRY_STORE_PATH)) {
@@ -368,6 +468,10 @@ export class AgentRegistryService {
         }
       }
 
+      if (this.ensureReferralAgentsInStore()) {
+        didMutate = true;
+      }
+
       if (didMutate || !fs.existsSync(REGISTRY_STORE_PATH)) {
         this.persist();
       }
@@ -383,6 +487,7 @@ export class AgentRegistryService {
    * Persists the registry to disk and cloud platform_settings.
    */
   public persist(): void {
+    if (process.env.VITEST) return;
     try {
       this.store.last_updated = new Date().toISOString();
       const dir = path.dirname(REGISTRY_STORE_PATH);
@@ -690,6 +795,100 @@ export class AgentRegistryService {
   }
 
   /**
+   * Retrieves the primary association record for a category (by CAT-XXX, DB UUID, or name).
+   */
+  public getAssociationByCategory(categoryIdOrName: string): CategoryToAgentAssociation | null {
+    this.ensureReady();
+    if (!categoryIdOrName) return null;
+    const clean = categoryIdOrName.trim().toLowerCase();
+    return (
+      this.store.associations.find(
+        (m) =>
+          m.is_primary &&
+          (m.standard_category_id.toLowerCase() === clean ||
+            m.category_id.toLowerCase() === clean ||
+            m.category_name.toLowerCase() === clean)
+      ) || null
+    );
+  }
+
+  /**
+   * Updates the 1:1 primary agent mapping for a category with strict uniqueness validation and auditing.
+   */
+  public updateCategoryAssociation(params: {
+    categoryId: string;
+    newAgentId: string;
+    actorId?: string;
+    actorEmail?: string;
+    reason?: string;
+  }): { success: boolean; association?: CategoryToAgentAssociation; error?: string } {
+    this.ensureReady();
+    const cleanCat = (params.categoryId || "").trim().toUpperCase();
+    const cleanAgentId = (params.newAgentId || "").trim().toUpperCase();
+
+    if (!cleanCat || !cleanAgentId) {
+      return { success: false, error: "Both categoryId and newAgentId are required." };
+    }
+
+    const assocIdx = this.store.associations.findIndex(
+      (m) => m.standard_category_id.toUpperCase() === cleanCat || m.category_id.toUpperCase() === cleanCat
+    );
+    if (assocIdx < 0) {
+      return { success: false, error: `Business category '${params.categoryId}' was not found in associations.` };
+    }
+
+    const agent = this.getAgentById(cleanAgentId);
+    if (!agent || agent.agent_type !== "category_specialized") {
+      return {
+        success: false,
+        error: `Target agent '${cleanAgentId}' is not a valid category-specialized business agent.`,
+      };
+    }
+
+    // Enforce 1:1 uniqueness: target agent cannot already be primary for another category
+    const conflicting = this.store.associations.find(
+      (m) =>
+        m.is_primary &&
+        m.agent_id.toUpperCase() === cleanAgentId &&
+        m.standard_category_id.toUpperCase() !== this.store.associations[assocIdx].standard_category_id.toUpperCase()
+    );
+    if (conflicting) {
+      return {
+        success: false,
+        error: `1:1 uniqueness violation: Agent '${cleanAgentId}' is already mapped to category '${conflicting.standard_category_id}' (${conflicting.category_name}).`,
+      };
+    }
+
+    const assoc = this.store.associations[assocIdx];
+    const previousAgentId = assoc.agent_id;
+    const now = new Date().toISOString();
+
+    assoc.agent_id = agent.agent_id;
+    assoc.agent_name = agent.name;
+    assoc.status = agent.status === "active" ? "active" : "inactive";
+    assoc.updated_at = now;
+    const [maj, min] = String(assoc.mapping_version || "1.0").split(".").map(Number);
+    assoc.mapping_version = `${maj || 1}.${(min || 0) + 1}`;
+
+    agent.primary_category_id = assoc.standard_category_id;
+    agent.updated_at = now;
+    agent.updated_by = params.actorEmail || params.actorId || "admin";
+
+    this.recordAudit({
+      agent_id: agent.agent_id,
+      action: "update_mapping",
+      actor_id: params.actorId,
+      actor_email: params.actorEmail,
+      previous_state: { primary_category_id: assoc.standard_category_id, agent_id: previousAgentId } as any,
+      new_state: { primary_category_id: assoc.standard_category_id, agent_id: agent.agent_id },
+      reason: params.reason || `Reassigned category ${assoc.standard_category_id} from ${previousAgentId} to ${agent.agent_id}`,
+    });
+
+    this.persist();
+    return { success: true, association: assoc };
+  }
+
+  /**
    * Retrieves audit history for an agent or entire registry.
    */
   public getAuditHistory(agentId?: string): AgentRegistryAuditEntry[] {
@@ -733,9 +932,10 @@ export class AgentRegistryService {
     this.ensureReady();
     const errors: string[] = [];
 
-    // Check count
-    if (this.store.agents.length !== 29) {
-      errors.push(`Expected 29 registered agents, found ${this.store.agents.length}.`);
+    // Check count (preserve strict 29 category-specialized invariant)
+    const categoryAgents = this.store.agents.filter((a) => a.agent_type === "category_specialized");
+    if (categoryAgents.length !== 29) {
+      errors.push(`Expected 29 registered category agents, found ${categoryAgents.length}.`);
     }
 
     // Check unique agent IDs

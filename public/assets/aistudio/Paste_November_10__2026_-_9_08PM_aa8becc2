@@ -1,0 +1,1625 @@
+# GEFLOW AI — REFERRAL & COMMISSION SYSTEM
+## Corrected Business Rules + Five-Level Commission Engine + Admin & User Panels + Complete Database Collections Implementation
+
+**Project:** GeFlow AI  
+**Company:** Gepard Tech  
+**Tagline:** Fast. Smart. Reliable.  
+**Feature:** Referral & Commission Management System  
+**Implementation:** Integrate into the existing GeFlow AI application.
+
+# 1. MAIN OBJECTIVE
+
+Implement a complete Referral & Commission Management System inside the existing GeFlow AI application.
+
+This system must include:
+
+1. Five-level referral network.
+2. Unique referral links and referral codes.
+3. Referral attribution and tracking.
+4. Yearly and Lifetime subscription commissions.
+5. Zero commission on Monthly subscriptions.
+6. Admin-controlled commission rates and amounts.
+7. Admin-controlled referral levels.
+8. Level-wise commission configuration.
+9. Automatic commission calculation.
+10. Automatic wallet ledger updates.
+11. User referral dashboard.
+12. Admin referral management panel.
+13. Withdrawal requests and manual payout processing.
+14. Fraud prevention.
+15. Complete database collections/tables and backend integration.
+16. Security rules, authorization, transaction integrity and audit logging.
+
+This must be a real, functional financial system integrated with existing GeFlow subscription and payment functionality.
+
+Do not create a frontend-only demonstration or dummy referral system.
+
+---
+
+# 2. FINALIZED REFERRAL BUSINESS RULES
+
+These are the business rules that must be followed.
+
+| Subscription plan | Referral commission |
+|---|---|
+| Free | $0 |
+| Monthly | $0 |
+| Yearly | Admin-configured commission |
+| Lifetime | Admin-configured commission |
+
+## A. Monthly Plan — Absolutely No Commission
+
+Monthly subscriptions must generate zero referral commission.
+
+This rule applies to all five levels.
+
+Example:
+
+User A refers User B.
+
+User B purchases a Monthly subscription.
+
+Result:
+
+- Level 1 commission: $0.
+- Level 2 commission: $0.
+- Level 3 commission: $0.
+- Level 4 commission: $0.
+- Level 5 commission: $0.
+- Total referral commission: $0.
+
+The system must not generate:
+- Percentage commission.
+- Fixed commission.
+- Monthly referral reward.
+- Recurring referral reward.
+- Referral wallet credit.
+
+**Monthly subscription purchases must never trigger a commission transaction.**
+
+Do not retain the previously discussed $1 monthly referral reward. That rule is superseded by this corrected policy.
+
+## B. Yearly Plan — Commission Enabled
+
+Yearly subscriptions are eligible for referral commissions.
+
+The commission amount and calculation method must be configurable through the admin panel.
+
+## C. Lifetime Plan — Commission Enabled
+
+Lifetime subscriptions are eligible for referral commissions.
+
+The commission amount and calculation method must be configurable through the admin panel.
+
+## D. Free Plan
+
+Free subscriptions do not generate referral commissions.
+
+A free user may have a referral relationship if the existing referral eligibility policy permits it, but no commission is generated from a free subscription.
+
+---
+
+# 3. FIVE-LEVEL REFERRAL STRUCTURE
+
+Implement exactly five supported referral commission levels.
+
+Example referral chain:
+
+User A → User B → User C → User D → User E → User F
+
+If User F purchases an eligible subscription:
+
+| Commission level | Recipient | Relationship |
+|---|---|---|
+| Level 1 | User E | Direct referrer |
+| Level 2 | User D | Second-level upline |
+| Level 3 | User C | Third-level upline |
+| Level 4 | User B | Fourth-level upline |
+| Level 5 | User A | Fifth-level upline |
+
+Each user must have one validated direct referrer for a given referral attribution.
+
+### Referral relationship rules
+
+- Every eligible user receives a unique referral code.
+- Every eligible user receives a unique referral URL.
+- Referral relationships are created through validated referral registration.
+- A user cannot refer themselves.
+- A user cannot have multiple direct referrers.
+- Referral ownership cannot be changed by ordinary users.
+- Referral relationships must be stored persistently.
+- Maximum referral depth is five.
+- Missing or inactive levels must not cause lower-level users to move into a different commission level.
+- No circular referral relationships.
+- No duplicate attribution.
+- No retroactive referral assignment without authorized admin action.
+
+The five-level hierarchy must be stored and retrievable efficiently.
+
+---
+
+# 4. ADMIN-CONTROLLED COMMISSION MANAGEMENT
+
+This is a core requirement.
+
+The admin must have full control over the referral commission configuration without modifying application code.
+
+Create a dedicated **Commission Settings** page inside the existing GeFlow admin panel.
+
+## A. Admin can control referral levels
+
+Admin can:
+
+- Enable or disable Level 1.
+- Enable or disable Level 2.
+- Enable or disable Level 3.
+- Enable or disable Level 4.
+- Enable or disable Level 5.
+- Configure commission for each enabled level.
+- Change commission values.
+- Preview calculations.
+- Save configuration as draft.
+- Activate an approved configuration.
+- View previous configuration versions.
+
+The system supports a maximum of five levels.
+
+Disabling a level must not delete referral relationships or historical commission transactions.
+
+## B. Level-wise commission configuration
+
+Admin must be able to configure commissions independently for:
+
+- Yearly Plan.
+- Lifetime Plan.
+
+Use a structured configuration table:
+
+| Level | Yearly commission | Lifetime commission |
+|---|---:|---:|
+| Level 1 | Admin configurable | Admin configurable |
+| Level 2 | Admin configurable | Admin configurable |
+| Level 3 | Admin configurable | Admin configurable |
+| Level 4 | Admin configurable | Admin configurable |
+| Level 5 | Admin configurable | Admin configurable |
+
+These values must not be hardcoded.
+
+## C. Commission calculation modes
+
+Support two commission modes:
+
+### Mode 1 — Percentage Commission
+
+Admin selects Percentage mode.
+
+Example values for demonstration only:
+
+| Level | Percentage |
+|---|---:|
+| Level 1 | 10% |
+| Level 2 | 5% |
+| Level 3 | 3% |
+| Level 4 | 2% |
+| Level 5 | 1% |
+
+For an eligible commissionable payment of $100:
+
+- Level 1 earns $10.
+- Level 2 earns $5.
+- Level 3 earns $3.
+- Level 4 earns $2.
+- Level 5 earns $1.
+
+Total commission liability: $21.
+
+These are demonstration values, not approved permanent commission rates.
+
+### Mode 2 — Fixed Amount Commission
+
+Admin selects Fixed Amount mode.
+
+Example values for demonstration only:
+
+| Level | Yearly commission | Lifetime commission |
+|---|---:|---:|
+| Level 1 | $10 | $25 |
+| Level 2 | $5 | $15 |
+| Level 3 | $3 | $10 |
+| Level 4 | $2 | $5 |
+| Level 5 | $1 | $5 |
+
+If an eligible Yearly subscription payment occurs, each eligible level receives its configured fixed amount.
+
+The system must not calculate a percentage on top of a fixed commission.
+
+### Important configuration rules
+
+For each plan and level, admin must be able to set:
+
+- Enabled/disabled.
+- Commission mode: Percentage or Fixed Amount.
+- Commission value.
+- Commission currency, where applicable.
+- Effective date.
+- Commission eligibility.
+- Applicable subscription plan.
+
+The system must validate:
+- Negative values are prohibited.
+- Invalid percentages are rejected.
+- Fixed amounts cannot be negative.
+- Commission configuration must have a valid currency.
+- The combined percentage liability cannot exceed an admin-configured maximum.
+- Fixed commission totals must pass the configured financial liability validation.
+- Monthly commissions remain zero, regardless of other settings.
+
+**The Monthly Plan must remain permanently excluded from commission generation under this business rule. Do not provide an admin control that accidentally enables Monthly commission.**
+
+## D. Plan-specific settings
+
+The commission settings page should have separate tabs:
+
+1. Yearly Plan.
+2. Lifetime Plan.
+
+Monthly and Free plans should appear as informational entries marked:
+
+**No Referral Commission — $0**
+
+They must not have editable commission controls.
+
+## E. Commission policy history
+
+Every time the admin changes commission settings:
+
+- Create a new policy version.
+- Save the previous configuration.
+- Record the new configuration.
+- Record the admin ID.
+- Record date and time.
+- Record change reason.
+- Record activation status.
+
+Historical transactions must retain the exact commission configuration used at the time of their creation.
+
+Changing today's commission settings must never recalculate old commission transactions.
+
+---
+
+# 5. AUTOMATIC COMMISSION GENERATION
+
+Build a centralized backend commission engine.
+
+Commission generation must be triggered only by a verified successful payment for an eligible Yearly or Lifetime subscription.
+
+### Automatic workflow
+
+1. A user visits another user's referral link.
+2. System validates the referral code.
+3. User completes registration.
+4. System stores the direct referral attribution.
+5. User selects a subscription plan.
+6. System validates applicable referral discount.
+7. User completes payment.
+8. Backend receives a payment confirmation.
+9. Backend verifies the payment event.
+10. Backend checks the subscription plan.
+11. If the plan is Monthly or Free, stop commission generation and record that the plan is not commission eligible.
+12. If the plan is Yearly or Lifetime, continue.
+13. Retrieve the user's referral chain.
+14. Load the active commission policy version.
+15. Check each of the five referral levels.
+16. Calculate the commission for each eligible level.
+17. Create separate commission transactions.
+18. Set commission transactions to Pending.
+19. Apply the configured holding period and validation checks.
+20. Approve eligible commissions.
+21. Move approved commissions to Available.
+22. Update the referral wallet's ledger-backed balance.
+23. Notify eligible commission recipients.
+
+### Important: Payment validation
+
+Never trust frontend payment confirmation.
+
+The backend must:
+- Verify payment gateway webhook signatures where supported.
+- Verify payment reference.
+- Verify payment amount.
+- Verify payment currency.
+- Verify subscription plan.
+- Verify user identity.
+- Verify successful payment status.
+- Prevent duplicate webhook processing.
+- Reject invalid payment events.
+
+### Idempotency
+
+Each commission generation event must be uniquely identifiable.
+
+Use a unique transaction reference based on:
+
+- Original payment ID.
+- Commission policy version.
+- Recipient user ID.
+- Referral level.
+- Commission type.
+
+The same payment event must never generate duplicate commissions.
+
+### Monthly exclusion safeguard
+
+Add a backend-level rule:
+
+If subscription_plan_type is monthly or free:
+
+- Do not generate commission transactions.
+- Do not credit any wallet.
+- Do not calculate level-wise rewards.
+- Do not execute the multi-level commission engine.
+- Record the non-eligibility reason for audit and debugging.
+
+This exclusion must not depend only on frontend settings.
+
+---
+
+# 6. REFERRAL DISCOUNTS
+
+Preserve the previously established referral discount rules:
+
+| Plan | Referral discount |
+|---|---:|
+| Monthly | No commission; discount policy must follow existing subscription configuration |
+| Yearly | 20% |
+| Lifetime | 30% |
+
+The yearly and lifetime discount values must be integrated with the existing subscription pricing system.
+
+Requirements:
+
+- Apply the discount only once to an eligible purchase.
+- Validate the referral code on the backend.
+- Prevent multiple referral discounts on one transaction.
+- Record original price.
+- Record discount amount.
+- Record final paid amount.
+- Record referral attribution.
+- Record payment ID.
+- Calculate commission using the active approved commissionable amount policy.
+
+Discounts and commissions are separate financial operations.
+
+The system must never calculate commission from an incorrect or fabricated subscription amount.
+
+---
+
+# 7. COMPLETE USER PANEL
+
+Integrate referral functionality into the existing GeFlow user panel.
+
+Keep the design clean, simple, responsive, and easy to navigate.
+
+Avoid unnecessary individual pages for small features.
+
+## USER PAGE 1 — Referral Dashboard
+
+Display summary cards:
+
+- Total Referrals.
+- Active Paid Referrals.
+- Total Commission Earned.
+- Pending Commission.
+- Available Balance.
+- Total Withdrawn.
+
+Display:
+- Unique referral code.
+- Referral link.
+- Copy referral link button.
+- Copy referral code button.
+- Share referral button.
+- Referral explanation.
+
+### Referral commission summary
+
+Show level-wise data:
+
+| Level | Referrals | Active paid referrals | Total earned |
+|---|---:|---:|---:|
+| Level 1 | Dynamic | Dynamic | Dynamic |
+| Level 2 | Dynamic | Dynamic | Dynamic |
+| Level 3 | Dynamic | Dynamic | Dynamic |
+| Level 4 | Dynamic | Dynamic | Dynamic |
+| Level 5 | Dynamic | Dynamic | Dynamic |
+
+### Earnings chart
+
+Filters:
+- 7 days.
+- 30 days.
+- 90 days.
+- 12 months.
+
+The chart must display actual commission transactions, not sample data.
+
+## USER PAGE 2 — My Referrals
+
+Show:
+- Referral name or permitted display name.
+- Referral date.
+- Referral level.
+- Subscription plan.
+- Account status.
+- Commission earned.
+- Last qualifying payment date.
+
+Filters:
+- All.
+- Level 1.
+- Level 2.
+- Level 3.
+- Level 4.
+- Level 5.
+- Active.
+- Inactive.
+- Paid.
+- Pending.
+
+Never expose private user information unnecessarily.
+
+## USER PAGE 3 — Commission History
+
+Display:
+- Transaction ID.
+- Date.
+- Referral level.
+- Referred customer reference.
+- Subscription plan.
+- Commission calculation mode.
+- Commission amount.
+- Currency.
+- Status.
+
+Filters:
+- Yearly.
+- Lifetime.
+- Level.
+- Pending.
+- Approved.
+- Available.
+- Withdrawn.
+- Reversed.
+
+Monthly and Free subscriptions must never appear as earned commission transactions.
+
+## USER PAGE 4 — Referral Wallet
+
+Show:
+
+- Total Earned.
+- Pending Balance.
+- Approved Balance.
+- Available Balance.
+- Withdrawn Amount.
+- Reversed Amount.
+
+Display wallet ledger history with:
+
+- Transaction ID.
+- Transaction type.
+- Amount.
+- Currency.
+- Date.
+- Reference.
+- Status.
+
+Do not use a single manually editable balance field as the financial source of truth.
+
+Only available, cashable referral commission may be withdrawn.
+
+## USER PAGE 5 — Withdrawals & Payout Methods
+
+Previously established withdrawal rules:
+
+- Minimum withdrawal: $100.
+- Maximum withdrawal: $500.
+- One request per calendar month.
+- Processing target: within 3 working days.
+- Initial payout method: manual admin approval and processing.
+
+These limits must be configurable through authorized admin settings.
+
+### Withdrawal request
+
+Fields:
+- Amount.
+- Payout method.
+- Saved payout account.
+- Optional note.
+- Confirmation.
+
+Display:
+- Available balance.
+- Minimum withdrawal.
+- Maximum withdrawal.
+- Monthly request eligibility.
+- Expected processing time.
+
+### Withdrawal statuses
+
+- Submitted.
+- Under Review.
+- Approved.
+- Processing.
+- Paid.
+- Rejected.
+- Cancelled.
+
+### Payout method management
+
+Support administrator-enabled methods such as:
+- Bank transfer.
+- Supported digital wallets.
+- Other enabled country-specific methods.
+
+Allow users to:
+- Add payout method.
+- Edit payout details with verification.
+- Select default payout method.
+- View verification status.
+- Remove a method if it is not attached to a pending payout request.
+
+Mask sensitive account details in the UI.
+
+---
+
+# 8. COMPLETE ADMIN PANEL
+
+Create a dedicated Referral Management section inside the existing GeFlow admin panel.
+
+## ADMIN PAGE 1 — Referral Dashboard
+
+Summary cards:
+- Total Referrers.
+- Total Referral Registrations.
+- Active Paid Referrals.
+- Referral Conversion Rate.
+- Yearly Referral Revenue.
+- Lifetime Referral Revenue.
+- Total Commission Generated.
+- Pending Commission.
+- Available Commission Liability.
+- Total Withdrawals.
+- Pending Withdrawal Requests.
+- Total Paid Out.
+
+Charts:
+- Referral registrations.
+- Paid conversions.
+- Yearly commission.
+- Lifetime commission.
+- Commission by level.
+- Withdrawal trends.
+
+Monthly subscription commission must always show $0.
+
+## ADMIN PAGE 2 — Referral Users
+
+Show:
+- User ID.
+- Name.
+- Email.
+- Referral code.
+- Direct referrer.
+- Referral level.
+- Subscription plan.
+- Account status.
+- Referral eligibility.
+- Total earned.
+- Available balance.
+- Total withdrawn.
+
+Admin actions:
+- View user.
+- View referral network.
+- View commissions.
+- View wallet.
+- Restrict referral privileges.
+- Restore referral privileges.
+- Add administrative notes.
+- Investigate suspicious activity.
+
+## ADMIN PAGE 3 — Referral Network
+
+Show the complete five-level hierarchy.
+
+Admin can:
+- Search users.
+- View direct referrer.
+- View upstream referral chain.
+- View downstream referrals.
+- See level-wise counts.
+- Investigate invalid relationships.
+- Review attribution history.
+
+All administrative corrections must be logged.
+
+## ADMIN PAGE 4 — Commission Settings
+
+This is the primary configuration page.
+
+Create two tabs:
+
+- Yearly Plan Commission.
+- Lifetime Plan Commission.
+
+Each tab displays five configurable levels.
+
+| Level | Enabled | Commission mode | Commission value |
+|---|---|---|---|
+| Level 1 | Toggle | Percentage / Fixed | Editable |
+| Level 2 | Toggle | Percentage / Fixed | Editable |
+| Level 3 | Toggle | Percentage / Fixed | Editable |
+| Level 4 | Toggle | Percentage / Fixed | Editable |
+| Level 5 | Toggle | Percentage / Fixed | Editable |
+
+Admin can:
+- Enable/disable a level.
+- Select percentage or fixed amount.
+- Change the level-wise amount.
+- Change the percentage.
+- Set currency.
+- Preview calculations.
+- Save draft configuration.
+- Activate approved configuration.
+- View configuration history.
+
+Add a calculation preview.
+
+Example:
+
+Subscription commissionable amount: $100.
+
+Level 1: 10% = $10  
+Level 2: 5% = $5  
+Level 3: 3% = $3  
+Level 4: 2% = $2  
+Level 5: 1% = $1
+
+Total commission: $21.
+
+These are sample values only. The actual active values must come from saved admin configuration.
+
+### Monthly Plan protection
+
+Display:
+
+**Monthly Plan — No Referral Commission ($0)**
+
+This setting must be locked and non-editable.
+
+## ADMIN PAGE 5 — Subscription Referral Rules
+
+Display:
+
+| Subscription | Referral discount | Commission |
+|---|---:|---|
+| Free | Existing policy | $0 |
+| Monthly | Existing subscription policy | $0 |
+| Yearly | 20% | Admin-configured |
+| Lifetime | 30% | Admin-configured |
+
+Admin may manage eligible Yearly and Lifetime referral discounts according to authorized business settings.
+
+Do not enable Monthly commission.
+
+## ADMIN PAGE 6 — Commission Transactions
+
+Show:
+- Transaction ID.
+- Recipient.
+- Referred customer.
+- Level.
+- Subscription plan.
+- Commissionable amount.
+- Commission mode.
+- Commission value.
+- Commission amount.
+- Currency.
+- Status.
+- Payment reference.
+- Policy version.
+- Created date.
+
+Filters:
+- Yearly.
+- Lifetime.
+- Level.
+- User.
+- Date.
+- Status.
+
+Monthly commissions must not exist in this table as earned transactions.
+
+## ADMIN PAGE 7 — Withdrawal Management
+
+Summary:
+- Pending.
+- Under Review.
+- Approved.
+- Processing.
+- Paid.
+- Rejected.
+- Outstanding amount.
+
+Admin workflow:
+
+1. User submits withdrawal.
+2. Backend validates limits and eligibility.
+3. Available wallet balance is reserved.
+4. Admin receives request.
+5. Admin reviews user and commission history.
+6. Admin approves or rejects.
+7. Approved request moves to Processing.
+8. Admin sends manual payout.
+9. Admin enters payout reference.
+10. Admin marks Paid.
+11. Ledger is updated.
+12. User receives notification.
+
+Rejected requests must release the reserved balance.
+
+Duplicate payouts must be prevented.
+
+## ADMIN PAGE 8 — Payout Methods
+
+Manage:
+- Supported countries.
+- Enabled payout methods.
+- Required fields.
+- Verification requirements.
+- Country-specific instructions.
+
+## ADMIN PAGE 9 — Fraud Management
+
+Detect:
+- Self-referrals.
+- Duplicate accounts.
+- Suspicious payment patterns.
+- Repeated payment references.
+- Suspicious payout details.
+- Referral attribution manipulation.
+- Unusual referral activity.
+- Chargebacks and payment reversals.
+
+Statuses:
+- Normal.
+- Under Review.
+- Suspicious.
+- Restricted.
+- Confirmed Fraud.
+
+Admin decisions must be documented and auditable.
+
+## ADMIN PAGE 10 — Reports
+
+Reports:
+- Total referral registrations.
+- Active paid referrals.
+- Yearly commissions.
+- Lifetime commissions.
+- Commission by level.
+- Commission liability.
+- Wallet balances.
+- Withdrawals.
+- Paid withdrawals.
+- Reversed commissions.
+- Fraud investigations.
+
+Provide CSV/PDF export where existing GeFlow infrastructure supports it.
+
+## ADMIN PAGE 11 — Settings & Audit Logs
+
+Include:
+- Referral system activation.
+- Five-level depth configuration.
+- Referral attribution policy.
+- Referral eligibility.
+- Yearly commission rules.
+- Lifetime commission rules.
+- Monthly commission exclusion.
+- Withdrawal settings.
+- Working-day calendar.
+- Payout methods.
+- Fraud controls.
+- Notification settings.
+
+Record all important admin actions in audit logs.
+
+---
+
+# 9. DATABASE IMPLEMENTATION — COMPLETE COLLECTIONS
+
+**This section is mandatory. Do not skip database implementation.**
+
+First inspect the actual GeFlow backend and database.
+
+If the existing project uses Firebase Firestore, implement the collections and subcollections described below using the existing Firebase project.
+
+If the existing project uses Supabase or another relational database, implement equivalent tables, relationships, indexes, constraints, and policies in the existing database.
+
+Do not create a second database or migrate the entire application to another backend.
+
+Do not assume collection names already exist. Inspect the database before creating migrations.
+
+## A. `referral_profiles`
+
+Purpose: Store each eligible user's referral identity.
+
+Suggested fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Unique profile ID |
+| userId | String | Existing GeFlow user ID |
+| referralCode | String | Unique referral code |
+| referralLink | String | Generated referral URL |
+| isEligible | Boolean | Referral eligibility |
+| status | String | Active, Suspended, Disabled |
+| totalDirectReferrals | Number | Cached count |
+| createdAt | Timestamp | Creation time |
+| updatedAt | Timestamp | Last update |
+
+Rules:
+- One referral profile per user.
+- Unique referral code.
+- Referral code must not be editable by ordinary users.
+- Counts are derived from actual referral records.
+- Cached counts must be reconciled with source records.
+
+## B. `referral_attributions`
+
+Purpose: Store the direct referral relationship created during registration.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Unique attribution ID |
+| referredUserId | String | New user |
+| referrerUserId | String | Direct referrer |
+| referralCode | String | Used referral code |
+| source | String | Link, code, campaign |
+| attributedAt | Timestamp | Attribution time |
+| attributionStatus | String | Active, Rejected, Corrected |
+| attributionPolicyVersion | String | Policy reference |
+| createdAt | Timestamp | Record creation |
+
+Rules:
+- One direct attribution per referred user.
+- No self-referral.
+- No duplicate attribution.
+- Store attribution permanently unless an authorized correction is recorded.
+- Corrections must retain the original attribution history.
+
+## C. `referral_relationships`
+
+Purpose: Maintain the five-level referral hierarchy.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Unique relationship ID |
+| userId | String | Referred/downstream user |
+| directReferrerId | String | Level 1 referrer |
+| level2ReferrerId | String/null | Level 2 referrer |
+| level3ReferrerId | String/null | Level 3 referrer |
+| level4ReferrerId | String/null | Level 4 referrer |
+| level5ReferrerId | String/null | Level 5 referrer |
+| createdAt | Timestamp | Creation time |
+| updatedAt | Timestamp | Update time |
+
+Rules:
+- Generate the hierarchy from validated attribution.
+- No missing-level promotion.
+- No circular relationships.
+- Do not allow users to modify this data.
+- Verify the relationship before generating commissions.
+- Rebuild or reconcile relationships only through controlled backend operations.
+
+The implementation may use a different optimized relationship model if the existing database architecture requires it, but the same five-level integrity must be maintained.
+
+## D. `referral_commission_policies`
+
+Purpose: Store active and draft commission policy versions.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Policy ID |
+| version | String | Unique version |
+| status | String | Draft, Approved, Active, Superseded |
+| currency | String | Configured currency |
+| maximumCommissionLiability | Number | Approved liability cap |
+| holdingPeriodDays | Number | Commission holding period |
+| effectiveAt | Timestamp/null | Activation date |
+| createdBy | String | Admin ID |
+| approvedBy | String/null | Approving admin |
+| changeReason | String | Policy change reason |
+| createdAt | Timestamp | Creation time |
+| updatedAt | Timestamp | Update time |
+
+The policy must contain separate Yearly and Lifetime commission configurations.
+
+Example structure:
+
+```json
+{
+  "yearly": {
+    "enabled": true,
+    "levels": {
+      "1": {
+        "enabled": true,
+        "mode": "percentage",
+        "value": 10
+      },
+      "2": {
+        "enabled": true,
+        "mode": "percentage",
+        "value": 5
+      },
+      "3": {
+        "enabled": true,
+        "mode": "percentage",
+        "value": 3
+      },
+      "4": {
+        "enabled": true,
+        "mode": "percentage",
+        "value": 2
+      },
+      "5": {
+        "enabled": true,
+        "mode": "percentage",
+        "value": 1
+      }
+    }
+  },
+  "lifetime": {
+    "enabled": true,
+    "levels": {
+      "1": {
+        "enabled": true,
+        "mode": "fixed",
+        "value": 25
+      },
+      "2": {
+        "enabled": true,
+        "mode": "fixed",
+        "value": 15
+      },
+      "3": {
+        "enabled": true,
+        "mode": "fixed",
+        "value": 10
+      },
+      "4": {
+        "enabled": true,
+        "mode": "fixed",
+        "value": 5
+      },
+      "5": {
+        "enabled": true,
+        "mode": "fixed",
+        "value": 5
+      }
+    }
+  },
+  "monthly": {
+    "commissionEnabled": false,
+    "commissionValue": 0
+  },
+  "free": {
+    "commissionEnabled": false,
+    "commissionValue": 0
+  }
+}
+```
+
+The values in this JSON are examples for testing only. Do not activate them as the actual business policy.
+
+Monthly and Free commission exclusion must also be enforced in backend code, not only stored in this configuration document.
+
+## E. `referral_commission_transactions`
+
+Purpose: Store every generated commission.
+
+One eligible subscription payment may create up to five separate commission records.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Unique transaction ID |
+| paymentId | String | Original payment reference |
+| subscriptionId | String | Subscription reference |
+| recipientUserId | String | Commission recipient |
+| referredUserId | String | Customer who purchased |
+| referralLevel | Number | 1–5 |
+| planType | String | Yearly or Lifetime |
+| commissionMode | String | Percentage or Fixed |
+| commissionRate | Number/null | Applied percentage |
+| fixedAmount | Number/null | Applied fixed value |
+| commissionBase | Number | Eligible calculation base |
+| commissionAmount | Number | Calculated commission |
+| currency | String | Transaction currency |
+| policyVersion | String | Applied policy version |
+| status | String | Pending, Approved, Available, Withdrawn, Reversed, Rejected |
+| idempotencyKey | String | Unique processing key |
+| createdAt | Timestamp | Creation time |
+| approvedAt | Timestamp/null | Approval time |
+| availableAt | Timestamp/null | Availability time |
+| reversedAt | Timestamp/null | Reversal time |
+
+Rules:
+- One unique transaction per payment, recipient, level, and policy processing event.
+- No Monthly or Free commission transactions.
+- Preserve the policy snapshot.
+- Preserve the original payment reference.
+- Do not edit historical commission calculations after policy changes.
+- Use precise decimal monetary values.
+
+## F. `referral_wallets`
+
+Purpose: Store each user's wallet summary.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Wallet ID |
+| userId | String | Wallet owner |
+| currency | String | Wallet currency |
+| pendingBalance | Number | Pending commissions |
+| approvedBalance | Number | Approved commissions |
+| availableBalance | Number | Withdrawable amount |
+| reservedBalance | Number | Withdrawal reservations |
+| withdrawnBalance | Number | Total paid out |
+| reversedBalance | Number | Reversed amount |
+| updatedAt | Timestamp | Last reconciliation |
+
+Important:
+
+The wallet summary is a projection, not the only financial source of truth.
+
+Reconcile it against the wallet ledger.
+
+## G. `referral_wallet_transactions`
+
+Purpose: Maintain an immutable financial ledger.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Unique ledger transaction |
+| walletId | String | Wallet reference |
+| userId | String | Wallet owner |
+| type | String | Commission, Approval, Reversal, Withdrawal, Release, Adjustment |
+| amount | Number | Transaction amount |
+| currency | String | Currency |
+| direction | String | Credit or Debit |
+| referenceId | String | Related commission or withdrawal |
+| relatedPaymentId | String/null | Payment reference |
+| description | String | Transaction explanation |
+| idempotencyKey | String | Duplicate prevention |
+| createdAt | Timestamp | Creation time |
+| createdBy | String | System or admin identity |
+
+Rules:
+- Never silently edit or delete financial ledger records.
+- Corrections must create separate adjustment entries.
+- Every commission and withdrawal must have linked ledger records.
+- All balance movements must be atomic.
+- Use exact decimal arithmetic or the database's appropriate fixed-precision monetary representation.
+
+## H. `referral_withdrawal_requests`
+
+Purpose: Store user withdrawal requests.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Withdrawal ID |
+| userId | String | Request owner |
+| walletId | String | Wallet reference |
+| amount | Number | Requested amount |
+| currency | String | Currency |
+| payoutMethodId | String | Saved payout method |
+| status | String | Submitted, Under Review, Approved, Processing, Paid, Rejected, Cancelled |
+| reservedAmount | Number | Reserved wallet funds |
+| requestDate | Timestamp | Request date |
+| expectedProcessingDate | Timestamp | SLA target |
+| reviewedBy | String/null | Admin ID |
+| reviewedAt | Timestamp/null | Review date |
+| rejectionReason | String/null | Reason |
+| payoutReference | String/null | Manual payout reference |
+| paidAt | Timestamp/null | Completion |
+| createdAt | Timestamp | Creation time |
+| updatedAt | Timestamp | Last update |
+
+Rules:
+- Minimum $100.
+- Maximum $500.
+- One request per calendar month.
+- Validate available balance.
+- Reserve funds transactionally.
+- Release funds if rejected.
+- Prevent duplicate payouts.
+- Record every status transition.
+
+## I. `referral_payout_methods`
+
+Purpose: Store user payout methods.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | String | Method ID |
+| userId | String | Owner |
+| countryCode | String | Country |
+| methodType | String | Bank, Digital Wallet, Other |
+| accountHolderName | String | Account holder |
+| encryptedDetails | String | Secure account details |
+| maskedDetails | String | Masked UI display |
+| isDefault | Boolean | Default method |
+| verificationStatus | String | Pending, Verified, Rejected |
+| createdAt | Timestamp | Creation |
+| updatedAt | Timestamp | Last update |
+
+Protect sensitive account data using the backend's supported secure encryption and access controls.
+
+Never expose unmasked payout details through ordinary user APIs.
+
+## J. `referral_payout_records`
+
+Purpose: Store actual payout processing records.
+
+Fields:
+- id
+- withdrawalRequestId
+- userId
+- amount
+- currency
+- payoutMethodId
+- payoutReference
+- processingStatus
+- processedBy
+- processedAt
+- proofReference, if supported
+- createdAt
+
+Each payout must reference one approved withdrawal request.
+
+## K. `referral_risk_flags`
+
+Purpose: Store suspicious referral activity signals.
+
+Fields:
+- id
+- userId
+- relatedUserId
+- riskType
+- riskSeverity
+- description
+- evidenceReferences
+- status
+- assignedAdminId
+- resolvedBy
+- resolutionReason
+- createdAt
+- resolvedAt
+
+Do not automatically treat every risk flag as confirmed fraud.
+
+## L. `referral_audit_logs`
+
+Purpose: Record administrative and important system events.
+
+Fields:
+- id
+- actorId
+- actorType
+- action
+- entityType
+- entityId
+- previousValues
+- newValues
+- reason
+- timestamp
+- requestReference
+- organizationId, where relevant
+
+Important events:
+- Commission policy changes.
+- Level activation/deactivation.
+- Commission rate changes.
+- Referral corrections.
+- Wallet adjustments.
+- Withdrawal approval/rejection.
+- Payout confirmation.
+- Fraud investigation decisions.
+
+## M. `referral_payment_events`
+
+Purpose: Maintain a reliable record of payment events processed by the referral system.
+
+Fields:
+- id
+- paymentId
+- userId
+- subscriptionId
+- planType
+- eventType
+- paymentStatus
+- amount
+- currency
+- providerEventId
+- verificationStatus
+- idempotencyKey
+- processedAt
+- createdAt
+
+Use this collection/table to prevent duplicate payment-triggered commission processing.
+
+## N. `referral_notifications`
+
+Purpose: Store referral-related notifications if an equivalent notification system does not already exist.
+
+Fields:
+- id
+- userId
+- notificationType
+- title
+- message
+- referenceId
+- isRead
+- createdAt
+
+Reuse the existing GeFlow notification infrastructure if available.
+
+---
+
+# 10. DATABASE INDEXES AND SECURITY RULES
+
+Create all necessary database indexes for efficient queries.
+
+Suggested indexes:
+
+- Referral code — unique.
+- User ID — unique for referral profiles.
+- Referred user ID — unique for direct attribution.
+- Direct referrer ID.
+- Level-wise referrer IDs.
+- Commission recipient + status + created date.
+- Payment ID + commission level + recipient.
+- Wallet user ID.
+- Withdrawal user ID + request date.
+- Withdrawal status + request date.
+- Payout method user ID.
+- Risk flag user ID + status.
+- Audit entity ID + timestamp.
+- Payment event ID + processing status.
+
+Use composite indexes where required by the existing database.
+
+### Database security
+
+For Firebase Firestore:
+- Configure Firestore Security Rules.
+- Protect financial collections from direct client writes.
+- Validate user ownership.
+- Restrict admin collections to authorized admin roles.
+- Use trusted backend functions for commission generation and wallet changes.
+- Do not expose payout secrets.
+- Validate all sensitive operations on the server.
+
+For Supabase:
+- Use Row Level Security.
+- Create appropriate SELECT policies.
+- Restrict INSERT, UPDATE, and DELETE operations on financial records.
+- Use secure backend functions for privileged operations.
+- Verify organization and user ownership.
+- Protect payout details and admin-only records.
+
+For any other backend:
+- Implement equivalent server-side authorization and database constraints.
+
+Never depend on frontend access control alone.
+
+---
+
+# 11. AUTOMATED DATABASE OPERATIONS
+
+Implement the backend services necessary to operate the collections.
+
+Required operations:
+
+1. Create referral profile.
+2. Generate unique referral code.
+3. Validate referral link.
+4. Save referral attribution.
+5. Build five-level referral hierarchy.
+6. Retrieve referral network.
+7. Load active commission policy.
+8. Validate subscription commission eligibility.
+9. Calculate level-wise commissions.
+10. Generate commission transactions.
+11. Prevent duplicate commission generation.
+12. Approve eligible commissions.
+13. Credit available wallet balance.
+14. Generate wallet ledger entries.
+15. Reserve withdrawal funds.
+16. Release rejected withdrawal funds.
+17. Record successful payout.
+18. Reverse commissions for eligible refunds.
+19. Record chargeback events.
+20. Reconcile wallet balances.
+21. Generate referral analytics.
+22. Record audit events.
+23. Send referral notifications.
+
+All financial operations must use backend-controlled transactions or equivalent atomic mechanisms.
+
+For Firestore, use appropriate transactions/batched writes and trusted server-side processing. For relational databases, use transactions, constraints, and appropriate locking.
+
+---
+
+# 12. REFERRAL ATTRIBUTION AND LINK HANDLING
+
+Generate unique referral links using the actual GeFlow domain.
+
+Example format:
+
+`https://your-geflow-domain.com/signup?ref=UNIQUECODE`
+
+This is an example only. Inspect the existing routes and domain configuration.
+
+Workflow:
+
+1. Visitor opens referral URL.
+2. Referral code is validated.
+3. Attribution is temporarily recorded.
+4. User registers.
+5. Backend verifies attribution.
+6. Direct referral relationship is saved.
+7. Five-level upline is calculated.
+8. Referral profile/network views are updated.
+9. Subscription purchase can later trigger eligible commissions.
+
+Attribution must not be controlled solely by a frontend query parameter.
+
+Configure:
+- Attribution window.
+- First-click or last-click policy.
+- Existing account eligibility.
+- Referral code expiration, if supported.
+- Referral relationship correction policy.
+
+Do not invent attribution rules without authorized configuration.
+
+---
+
+# 13. REFUNDS AND CHARGEBACKS
+
+If a Yearly or Lifetime subscription payment is refunded:
+
+- Locate all linked commission transactions.
+- Calculate the applicable reversal.
+- Create separate reversal ledger entries.
+- Update wallet projections.
+- Prevent invalid commissions from being withdrawn.
+- Preserve original commission transactions.
+- Record refund reference and reason.
+
+If commission has already been paid:
+
+- Record the outstanding recovery amount.
+- Flag the account for review.
+- Apply the authorized recovery policy.
+- Do not silently create undocumented negative wallet balances.
+
+Monthly subscriptions must not create referral commissions, including during renewal or refund processing.
+
+---
+
+# 14. NOTIFICATIONS
+
+User notifications:
+- New referral registered.
+- Referred user purchases Yearly subscription.
+- Referred user purchases Lifetime subscription.
+- Commission generated.
+- Commission approved.
+- Commission becomes available.
+- Commission reversed.
+- Withdrawal submitted.
+- Withdrawal approved.
+- Withdrawal rejected.
+- Withdrawal processing.
+- Withdrawal paid.
+
+Admin notifications:
+- New withdrawal request.
+- Overdue withdrawal.
+- Suspicious referral activity.
+- Commission processing failure.
+- Duplicate payment event.
+- Refund or chargeback.
+- Unusual wallet activity.
+
+Do not send commission-earned notifications for Monthly or Free plans.
+
+---
+
+# 15. TESTING AND ACCEPTANCE CRITERIA
+
+### Monthly Plan tests
+
+This is a critical acceptance requirement.
+
+Test:
+- Direct Monthly subscription purchase.
+- Monthly renewal.
+- Monthly purchase through a referral link.
+- Monthly purchase with five-level referral chain.
+- Monthly payment webhook retry.
+
+Expected result for every case:
+
+**Zero commission for all five levels. No wallet credit. No referral commission ledger entry.**
+
+### Yearly Plan tests
+
+Test:
+- Percentage commission.
+- Fixed commission.
+- Each of five levels.
+- Disabled commission level.
+- Missing upline level.
+- Referral policy changes.
+- Discount calculation.
+- Duplicate webhook prevention.
+
+### Lifetime Plan tests
+
+Test:
+- Percentage commission.
+- Fixed commission.
+- Each of five levels.
+- Disabled commission level.
+- Fixed amount calculation.
+- Policy snapshot.
+- Refund and reversal.
+
+### Database tests
+
+Verify:
+- Unique referral codes.
+- One direct referrer per referred user.
+- Five-level relationship integrity.
+- Correct foreign key/reference integrity.
+- Unique commission idempotency.
+- Wallet ledger accuracy.
+- Atomic withdrawal reservation.
+- Correct payout records.
+- Audit log integrity.
+- Unauthorized database access rejection.
+
+### Withdrawal tests
+
+- Below $100.
+- Exactly $100.
+- Exactly $500.
+- Above $500.
+- Insufficient balance.
+- Second request in same calendar month.
+- Rejected request.
+- Approved request.
+- Processing request.
+- Paid request.
+- Duplicate payout attempt.
+
+### Security tests
+
+- User cannot read another user's private wallet.
+- User cannot change commission settings.
+- User cannot create fake commission records.
+- User cannot change withdrawal status to Paid.
+- User cannot modify referral attribution.
+- User cannot access another user's payout information.
+- Unauthorized admin cannot perform restricted financial operations.
+- Backend rejects manipulated commission amounts.
+
+Use isolated test accounts and test payment events.
+
+Record results as:
+- PASS
+- FAIL
+- BLOCKED
+- UNSUPPORTED
+- NOT TESTED
+
+Do not silently fix unrelated bugs during testing.
+
+---
+
+# 16. IMPLEMENTATION ORDER
+
+Implement in the following order:
+
+1. Existing backend/database inspection.
+2. Referral database collections/tables.
+3. Referral profile and code generation.
+4. Direct attribution and five-level hierarchy.
+5. Admin commission configuration.
+6. Yearly and Lifetime commission engine.
+7. Mandatory Monthly/Free commission exclusion.
+8. Payment event integration.
+9. Commission transaction records.
+10. Wallet and ledger.
+11. User referral panel.
+12. Admin referral panel.
+13. Withdrawal and payout workflow.
+14. Fraud detection and audit logging.
+15. Notifications.
+16. Database indexes and security policies.
+17. Automated tests and regression testing.
+
+Do not prioritize UI over financial data integrity.
+
+---
+
+# 17. FINAL SCOPE CONTROL
+
+This authorization is specifically for the corrected Referral & Commission Management System.
+
+The following rules are non-negotiable:
+
+- Monthly subscription commission must always be zero.
+- Free subscription commission must always be zero.
+- Yearly and Lifetime commissions must be admin-configurable.
+- Five levels must be independently configurable.
+- Admin must be able to adjust percentage and fixed commission amounts.
+- All commission transactions must be automatically generated from verified eligible payments.
+- Wallet balances must be backed by an immutable ledger.
+- Withdrawal processing is initially manual.
+- Database collections/tables and security policies must actually be implemented.
+- Existing GeFlow functionality must remain intact.
+- Do not create a duplicate backend or database.
+- Do not activate sample commission rates as permanent business rules.
+- Do not deploy unapproved financial policies to production.
+
+### Completion report
+
+Provide:
+1. Database collections/tables created.
+2. Fields and relationships.
+3. Indexes and security rules.
+4. Backend services and payment integration.
+5. Monthly zero-commission verification.
+6. Yearly and Lifetime commission calculations.
+7. Five-level configuration verification.
+8. Admin panel pages completed.
+9. User panel pages completed.
+10. Wallet and withdrawal implementation.
+11. Security test results.
+12. Regression test results.
+13. Outstanding issues and blockers.
+
+After completion, stop and wait for explicit authorization before beginning another roadmap step.

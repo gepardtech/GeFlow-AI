@@ -128,8 +128,8 @@ const UserOutOfStock = () => {
           <p className="text-sm italic text-muted-foreground mt-1">"Every second an item is out of stock is a revenue leak."</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" onClick={load} className="h-11 rounded-xl font-bold"><RefreshCw className="h-4 w-4 mr-2" /> Refresh</Button>
-          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="h-11 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold"><Layers className="h-4 w-4 mr-2" /> Bulk Update Stock</Button>
+          <Button variant="outline" onClick={() => load(false)} className="cta-btn-outline h-11 rounded-xl font-bold"><RefreshCw className="h-4 w-4 mr-2" /> Refresh</Button>
+          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="cta-btn h-11 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold border-0"><Layers className="h-4 w-4 mr-2" /> Bulk Update Stock</Button>
         </div>
       </div>
 
@@ -137,13 +137,13 @@ const UserOutOfStock = () => {
       <div className="flex items-center gap-3 mb-6">
         <div className="relative flex-1">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter deficit by name, barcode or SKU..." className="w-full h-12 pl-11 pr-4 bg-card border border-border rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter deficit by name, barcode or SKU..." className="w-full h-12 pl-11 pr-4 bg-card border border-border rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
         </div>
-        <button className="h-12 px-5 rounded-2xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted transition"><Filter className="h-4 w-4" /> Refine Registry</button>
+        <button className="cta-btn-outline h-12 px-5 rounded-2xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted"><Filter className="h-4 w-4" /> Refine Registry</button>
       </div>
 
       {/* Table */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-rose animate-enter rounded-2xl overflow-hidden">
         {bizLoading || loading ? (
           <div className="p-12 text-center text-muted-foreground">Loading deficit ledger...</div>
         ) : filtered.length === 0 ? (

@@ -58,7 +58,17 @@ export function evaluateProductSuggestionConfidence(
   const warnings: string[] = [...(suggestion.warnings || [])];
   const uncertainFields: string[] = [];
 
-  // Helper to register an evaluated field
+  const hasNonEmptyValue = (val: unknown): boolean => {
+    if (val === null || val === undefined) return false;
+    if (typeof val === "string") return val.trim().length > 0;
+    if (typeof val === "number") return !Number.isNaN(val);
+    if (typeof val === "object") {
+      return Object.values(val as Record<string, unknown>).some((v) => hasNonEmptyValue(v));
+    }
+    return Boolean(val);
+  };
+
+  // Helper to register an evaluated field ONLY when a real non-empty value exists
   const registerField = (
     fieldKey: string,
     label: string,
@@ -69,6 +79,22 @@ export function evaluateProductSuggestionConfidence(
     evidence?: string,
     fieldWarnings?: string[]
   ) => {
+    const userOverridden = Boolean(isUserOverride[fieldKey] || sources[fieldKey] === "user");
+    const nonEmpty = hasNonEmptyValue(value);
+
+    // Empty fields must NEVER receive AI confidence details or fabricated HIGH CONFIDENCE
+    if (!nonEmpty) {
+      delete details[fieldKey];
+      delete scoreMap[fieldKey];
+      if (!userOverridden) {
+        delete sources[fieldKey];
+      }
+      if (fieldWarnings && fieldWarnings.length > 0) {
+        warnings.push(...fieldWarnings);
+      }
+      return;
+    }
+
     let finalScore = Math.max(0, Math.min(1, baseScore));
     let source: FieldSource = (isUserOverride[fieldKey] ? "user" : sources[fieldKey] || "ai") as FieldSource;
 
@@ -125,17 +151,17 @@ export function evaluateProductSuggestionConfidence(
   // ---------------------------------------------------------------------------
   // 1. PRODUCT NAME
   // ---------------------------------------------------------------------------
-  const prodName = suggestion.identification?.product_name || "";
-  let nameScore = 0.88;
+  const prodName = (suggestion.identification?.product_name || "").trim();
+  let nameScore = 0.1;
   let nameValidated = false;
-  let nameReason = "Standard product naming";
+  let nameReason = "Product name is missing";
 
-  if (!prodName || prodName.trim().length === 0) {
-    nameScore = 0.1;
-    nameReason = "Product name is missing";
-  } else if (prodName.trim().length >= 3) {
+  if (!prodName) {
+    uncertainFields.push("product_name");
+  } else if (prodName.length >= 3) {
     nameScore = 0.92;
     nameValidated = true;
+    nameReason = "Standard product naming";
     if (rawInput && prodName.toLowerCase().includes(rawInput.trim().toLowerCase())) {
       nameScore = 0.96;
       nameReason = "Exact match with input text";
@@ -144,16 +170,17 @@ export function evaluateProductSuggestionConfidence(
     nameScore = 0.5;
     nameReason = "Product name is unusually short";
   }
-  registerField("product_name", "Product Name", prodName, nameScore, nameValidated, nameReason);
+  registerField("product_name", "Product Name", prodName || null, nameScore, nameValidated, nameReason);
 
   // ---------------------------------------------------------------------------
   // 2. PRIMARY CATEGORY
   // ---------------------------------------------------------------------------
   const catId = suggestion.classification?.primary_category_id;
   const catName = suggestion.classification?.primary_category_name;
-  let catScore = 0.5;
+  const catValue = (typeof catName === "string" ? catName.trim() : catName) || (typeof catId === "string" ? catId.trim() : catId) || null;
+  let catScore = 0.3;
   let catValidated = false;
-  let catReason = "Category determination pending";
+  let catReason = "Category could not be identified";
 
   if (context?.allowedPrimaryCategories && context.allowedPrimaryCategories.length > 0) {
     const matchedCategory = context.allowedPrimaryCategories.find(
@@ -167,7 +194,7 @@ export function evaluateProductSuggestionConfidence(
       catScore = 0.94;
       catValidated = true;
       catReason = `Matched active business category "${matchedCategory.name}"`;
-    } else if (catId || catName) {
+    } else if (catValue) {
       catScore = 0.35;
       catValidated = false;
       catReason = `Category "${catName || catId}" is not configured in business catalog`;
@@ -175,8 +202,9 @@ export function evaluateProductSuggestionConfidence(
       catScore = 0.3;
       catValidated = false;
       catReason = "No matching category identified in business catalog";
+      uncertainFields.push("primary_category");
     }
-  } else if (catName) {
+  } else if (catName && catName.trim()) {
     catScore = 0.75;
     catValidated = true;
     catReason = "Categorized based on product type";
@@ -184,22 +212,23 @@ export function evaluateProductSuggestionConfidence(
     catScore = 0.35;
     catValidated = false;
     catReason = "Category could not be identified";
+    uncertainFields.push("primary_category");
   }
-  registerField("primary_category", "Primary Category", catName || catId || null, catScore, catValidated, catReason);
+  registerField("primary_category", "Primary Category", catValue, catScore, catValidated, catReason);
 
   // ---------------------------------------------------------------------------
   // 3. SUBCATEGORY
   // ---------------------------------------------------------------------------
   const subId = suggestion.classification?.subcategory_id;
   const subName = suggestion.classification?.subcategory_name;
-  let subScore = 0.7;
+  const subValue = (typeof subName === "string" ? subName.trim() : subName) || (typeof subId === "string" ? subId.trim() : subId) || null;
+  let subScore = 0;
   let subValidated = false;
-  let subReason = "Subcategory";
+  let subReason = "Subcategory not identified";
 
-  if (context?.allowedSubcategories && context.allowedSubcategories.length > 0) {
-    const activeCatId = catId || (context.allowedPrimaryCategories?.find(c => c.name.toLowerCase() === (catName || "").toLowerCase())?.id);
-    
-    if (subId || subName) {
+  if (subValue) {
+    if (context?.allowedSubcategories && context.allowedSubcategories.length > 0) {
+      const activeCatId = catId || context.allowedPrimaryCategories?.find((c) => c.name.toLowerCase() === (catName || "").toLowerCase())?.id;
       const matchedSub = context.allowedSubcategories.find((s) => {
         const parentMatches = !s.parentId || !activeCatId || s.parentId === activeCatId;
         return (
@@ -218,38 +247,20 @@ export function evaluateProductSuggestionConfidence(
         subReason = `Subcategory "${subName || subId}" does not belong to selected category`;
       }
     } else {
-      // If no subcategory provided, check if primary category actually has subcategories
-      const availableSubs = activeCatId
-        ? context.allowedSubcategories.filter((s) => s.parentId === activeCatId)
-        : [];
-      if (availableSubs.length === 0) {
-        subScore = 0.90;
-        subValidated = true;
-        subReason = "Selected category does not have subcategories";
-      } else {
-        subScore = 0.55;
-        subValidated = false;
-        subReason = "Optional subcategory not selected";
-      }
+      subScore = 0.75;
+      subValidated = true;
+      subReason = "Subcategory inferred from product type";
     }
-  } else if (subName) {
-    subScore = 0.75;
-    subValidated = true;
-    subReason = "Subcategory inferred from product type";
-  } else {
-    subScore = 0.85;
-    subValidated = true;
-    subReason = "No subcategory required";
   }
-  registerField("subcategory", "Subcategory", subName || subId || null, subScore, subValidated, subReason);
+  registerField("subcategory", "Subcategory", subValue, subScore, subValidated, subReason);
 
   // ---------------------------------------------------------------------------
   // 4. UNIT OF MEASURE (STOCK UNIT)
   // ---------------------------------------------------------------------------
-  const stockUnit = (suggestion.uom?.stock_unit || "").toLowerCase();
-  let uomScore = 0.85;
+  const stockUnit = (suggestion.uom?.stock_unit || "").trim().toLowerCase();
+  let uomScore = 0.2;
   let uomValidated = false;
-  let uomReason = "Stock unit";
+  let uomReason = "Stock unit is missing";
   const validUnits = (
     context?.allowedUomUnits && context.allowedUomUnits.length > 0
       ? context.allowedUomUnits
@@ -276,55 +287,68 @@ export function evaluateProductSuggestionConfidence(
     uomValidated = false;
     uomReason = `Stock unit "${stockUnit}" is not configured in allowed inventory units`;
   } else {
-    uomScore = 0.2;
-    uomValidated = false;
-    uomReason = "Stock unit is missing";
+    uncertainFields.push("stock_unit");
   }
-  registerField("stock_unit", "Unit of Measure (UOM)", stockUnit, uomScore, uomValidated, uomReason);
+  registerField("stock_unit", "Unit of Measure (UOM)", stockUnit || null, uomScore, uomValidated, uomReason);
 
   // ---------------------------------------------------------------------------
   // 5. PACKAGING & PACK SIZE
   // ---------------------------------------------------------------------------
   const packSize = suggestion.uom?.pack_size;
-  let packScore = 0.85;
-  let packValidated = true;
-  let packReason = "Standard single unit";
+  let packScore = 0;
+  let packValidated = false;
+  let packReason = "Pack size not specified";
 
-  if (packSize && packSize > 1) {
-    const packStr = String(packSize);
-    const textHasCount =
-      rawInput.includes(packStr) ||
-      rawInput.includes(`pack of ${packStr}`) ||
-      rawInput.includes(`${packStr}s`) ||
-      rawInput.includes(`${packStr}ct`) ||
-      rawInput.includes(`${packStr}pk`) ||
-      rawInput.includes(`${packStr} tabs`) ||
-      rawInput.includes(`${packStr} cap`);
+  if (typeof packSize === "number" && Number.isFinite(packSize) && packSize > 0) {
+    if (packSize > 1) {
+      const packStr = String(packSize);
+      const textHasCount =
+        rawInput.includes(packStr) ||
+        rawInput.includes(`pack of ${packStr}`) ||
+        rawInput.includes(`${packStr}s`) ||
+        rawInput.includes(`${packStr}ct`) ||
+        rawInput.includes(`${packStr}pk`) ||
+        rawInput.includes(`${packStr} tabs`) ||
+        rawInput.includes(`${packStr} cap`);
 
-    if (textHasCount) {
-      packScore = 0.94;
-      packValidated = true;
-      packReason = `Pack size ${packSize} explicitly identified in product description`;
+      if (textHasCount) {
+        packScore = 0.94;
+        packValidated = true;
+        packReason = `Pack size ${packSize} explicitly identified in product description`;
+      } else {
+        // Inferred pack size without explicit mention in input
+        packScore = 0.52;
+        packValidated = false;
+        packReason = `Pack size (${packSize}) was inferred and not explicitly provided in product text`;
+      }
     } else {
-      // Inferred pack size without explicit mention in input
-      packScore = 0.52;
+      packScore = 0.72;
       packValidated = false;
-      packReason = `Pack size (${packSize}) was inferred and not explicitly provided in product text`;
+      packReason = "Single unit pack size";
     }
   }
-  registerField("pack_size", "Pack Size / Packaging", packSize || null, packScore, packValidated, packReason);
+  registerField(
+    "pack_size",
+    "Pack Size / Packaging",
+    typeof packSize === "number" && Number.isFinite(packSize) && packSize > 0 ? packSize : null,
+    packScore,
+    packValidated,
+    packReason
+  );
 
   // ---------------------------------------------------------------------------
   // 6. STRENGTH / POTENCY
   // ---------------------------------------------------------------------------
-  const strength = suggestion.attributes?.strength;
-  let strengthScore = 0.88;
-  let strengthValidated = true;
-  let strengthReason = "Standard formulation";
+  const strength = typeof suggestion.attributes?.strength === "string"
+    ? suggestion.attributes.strength.trim()
+    : suggestion.attributes?.strength;
+  let strengthScore = 0;
+  let strengthValidated = false;
+  let strengthReason = "Strength not identified";
 
   if (strength) {
     const strengthMatch = rawInput.match(/(\d+(?:\.\d+)?\s*(?:mg|g|mcg|ml|l|w|v|kg|iu|%))\b/i);
-    const cleanCandStr = strength.replace(/\s+/g, "").toLowerCase();
+    const cleanCandStr = String(strength).replace(/\s+/g, "").toLowerCase();
 
     if (strengthMatch) {
       const cleanInputStr = strengthMatch[1].replace(/\s+/g, "").toLowerCase();
@@ -343,32 +367,51 @@ export function evaluateProductSuggestionConfidence(
       strengthValidated = false;
       strengthReason = `Potency (${strength}) was inferred and not specified in product text`;
     }
-  } else {
-    strengthScore = 0.88;
-    strengthValidated = true;
-    strengthReason = "Not applicable for this product category";
   }
   registerField("strength", "Strength / Potency", strength || null, strengthScore, strengthValidated, strengthReason);
 
   // ---------------------------------------------------------------------------
-  // 7. BUSINESS DATA (PURCHASE COST & RETAIL PRICE)
+  // 7. DESCRIPTION (independent of strength)
+  // ---------------------------------------------------------------------------
+  const description = typeof suggestion.identification?.description === "string"
+    ? suggestion.identification.description.trim()
+    : "";
+  if (description) {
+    const rawDescScore = suggestion.field_confidence?.description;
+    const hasExplicitDescScore = typeof rawDescScore === "number" && Number.isFinite(rawDescScore) && rawDescScore >= 0 && rawDescScore <= 1;
+    const descScore = hasExplicitDescScore ? rawDescScore : 0.72;
+    const descValidated = descScore >= CONFIDENCE_THRESHOLDS.HIGH_THRESHOLD;
+    registerField(
+      "description",
+      "Description",
+      description,
+      descScore,
+      descValidated,
+      hasExplicitDescScore ? "Evaluated from AI product summary" : "Auto-generated product specification summary"
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. BUSINESS DATA (PURCHASE COST & RETAIL PRICE)
   // Anti-invention rule: Must NEVER be fabricated by AI.
   // ---------------------------------------------------------------------------
   const userSupplied = suggestion.extracted_business_data?.user_supplied;
   const cost = suggestion.extracted_business_data?.purchase_cost;
   const price = suggestion.extracted_business_data?.retail_price;
+  const hasCost = typeof cost === "number" && Number.isFinite(cost);
+  const hasPrice = typeof price === "number" && Number.isFinite(price);
 
-  let pricingScore = 0.90;
-  let pricingValidated = true;
+  let pricingScore = 0;
+  let pricingValidated = false;
   let pricingReason = "Pricing not specified";
 
-  if (cost != null || price != null) {
+  if (hasCost || hasPrice) {
     if (userSupplied || isUserOverride["pricing"]) {
       pricingScore = 0.98;
       pricingValidated = true;
       pricingReason = "User-supplied price context";
 
-      if (cost != null && price != null && Number(cost) > Number(price)) {
+      if (hasCost && hasPrice && Number(cost) > Number(price)) {
         pricingScore = 0.40;
         pricingValidated = false;
         pricingReason = "Purchase cost exceeds retail price (negative profit margin)";
@@ -380,12 +423,19 @@ export function evaluateProductSuggestionConfidence(
       pricingReason = "Pricing was estimated by AI and must be manually reviewed";
     }
   }
-  registerField("pricing", "Pricing & Cost", price || cost ? { cost, price } : null, pricingScore, pricingValidated, pricingReason);
+  registerField(
+    "pricing",
+    "Pricing & Cost",
+    hasCost || hasPrice ? { cost: hasCost ? cost : null, price: hasPrice ? price : null } : null,
+    pricingScore,
+    pricingValidated,
+    pricingReason
+  );
 
   // ---------------------------------------------------------------------------
-  // 8. OVERALL CONFIDENCE & STATUS RESOLUTION
+  // 9. OVERALL CONFIDENCE & STATUS RESOLUTION
   // ---------------------------------------------------------------------------
-  // Weighted calculation based on core inventory attributes
+  // Weighted calculation based on populated inventory attributes
   const weights: Record<string, number> = {
     product_name: 0.25,
     primary_category: 0.30,
@@ -405,11 +455,14 @@ export function evaluateProductSuggestionConfidence(
     }
   });
 
-  let overallConfidence = totalWeight > 0 ? weightedSum / totalWeight : 0.75;
+  let overallConfidence = totalWeight > 0 ? weightedSum / totalWeight : 0;
 
-  // Cap overall confidence if critical fields failed validation
+  // Cap overall confidence if critical fields failed validation or are missing
   const distinctUncertain = Array.from(new Set(uncertainFields));
   const hasCriticalFailure =
+    !prodName ||
+    !catValue ||
+    !stockUnit ||
     details.product_name?.confidence_level === "low" ||
     details.primary_category?.confidence_level === "low" ||
     details.stock_unit?.confidence_level === "low";

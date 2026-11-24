@@ -11,12 +11,12 @@ const MaintenanceScreen = () => {
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background px-6 text-center">
-      <div className="max-w-md">
-        <div className="h-16 w-16 rounded-2xl bg-primary/15 text-primary flex items-center justify-center mx-auto mb-6">
+      <div className="glass-card card-glow-sky animate-enter max-w-md w-full rounded-3xl p-8 group">
+        <div className="h-16 w-16 rounded-2xl bg-sky-500/15 text-sky-500 border border-sky-500/25 flex items-center justify-center mx-auto mb-6 transition-transform duration-300 group-hover:scale-110">
           <Wrench className="h-8 w-8" />
         </div>
         {settings?.logo_url ? (
-          <img src={settings.logo_url} alt={appName} className="h-10 mx-auto mb-4 object-contain" />
+          <img src={settings.logo_url} alt={appName} className="h-10 mx-auto mb-4 object-contain animate-float-soft" />
         ) : (
           <h1 className="text-2xl font-bold mb-2">{appName}</h1>
         )}

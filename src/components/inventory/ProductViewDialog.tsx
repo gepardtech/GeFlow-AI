@@ -47,7 +47,7 @@ const ProductViewDialog = ({ open, onOpenChange, product, categoryName }: Props)
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto bg-background text-foreground border-border">
         <DialogHeader>
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 shadow-sm shadow-sky-500/15">
               <Package className="h-5 w-5" />
             </div>
             <div>
@@ -69,13 +69,13 @@ const ProductViewDialog = ({ open, onOpenChange, product, categoryName }: Props)
         </DialogHeader>
 
         {product.images && product.images.length > 0 && (
-          <div className="flex gap-2 flex-wrap mb-2">
+          <div className="flex gap-2.5 flex-wrap mb-2">
             {product.images.map((u, i) => (
               <img
                 key={i}
                 src={u}
-                alt=""
-                className="h-16 w-16 rounded-lg object-cover border border-border"
+                alt={product.name}
+                className="h-16 w-16 rounded-xl object-cover border-2 border-sky-500/25 shadow-md shadow-sky-500/15 animate-float-soft"
               />
             ))}
           </div>

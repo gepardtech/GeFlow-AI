@@ -184,7 +184,7 @@ const Login = () => {
   return (
     <Layout>
       <section className="min-h-[calc(100vh-140px)] flex items-center justify-center px-3 sm:px-6 py-6 sm:py-12 bg-background">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl shadow-primary/5 border border-border bg-card min-w-0">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl border border-border bg-card min-w-0 card-glow-multi animate-enter">
           <div className="p-5 sm:p-8 md:p-10 lg:p-12 flex flex-col justify-center min-w-0">
             <div className="mb-6 sm:mb-8">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold mb-3">
@@ -269,7 +269,7 @@ const Login = () => {
               <Button
                 type="submit"
                 disabled={loading}
-                className="w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl bg-hero-gradient text-primary-foreground font-bold text-xs sm:text-sm hover:opacity-95 transition-all shadow-md shadow-primary/20 border-0 flex items-center justify-center gap-2"
+                className="cta-btn w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-r from-sky-500 to-violet-600 hover:from-sky-400 hover:to-violet-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-sky-500/25 hover:shadow-xl hover:shadow-sky-500/35 border-0 flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <>
@@ -324,9 +324,9 @@ const Login = () => {
                 ].map(({ icon: Icon, title, desc }) => (
                   <li
                     key={title}
-                    className="flex items-start gap-3 p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15"
+                    className="group flex items-start gap-3 p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 hover:bg-white/15 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300"
                   >
-                    <div className="h-9 w-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <div className="h-9 w-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0 mt-0.5 transition-transform duration-300 group-hover:scale-110">
                       <Icon className="h-4 w-4 text-white" />
                     </div>
                     <div className="min-w-0">

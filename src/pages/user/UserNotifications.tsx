@@ -10,6 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getStoredAIReports, getStoredRestockReports } from "@/lib/aiReportSchedulerService";
 import { getPendingInvitationsForUser, acceptInvitation, declineInvitation, PendingInvitation } from "@/lib/teamInviteService";
+import { useActiveBusiness } from "@/hooks/useActiveBusiness";
+import {
+  clearStoredStockAlerts,
+  getResolvedStockAlertSettings,
+  getStoredStockAlerts,
+  markStockAlertsSeen,
+} from "@/lib/stockAlertService";
 import { useToast } from "@/hooks/use-toast";
 
 type Kind = "announcement" | "ticket" | "stock" | "ai_report" | "ai_restock" | "team_invite";
@@ -35,6 +42,7 @@ const DISMISSED_KEY = "geflow.notifications.dismissedIds";
 const UserNotifications = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
+  const { active } = useActiveBusiness();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
@@ -110,9 +118,24 @@ const UserNotifications = () => {
       });
     });
 
+    const alertSettings = getResolvedStockAlertSettings(active?.id);
+    const storedStockRows: Item[] =
+      alertSettings.inAppAlerts !== false && active?.id
+        ? getStoredStockAlerts(active.id).map((sa) => ({
+            id: `stka-${sa.id}`,
+            kind: "stock" as Kind,
+            title: sa.title,
+            description: sa.description,
+            createdAt: sa.createdAt,
+            unread: sa.unread && +new Date(sa.createdAt) > seenAt,
+            to: sa.link || (sa.alertType === "zero_stock" ? "/dashboard/out-of-stock" : "/dashboard/low-stock"),
+          }))
+        : [];
+
     const rows: Item[] = [
       ...inviteRows,
       ...allAIReports,
+      ...storedStockRows,
       ...(anns.data ?? [])
         .filter((a: any) => a.audience === "all" || a.audience === "users")
         .map((a: any) => ({
@@ -147,7 +170,7 @@ const UserNotifications = () => {
 
     setItems(rows);
     setLoading(false);
-  }, []);
+  }, [active?.id]);
 
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
@@ -204,6 +227,8 @@ const UserNotifications = () => {
     window.addEventListener("geflow:invitation-sent", handleEvent);
     window.addEventListener("geflow:invitation-resent", handleEvent);
     window.addEventListener("geflow:team-invite-accepted", handleEvent);
+    window.addEventListener("geflow:stock-alert", handleEvent);
+    window.addEventListener("geflow:stock-updated", handleEvent);
     window.addEventListener("panel:refresh", handleEvent);
 
     const ch = supabase.channel(`user_notifications_page_${Math.random().toString(36).slice(2)}`)
@@ -217,6 +242,8 @@ const UserNotifications = () => {
       window.removeEventListener("geflow:invitation-sent", handleEvent);
       window.removeEventListener("geflow:invitation-resent", handleEvent);
       window.removeEventListener("geflow:team-invite-accepted", handleEvent);
+      window.removeEventListener("geflow:stock-alert", handleEvent);
+      window.removeEventListener("geflow:stock-updated", handleEvent);
       window.removeEventListener("panel:refresh", handleEvent);
       supabase.removeChannel(ch);
     };
@@ -224,6 +251,7 @@ const UserNotifications = () => {
 
   const markAllRead = () => {
     localStorage.setItem(SEEN_KEY, String(Date.now()));
+    if (active?.id) markStockAlertsSeen(active.id);
     window.dispatchEvent(new CustomEvent("geflow:notifications-seen"));
     toast({
       title: "All Caught Up",
@@ -237,6 +265,7 @@ const UserNotifications = () => {
     localStorage.setItem(CLEARED_KEY, String(now));
     localStorage.setItem(SEEN_KEY, String(now));
     localStorage.removeItem(DISMISSED_KEY);
+    if (active?.id) clearStoredStockAlerts(active.id);
     
     // Also try to record clearance in user metadata
     try {
@@ -292,15 +321,15 @@ const UserNotifications = () => {
           <p className="text-sm text-muted-foreground">Announcements, support replies, AI reports and inventory alerts for your workspace.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Link to="/dashboard/announcements" className="h-10 px-4 rounded-xl border border-border text-xs font-bold inline-flex items-center gap-2 hover:bg-muted transition-colors">
+          <Link to="/dashboard/announcements" className="cta-btn-outline h-10 px-4 rounded-xl border border-border text-xs font-bold inline-flex items-center gap-2 hover:bg-muted">
             <Megaphone className="h-4 w-4" /> Announcements
           </Link>
           {items.length > 0 && (
             <>
-              <button onClick={markAllRead} className="h-10 px-4 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/30 text-xs font-bold transition-colors inline-flex items-center gap-1.5">
+              <button onClick={markAllRead} className="cta-btn-outline h-10 px-4 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/30 text-xs font-bold inline-flex items-center gap-1.5">
                 <CheckCheck className="w-4 h-4" /> Mark all read
               </button>
-              <button onClick={clearAllNotifications} className="h-10 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold transition-colors inline-flex items-center gap-1.5">
+              <button onClick={clearAllNotifications} className="cta-btn-outline h-10 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold inline-flex items-center gap-1.5">
                 <Trash2 className="w-4 h-4" /> Clear all
               </button>
             </>
@@ -310,30 +339,35 @@ const UserNotifications = () => {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         {[
-          { label: "TOTAL", value: items.length, cls: "text-foreground" },
-          { label: "UNREAD", value: unread, cls: "text-sky-500" },
-          { label: "SUPPORT", value: items.filter((i) => i.kind === "ticket").length, cls: "text-amber-500" },
-          { label: "STOCK ALERTS", value: items.filter((i) => i.kind === "stock").length, cls: "text-rose-500" },
-        ].map((k) => (
-          <div key={k.label} className="bg-card border border-border rounded-2xl p-4">
-            <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{k.label}</p>
-            <p className={`text-2xl font-bold mt-1 ${k.cls}`}>{k.value}</p>
+          { label: "TOTAL", value: items.length, cls: "text-foreground", glow: "card-glow-indigo", icon: Bell, iconCls: "bg-indigo-500/15 text-indigo-500" },
+          { label: "UNREAD", value: unread, cls: "text-sky-500", glow: "card-glow-sky", icon: Sparkles, iconCls: "bg-sky-500/15 text-sky-500" },
+          { label: "SUPPORT", value: items.filter((i) => i.kind === "ticket").length, cls: "text-amber-500", glow: "card-glow-amber", icon: LifeBuoy, iconCls: "bg-amber-500/15 text-amber-500" },
+          { label: "STOCK ALERTS", value: items.filter((i) => i.kind === "stock").length, cls: "text-rose-500", glow: "card-glow-rose", icon: PackageX, iconCls: "bg-rose-500/15 text-rose-500" },
+        ].map((k, idx) => (
+          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group rounded-2xl p-4 flex items-center justify-between gap-3`}>
+            <div>
+              <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{k.label}</p>
+              <p className={`text-2xl font-bold mt-1 ${k.cls}`}>{k.value}</p>
+            </div>
+            <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${k.iconCls}`}>
+              <k.icon className="h-4 w-4" />
+            </div>
           </div>
         ))}
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-sky animate-enter rounded-2xl overflow-hidden">
         <div className="p-4 border-b border-border flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notifications..."
-              className="w-full h-10 pl-10 pr-4 bg-muted/40 border-0 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              className="w-full h-10 pl-10 pr-4 bg-muted/40 border-0 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30" />
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <Filter className="h-4 w-4 text-muted-foreground" />
             {(["all", "team_invite", "announcement", "ticket", "stock", "ai_report", "ai_restock"] as const).map((f) => (
               <button key={f} onClick={() => setFilter(f)}
-                className={`h-9 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors ${filter === f ? "bg-sky-500 text-white" : "bg-muted/50 text-muted-foreground hover:text-foreground"}`}>
+                className={`h-9 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all ${filter === f ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm" : "bg-muted/50 text-muted-foreground hover:text-foreground"}`}>
                 {f === "all" ? "All" : kindMeta[f]?.label || f}
               </button>
             ))}
@@ -393,7 +427,7 @@ const UserNotifications = () => {
                           size="sm"
                           onClick={() => handleAccept(n.inviteId!, n.businessName, n.role)}
                           disabled={actionLoading === n.inviteId}
-                          className="h-8 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold gap-1.5 shadow-sm border-0"
+                          className="cta-btn h-8 px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold gap-1.5 border-0"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           {actionLoading === n.inviteId ? "Accepting..." : "Accept Invitation"}
@@ -403,7 +437,7 @@ const UserNotifications = () => {
                           variant="outline"
                           onClick={() => handleDecline(n.inviteId!)}
                           disabled={actionLoading === n.inviteId}
-                          className="h-8 px-3 rounded-xl text-xs font-semibold text-muted-foreground hover:text-rose-500"
+                          className="cta-btn-outline h-8 px-3 rounded-xl text-xs font-semibold text-muted-foreground hover:text-rose-500"
                         >
                           Decline
                         </Button>

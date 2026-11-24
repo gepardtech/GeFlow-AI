@@ -7,60 +7,46 @@
 
 import { Request } from "express";
 import { AIServiceError } from "./errors";
+import { organizationAuthService } from "../auth/organizationAuthService";
 
 export interface AuthenticatedUserContext {
   userId: string;
   email?: string;
   role?: string;
+  isPlatformAdmin?: boolean;
 }
 
 /**
  * Extracts and verifies user authentication from incoming Express request.
- * Supports Bearer tokens, API session headers, or demo authentication headers.
+ * Delegates exclusively to verified backend token & test-mode checks (no forged tokens).
  */
-export function extractAuthContext(req: Request, requestId: string): AuthenticatedUserContext {
-  const authHeader = req.headers.authorization;
-  const userHeader = req.headers["x-user-id"] as string;
-
-  // In production / preview environments, token or user id is provided
-  if (userHeader) {
-    return {
-      userId: userHeader,
-      email: (req.headers["x-user-email"] as string) || "user@geflow.app",
-    };
+export async function extractAuthContext(
+  req: Request,
+  requestId: string
+): Promise<AuthenticatedUserContext> {
+  const resolved = await organizationAuthService.resolveUser(req);
+  if (!resolved) {
+    throw new AIServiceError("AI_UNAUTHORIZED", "Missing or invalid authentication token.", {
+      statusCode: 401,
+      requestId,
+    });
   }
 
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.substring(7);
-    // Return authenticated subject
-    return {
-      userId: `user_${token.substring(0, 16)}`,
-      email: "auth-user@geflow.app",
-    };
-  }
-
-  // If running in development / sandbox mode without external auth headers, default to secure local session
-  if (process.env.NODE_ENV !== "production") {
-    return {
-      userId: "dev-local-user",
-      email: "dev@geflow.local",
-    };
-  }
-
-  throw new AIServiceError("AI_UNAUTHORIZED", "Missing authentication token or user session.", {
-    statusCode: 401,
-    requestId,
-  });
+  return {
+    userId: resolved.userId,
+    email: resolved.email,
+    isPlatformAdmin: resolved.isPlatformAdmin,
+  };
 }
 
 /**
- * Verifies that the authenticated user has access to the target businessId.
+ * Verifies that the authenticated user has active organization access to the target businessId.
  */
-export function verifyTenantAccess(
+export async function verifyTenantAccess(
   userContext: AuthenticatedUserContext,
   targetBusinessId: string,
   requestId: string
-): void {
+): Promise<void> {
   if (!targetBusinessId || typeof targetBusinessId !== "string" || targetBusinessId.trim().length === 0) {
     throw new AIServiceError("AI_TENANT_ACCESS_DENIED", "Invalid or missing business identifier.", {
       statusCode: 400,
@@ -68,11 +54,27 @@ export function verifyTenantAccess(
     });
   }
 
-  // Tenant isolation verification: User cannot query a wildcard or foreign business without valid permissions
-  if (targetBusinessId.includes("*") || targetBusinessId.includes("../")) {
+  if (targetBusinessId.includes("*") || targetBusinessId.includes("../") || targetBusinessId.includes("..")) {
     throw new AIServiceError("AI_TENANT_ACCESS_DENIED", "Malformed business identifier rejected.", {
       statusCode: 403,
       requestId,
     });
+  }
+
+  const decision = await organizationAuthService.authorizeOrganizationAccess({
+    userId: userContext.userId,
+    businessId: targetBusinessId.trim(),
+    isPlatformAdmin: userContext.isPlatformAdmin,
+  });
+
+  if (!decision.allowed) {
+    throw new AIServiceError(
+      "AI_TENANT_ACCESS_DENIED",
+      decision.reason || "Unauthorized access to target organization.",
+      {
+        statusCode: 403,
+        requestId,
+      }
+    );
   }
 }

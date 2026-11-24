@@ -128,9 +128,28 @@ export const getDateRangeLabel = (key: string) => {
   }
 };
 
+export const computeReportSaleProfit = (sale: any): number => {
+  if (sale?.profit !== undefined && sale?.profit !== null && Number.isFinite(Number(sale.profit))) {
+    return Number(sale.profit);
+  }
+  return Number(sale?.total || 0) * 0.28;
+};
+
+export const computeReportSaleTax = (sale: any, activeTaxRate: number): number => {
+  if (sale?.tax !== undefined && sale?.tax !== null && Number.isFinite(Number(sale.tax))) {
+    return Number(sale.tax);
+  }
+  if (sale?.tax_amount !== undefined && sale?.tax_amount !== null && Number.isFinite(Number(sale.tax_amount))) {
+    return Number(sale.tax_amount);
+  }
+  const rate = Number(activeTaxRate) || 0;
+  if (rate <= 0) return 0;
+  return Number(sale?.total || 0) * (rate / (100 + rate));
+};
+
 export const UserReports = () => {
   const { active, loading: bizLoading } = useActiveBusiness();
-  const { format: fmt } = useMoney();
+  const { format: fmt, taxRate: moneyTaxRate } = useMoney();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -244,7 +263,7 @@ export const UserReports = () => {
           .order("created_at", { ascending: false }),
         supabase
           .from("purchase_items")
-          .select("id, purchase_id, product_id, product_name, quantity, unit_cost, subtotal"),
+          .select("id, purchase_id, product_id, product_name, quantity, purchase_price, sale_price"),
       ]);
 
       let sData = salesData || [];
@@ -467,8 +486,8 @@ export const UserReports = () => {
     );
     const totalMovedUnits = filteredMovements.reduce((sum, m) => sum + Math.abs(Number(m.quantity || 1)), 0);
 
-    // Profit numbers
-    const totalProfit = salesForKpi.reduce((acc, s) => acc + Number(s.profit || (s.total * 0.28)), 0);
+    // Profit numbers (preserve explicit 0 profit values without falsy fallback)
+    const totalProfit = salesForKpi.reduce((acc, s) => acc + computeReportSaleProfit(s), 0);
     const overallProfitMargin = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0;
     const totalCogs = Math.max(0, totalRevenue - totalProfit);
 
@@ -477,10 +496,10 @@ export const UserReports = () => {
     const totalPurchaseInvoices = filteredPurchases.length;
     const avgPurchaseTicket = totalPurchaseInvoices > 0 ? totalPurchasesSpend / totalPurchaseInvoices : 0;
 
-    // Tax numbers
-    const activeTaxRate = Number(active?.default_tax ?? 8.5);
+    // Tax numbers: respect business settings / default_tax (fallback strictly 0, never fabricated 8.5%)
+    const activeTaxRate = Number(moneyTaxRate ?? active?.default_tax ?? 0);
     const totalTaxCollected = salesForKpi.reduce(
-      (acc, s) => acc + Number(s.tax || s.tax_amount || (s.total * (activeTaxRate / (100 + activeTaxRate)))),
+      (acc, s) => acc + computeReportSaleTax(s, activeTaxRate),
       0
     );
     const taxableSalesVolume = totalRevenue;
@@ -508,7 +527,7 @@ export const UserReports = () => {
         const d = new Date(s.created_at);
         const label = d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
         const existing = daysMap.get(label) || { revenue: 0, orders: 0 };
-        existing.revenue += Number(s.profit || (s.total * 0.28));
+        existing.revenue += computeReportSaleProfit(s);
         existing.orders += 1;
         daysMap.set(label, existing);
       });
@@ -526,7 +545,7 @@ export const UserReports = () => {
         const d = new Date(s.created_at);
         const label = d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
         const existing = daysMap.get(label) || { revenue: 0, orders: 0 };
-        existing.revenue += Number(s.tax || s.tax_amount || (s.total * (activeTaxRate / (100 + activeTaxRate))));
+        existing.revenue += computeReportSaleTax(s, activeTaxRate);
         existing.orders += 1;
         daysMap.set(label, existing);
       });
@@ -839,9 +858,9 @@ export const UserReports = () => {
             id: it.id,
             productName: it.product_name || "Purchase Item",
             quantity: Number(it.quantity || 1),
-            unitPrice: Number(it.unit_cost || 0),
-            unitCost: Number(it.unit_cost || 0),
-            subtotal: Number(it.subtotal || 0),
+            unitPrice: Number(it.purchase_price ?? it.unit_cost ?? 0),
+            unitCost: Number(it.purchase_price ?? it.unit_cost ?? 0),
+            subtotal: Number(it.subtotal ?? (Number(it.quantity || 1) * Number(it.purchase_price ?? it.unit_cost ?? 0))),
           })),
         };
       });
@@ -915,6 +934,8 @@ export const UserReports = () => {
     dateRange,
     reportLogic,
     active?.business_name,
+    active?.default_tax,
+    moneyTaxRate,
   ]);
 
   // Filtered Audit Ledger rows (search & status)
@@ -1080,13 +1101,13 @@ export const UserReports = () => {
             <Button
               variant="outline"
               onClick={handleExportCSV}
-              className="h-10 px-4 rounded-xl text-xs font-bold border-border bg-card hover:bg-muted text-foreground shadow-xs"
+              className="cta-btn-outline h-10 px-4 rounded-xl text-xs font-bold border-border bg-card hover:bg-muted text-foreground"
             >
               <Download className="w-4 h-4 mr-2" /> Export CSV
             </Button>
             <Button
               onClick={() => setPdfDialogOpen(true)}
-              className="h-10 px-4 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-600 text-white shadow-xs"
+              className="cta-btn h-10 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
             >
               <FileText className="w-4 h-4 mr-2" /> Generate PDF
             </Button>
@@ -1096,9 +1117,9 @@ export const UserReports = () => {
         {/* 3 Top KPI Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
           {/* Card 1 */}
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3 relative overflow-hidden">
+          <div className="glass-card card-glow-emerald animate-enter stagger-1 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg ${kpis.kpi1IconClass || "bg-emerald-500/10 text-emerald-500"}`}>
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg transition-transform duration-300 group-hover:scale-110 ${kpis.kpi1IconClass || "bg-emerald-500/10 text-emerald-500"}`}>
                 {kpis.kpi1Icon ? <kpis.kpi1Icon className="w-5 h-5" /> : <DollarSign className="w-5 h-5" />}
               </div>
               <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${kpis.kpi1BadgeClass || "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"}`}>
@@ -1116,9 +1137,9 @@ export const UserReports = () => {
           </div>
 
           {/* Card 2 */}
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3 relative overflow-hidden">
+          <div className="glass-card card-glow-sky animate-enter stagger-2 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${kpis.kpi2IconClass || "bg-sky-500/10 text-sky-500"}`}>
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${kpis.kpi2IconClass || "bg-sky-500/10 text-sky-500"}`}>
                 {kpis.kpi2Icon ? <kpis.kpi2Icon className="w-5 h-5" /> : <ShoppingCart className="w-5 h-5" />}
               </div>
               <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${kpis.kpi2BadgeClass || "bg-sky-500/15 text-sky-600 dark:text-sky-400"}`}>
@@ -1136,9 +1157,9 @@ export const UserReports = () => {
           </div>
 
           {/* Card 3 */}
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3 relative overflow-hidden">
+          <div className="glass-card card-glow-amber animate-enter stagger-3 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${kpis.kpi3IconClass || "bg-amber-500/10 text-amber-500"}`}>
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${kpis.kpi3IconClass || "bg-amber-500/10 text-amber-500"}`}>
                 {kpis.kpi3Icon ? <kpis.kpi3Icon className="w-5 h-5" /> : <Zap className="w-5 h-5" />}
               </div>
               <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${kpis.kpi3BadgeClass || "bg-amber-500/15 text-amber-600 dark:text-amber-400"}`}>
@@ -1159,7 +1180,7 @@ export const UserReports = () => {
         {/* Middle Section: Left (Chart) & Right (Category Mix & AI Prediction) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Chart Card (8 cols) */}
-          <div className="lg:col-span-8 p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
+          <div className="premium-card card-glow-sky animate-enter lg:col-span-8 p-5 sm:p-6 rounded-2xl flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between">
                 <div>
@@ -1247,7 +1268,7 @@ export const UserReports = () => {
           {/* Right Column: Category Mix (Top) + AI Prediction (Bottom) (4 cols) */}
           <div className="lg:col-span-4 flex flex-col gap-5">
             {/* Category Mix Card */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-xs space-y-4">
+            <div className="premium-card card-glow-violet animate-enter p-5 sm:p-6 rounded-2xl space-y-4">
               <div>
                 <h3 className="text-lg font-bold tracking-tight text-foreground">
                   Category Mix
@@ -1305,8 +1326,8 @@ export const UserReports = () => {
               </div>
             </div>
 
-            {/* AI Prediction Card */}
-            <div className="p-5 rounded-2xl bg-sky-500/5 dark:bg-sky-950/25 border border-sky-500/20 shadow-xs relative overflow-hidden space-y-3">
+            {/* AI Prediction Card - Strictly excluded from floating/animation */}
+            <div data-ai-demo="true" className="p-5 rounded-2xl bg-sky-500/5 dark:bg-sky-950/25 border border-sky-500/20 shadow-xs relative overflow-hidden space-y-3">
               <Zap className="w-14 h-14 text-sky-500/15 absolute -top-2 -right-2 pointer-events-none" />
 
               <div className="space-y-1">
@@ -1333,7 +1354,7 @@ export const UserReports = () => {
         </div>
 
         {/* Bottom Section: Audit Ledger & AI Reports */}
-        <div className="p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-xs space-y-4">
+        <div className="premium-card card-glow-sky animate-enter p-5 sm:p-6 rounded-2xl space-y-4">
           {/* Top Header & Tab Navigation */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border">
             <div>
@@ -1555,9 +1576,9 @@ export const UserReports = () => {
             </div>
           )}
 
-          {/* TAB 2: AI RESTOCK & SUPPLIER ORDERS */}
+          {/* TAB 2: AI RESTOCK & SUPPLIER ORDERS - Strictly excluded from floating/animation */}
           {auditTab === "ai_restock" && (
-            <div className="space-y-4 animate-in fade-in-50">
+            <div data-ai-demo="true" className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/20">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold">

@@ -401,6 +401,31 @@ export const CreateBusinessWizard = ({
 
       if (newBiz?.id) {
         await saveExtendedBusinessData(newBiz.id, extendedData);
+        const effectiveRate = taxEnabled ? Number(defaultTaxRate || 0) : 0;
+        const initialSettings = {
+          businessName: businessName.trim(),
+          businessAddress: fullAddressParts || "",
+          currency: chosenCurrency,
+          timezone,
+          dateFormat,
+          enableTaxCalculation: taxEnabled && effectiveRate > 0,
+          defaultTaxRate: effectiveRate,
+          taxLabel: taxName || "Tax",
+          lowStockThreshold: enableLowStockAlerts ? Number(stockAlertLimit || 10) : 10,
+          receiptHeader: receiptHeaderName || businessName.trim(),
+          receiptFooter: receiptFooter || "Thank you for choosing us!",
+          showLogoOnReceipt: receiptShowLogo,
+        };
+        try {
+          localStorage.setItem(`geflow_settings_${newBiz.id}`, JSON.stringify(initialSettings));
+          fetch("/api/sync/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ businessId: newBiz.id, settings: initialSettings }),
+          }).catch(() => {});
+        } catch {
+          /* ignore */
+        }
       }
 
       // Trigger currency and active business refresh

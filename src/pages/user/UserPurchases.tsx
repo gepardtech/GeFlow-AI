@@ -22,7 +22,7 @@ import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
 
 const UserPurchases = () => {
   const { active, loading: bizLoading } = useActiveBusiness();
-  const { format: fmt } = useMoney();
+  const { format: fmt, taxRate } = useMoney();
   const { toast } = useToast();
 
   const [rows, setRows] = useState<PurchaseRecord[]>([]);
@@ -57,7 +57,11 @@ const UserPurchases = () => {
     })();
   }, []);
 
-  useEffect(() => { if (!bizLoading) load(); }, [bizLoading, load]);
+  useEffect(() => {
+    setLedger(null);
+    setDeleteRow(null);
+    if (!bizLoading) load();
+  }, [bizLoading, load]);
 
   useEffect(() => {
     if (!active) return;
@@ -127,10 +131,10 @@ const UserPurchases = () => {
   };
 
   const kpiCards = [
-    { label: "TOTAL PROCURED", value: fmt(kpis.totalProcured), icon: DollarSign, tag: "LEDGER", tagCls: "bg-muted text-muted-foreground", accent: "text-emerald-500 bg-emerald-500/15" },
-    { label: "STOCK-IN EVENTS", value: String(kpis.events), icon: Boxes, tag: "TOTAL", tagCls: "bg-muted text-muted-foreground", accent: "text-sky-500 bg-sky-500/15" },
-    { label: "ACTIVE SUPPLIERS", value: String(kpis.suppliers), icon: Building2, tag: "VERIFIED", tagCls: "bg-muted text-muted-foreground", accent: "text-violet-500 bg-violet-500/15" },
-    { label: "PENDING ARRIVALS", value: String(kpis.pending), icon: Clock, tag: "ALERT", tagCls: "bg-amber-500/15 text-amber-500", accent: "text-amber-500 bg-amber-500/15" },
+    { label: "TOTAL PROCURED", value: fmt(kpis.totalProcured), icon: DollarSign, tag: "LEDGER", tagCls: "bg-muted text-muted-foreground", accent: "text-emerald-500 bg-emerald-500/15", glow: "card-glow-emerald" },
+    { label: "STOCK-IN EVENTS", value: String(kpis.events), icon: Boxes, tag: "TOTAL", tagCls: "bg-muted text-muted-foreground", accent: "text-sky-500 bg-sky-500/15", glow: "card-glow-sky" },
+    { label: "ACTIVE SUPPLIERS", value: String(kpis.suppliers), icon: Building2, tag: "VERIFIED", tagCls: "bg-muted text-muted-foreground", accent: "text-violet-500 bg-violet-500/15", glow: "card-glow-violet" },
+    { label: "PENDING ARRIVALS", value: String(kpis.pending), icon: Clock, tag: "ALERT", tagCls: "bg-amber-500/15 text-amber-500", accent: "text-amber-500 bg-amber-500/15", glow: "card-glow-amber" },
   ];
 
   return (
@@ -145,17 +149,17 @@ const UserPurchases = () => {
           <p className="text-sm text-muted-foreground mt-1">Orchestrate incoming inventory, supplier invoicing, and batch lifecycles.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" onClick={exportAudit} className="h-11 rounded-xl font-bold"><Download className="h-4 w-4 mr-2" /> Export Audit</Button>
-          <Button onClick={() => setArchitectOpen(true)} disabled={!active} className="h-11 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold"><Plus className="h-4 w-4 mr-2" /> New Purchase Entry</Button>
+          <Button variant="outline" onClick={exportAudit} className="cta-btn-outline h-11 rounded-xl font-bold"><Download className="h-4 w-4 mr-2" /> Export Audit</Button>
+          <Button onClick={() => setArchitectOpen(true)} disabled={!active} className="cta-btn h-11 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold border-0"><Plus className="h-4 w-4 mr-2" /> New Purchase Entry</Button>
         </div>
       </div>
 
       {/* KPI cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        {kpiCards.map((k) => (
-          <div key={k.label} className="bg-card border border-border rounded-2xl p-5">
+        {kpiCards.map((k, idx) => (
+          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group rounded-2xl p-5`}>
             <div className="flex items-center justify-between mb-6">
-              <div className={`h-9 w-9 rounded-xl flex items-center justify-center ${k.accent}`}><k.icon className="h-4 w-4" /></div>
+              <div className={`h-9 w-9 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${k.accent}`}><k.icon className="h-4 w-4" /></div>
               <span className={`text-[9px] font-bold tracking-widest px-2 py-1 rounded-md ${k.tagCls}`}>{k.tag}</span>
             </div>
             <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{k.label}</p>
@@ -168,7 +172,7 @@ const UserPurchases = () => {
       <div className="flex items-center gap-3 mb-6 flex-wrap">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by ID, Supplier, or Invoice..." className="w-full h-12 pl-11 pr-4 bg-card border border-border rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by ID, Supplier, or Invoice..." className="w-full h-12 pl-11 pr-4 bg-card border border-border rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="h-12 w-44 rounded-2xl bg-card font-bold"><SelectValue placeholder="All Statuses" /></SelectTrigger>
@@ -179,11 +183,11 @@ const UserPurchases = () => {
             <SelectItem value="cancelled">Cancelled</SelectItem>
           </SelectContent>
         </Select>
-        <button onClick={load} className="h-12 px-5 rounded-2xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted transition"><RefreshCw className="h-4 w-4" /> Refresh</button>
+        <button onClick={load} className="cta-btn-outline h-12 px-5 rounded-2xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted"><RefreshCw className="h-4 w-4" /> Refresh</button>
       </div>
 
       {/* Table */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-sky animate-enter rounded-2xl overflow-hidden">
         {bizLoading || loading ? (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -275,7 +279,7 @@ const UserPurchases = () => {
         purchase={ledger}
         onOpenChange={(v) => !v && setLedger(null)}
         businessName={active?.business_name ?? ""}
-        taxRate={Number(active?.default_tax ?? 0)}
+        taxRate={Number(taxRate ?? active?.default_tax ?? 0)}
       />
 
       <AlertDialog open={!!deleteRow} onOpenChange={(o) => !o && setDeleteRow(null)}>

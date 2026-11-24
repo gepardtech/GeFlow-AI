@@ -560,7 +560,7 @@ export const EmailTemplatesManager = () => {
   return (
     <div className="space-y-6">
       {/* Top Banner & Status */}
-      <div className="p-5 rounded-2xl border border-sky-500/20 bg-sky-500/5 dark:bg-sky-500/10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+      <div className="glass-card card-glow-sky p-5 rounded-2xl border border-sky-500/25 bg-sky-500/5 dark:bg-sky-500/10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 animate-enter">
         <div className="flex items-start gap-3.5">
           <div className="h-11 w-11 rounded-2xl bg-sky-500/20 text-sky-500 flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm">
             <Sparkles className="h-5 w-5" />
@@ -570,16 +570,16 @@ export const EmailTemplatesManager = () => {
               <h3 className="font-bold text-sm text-foreground">
                 Email Templates, CTA URL Router & Shortcode Editor
               </h3>
-              <Badge variant="outline" className="text-sky-500 border-sky-500/30 text-[10px] py-0 font-mono">
+              <Badge variant="outline" className="text-sky-600 dark:text-sky-400 border-sky-500/30 text-[10px] py-0 font-mono">
                 Domain: geflowai.com
               </Badge>
-              <Badge variant="secondary" className="text-emerald-500 bg-emerald-500/10 text-[10px] py-0 font-medium">
+              <Badge variant="secondary" className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 text-[10px] py-0 font-medium">
                 Live Supabase Sync
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground mt-1 max-w-3xl leading-relaxed">
               Canonical Application URL: <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-foreground font-semibold">{activeAppUrl}</code>.
-              Admins can customize CTA button URLs (custom link, set new password page link, or Supabase variable tags like <code className="font-mono text-sky-500">{"{{ .ConfirmationURL }}"}</code>), button text, coloration, and logo in seconds with instant live preview.
+              Admins can customize CTA button URLs (custom link, set new password page link, or Supabase variable tags like <code className="font-mono text-sky-600 dark:text-sky-400">{"{{ .ConfirmationURL }}"}</code>), button text, coloration, and logo in seconds with instant live preview.
             </p>
           </div>
         </div>
@@ -589,7 +589,7 @@ export const EmailTemplatesManager = () => {
             size="sm"
             variant="outline"
             onClick={handleCopyAllRedirects}
-            className="h-9 rounded-xl text-xs gap-1.5 font-semibold"
+            className="cta-btn-outline h-9 rounded-xl text-xs gap-1.5 font-semibold"
           >
             {copiedField === "All Redirect URLs" ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
             Copy Supabase Redirects
@@ -599,7 +599,7 @@ export const EmailTemplatesManager = () => {
             href="https://supabase.com/dashboard/project/bglzohtmgamypgooddru/auth/url-configuration"
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors shadow-sm"
+            className="cta-btn px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-semibold text-xs inline-flex items-center gap-1.5"
           >
             Supabase Config <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -610,7 +610,7 @@ export const EmailTemplatesManager = () => {
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Template Cards & Actions */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="bg-card border border-border rounded-2xl p-5 space-y-3 shadow-xs">
+          <div className="premium-card card-glow-sky bg-card border border-border rounded-2xl p-5 space-y-3 animate-enter stagger-1">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Authentication Email Templates
@@ -628,10 +628,10 @@ export const EmailTemplatesManager = () => {
                 return (
                   <div
                     key={t.id}
-                    className={`group relative p-4 rounded-xl border transition-all cursor-pointer ${
+                    className={`premium-card card-glow-sky group relative p-4 rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? "border-sky-500 bg-sky-500/10 dark:bg-sky-500/15 shadow-sm"
-                        : "border-border hover:border-border/80 hover:bg-muted/40"
+                        ? "border-sky-500 bg-sky-500/10 dark:bg-sky-500/15 shadow-md shadow-sky-500/15"
+                        : "border-border hover:border-sky-500/40 hover:bg-muted/40"
                     }`}
                     onClick={() => setSelectedId(t.id)}
                   >
@@ -663,10 +663,10 @@ export const EmailTemplatesManager = () => {
                             setSelectedId(t.id);
                             setIsEditorPopupOpen(true);
                           }}
-                          className={`h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 shadow-xs transition-transform ${
+                          className={`h-8 px-3 rounded-lg text-xs font-semibold gap-1.5 transition-all ${
                             isSelected
-                              ? "bg-sky-500 hover:bg-sky-600 text-white"
-                              : "opacity-90 group-hover:opacity-100 group-hover:scale-105"
+                              ? "cta-btn bg-sky-500 hover:bg-sky-600 text-white border-0"
+                              : "cta-btn-outline opacity-95 group-hover:opacity-100"
                           }`}
                         >
                           <Pencil className="h-3 w-3" />
@@ -681,7 +681,7 @@ export const EmailTemplatesManager = () => {
                         <span className="flex items-center gap-1 truncate max-w-[260px]">
                           <LinkIcon className="h-3 w-3 text-sky-500" /> CTA: <strong className="text-foreground">{config?.ctaText}</strong>
                         </span>
-                        <Badge variant="outline" className="font-mono text-[9px] text-sky-500 py-0 border-sky-500/30">
+                        <Badge variant="outline" className="font-mono text-[9px] text-sky-600 dark:text-sky-400 py-0 border-sky-500/30">
                           {config?.ctaLink || "{{ .ConfirmationURL }}"}
                         </Badge>
                       </div>
@@ -693,7 +693,7 @@ export const EmailTemplatesManager = () => {
           </div>
 
           {/* User Reset Password Flow & Security Logic Explanation Box */}
-          <div className="bg-card border border-border rounded-2xl p-5 space-y-3.5 shadow-xs">
+          <div className="premium-card card-glow-amber bg-card border border-border rounded-2xl p-5 space-y-3.5 animate-enter stagger-2">
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-amber-500" />
               <h4 className="font-bold text-xs uppercase tracking-wider text-foreground">
@@ -734,7 +734,7 @@ export const EmailTemplatesManager = () => {
 
         {/* Right Column: Clean Top-Aligned Live Preview */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-card border border-border rounded-2xl p-5 shadow-xs flex flex-col">
+          <div className="premium-card card-glow-indigo bg-card border border-border rounded-2xl p-5 flex flex-col animate-enter stagger-2">
             {/* Clean Preview Header */}
             <div className="flex items-center justify-between pb-4 border-b border-border flex-wrap gap-2">
               <div className="flex items-center gap-2">
@@ -773,7 +773,7 @@ export const EmailTemplatesManager = () => {
                 {/* Open Full Customizer Modal Button */}
                 <Button
                   onClick={() => setIsEditorPopupOpen(true)}
-                  className="h-8 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs gap-1.5 shadow-xs"
+                  className="cta-btn h-8 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 text-white font-semibold text-xs gap-1.5 border-0"
                 >
                   <Sliders className="h-3.5 w-3.5" /> Customize in Visual Popup
                 </Button>
@@ -811,7 +811,7 @@ export const EmailTemplatesManager = () => {
                   variant="outline"
                   size="sm"
                   onClick={() => handleCopy(finalHtml, "Compiled Supabase HTML")}
-                  className="h-9 rounded-xl text-xs gap-1.5 font-semibold"
+                  className="cta-btn-outline h-9 rounded-xl text-xs gap-1.5 font-semibold"
                 >
                   {copiedField === "Compiled Supabase HTML" ? (
                     <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -824,7 +824,7 @@ export const EmailTemplatesManager = () => {
                 <Button
                   size="sm"
                   onClick={() => setIsEditorPopupOpen(true)}
-                  className="h-9 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs gap-1.5"
+                  className="cta-btn h-9 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-xs gap-1.5 border-0"
                 >
                   <Pencil className="h-3.5 w-3.5" /> Edit Template Fields
                 </Button>
@@ -873,7 +873,7 @@ export const EmailTemplatesManager = () => {
                   handleCopy(finalHtml, "Compiled HTML");
                   setIsEditorPopupOpen(false);
                 }}
-                className="h-8 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs gap-1.5 shadow-sm"
+                className="cta-btn h-8 rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs gap-1.5 border-0"
               >
                 <Check className="h-3.5 w-3.5" /> Save & Copy HTML
               </Button>

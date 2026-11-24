@@ -16,6 +16,17 @@ import { productVariationsStorage } from "../../productVariationsStorage";
 import { uomService } from "../../uom/uomService";
 import { agentExecutionEngine } from "../../executions/agentExecutionEngine";
 import { agentAuditService } from "../../executions/agentAuditService";
+import { screenPromptInjectionQuery } from "../../ai/errors";
+import {
+  classifyConversationalIntent,
+  detectConversationalLanguage,
+  extractRequestedTimeframe,
+} from "../../ai/languageDetector";
+import {
+  conversationalIntelligenceService,
+  findMatchedCatalogItems,
+  isFollowUpDrillDownQuery,
+} from "../../ai/conversationalIntelligenceService";
 import {
   CafeAgentResponsePayload,
   CafeChatRequest,
@@ -913,16 +924,53 @@ export class CafeAgentService {
       };
     }
 
+    // 1.5 Screen for Prompt Injection & Cross-Tenant Exfiltration Directives
+    const screenResult = screenPromptInjectionQuery(request.query || "");
+    if (screenResult.blocked) {
+      agentAuditService.recordEvent({
+        event_type: "authorization_denied",
+        event_category: "security",
+        execution_id: executionId,
+        correlation_id: correlationId,
+        agent_id: CAFE_AGENT_ID,
+        business_id: request.business_id,
+        category_id: CAFE_CATEGORY_ID,
+        actor_type: caller.isPlatformAdmin ? "admin" : "user",
+        actor_id: caller.userId,
+        actor_email: caller.email,
+        action: "execute_cafe_task_prompt_screen",
+        authorization_decision: "denied",
+        result_status: "rejected",
+        failure_code: "PROMPT_INJECTION_BLOCKED",
+        failure_reason: screenResult.reason,
+      });
+
+      return {
+        execution_id: executionId,
+        agent_id: CAFE_AGENT_ID,
+        agent_name: "Cafe & Coffee Shop Agent",
+        primary_category_id: CAFE_CATEGORY_ID,
+        configuration_version: "1.0.0",
+        contract_version: "1.0",
+        task_type: request.task_type || "cafe_task",
+        response_status: "error",
+        response_message: screenResult.reason || "Request blocked by security policy.",
+        error_code: "PROMPT_INJECTION_BLOCKED",
+        correlation_id: correlationId,
+        timestamp,
+      };
+    }
+
     // 2. Classify Task Type
     const query = (request.query || "").toLowerCase();
     let taskType = request.task_type || "cafe_menu_query";
 
     if (!request.task_type) {
-      if (query.includes("cost") || query.includes("recipe") || query.includes("margin") || query.includes("cappuccino")) {
+      if (query.includes("cost") || query.includes("recipe") || query.includes("margin") || query.includes("cappuccino") || query.includes("latte") || query.includes("qimat") || query.includes("ریسیپی")) {
         taskType = "cafe_recipe_costing";
-      } else if (query.includes("stock") || query.includes("inventory") || query.includes("low") || query.includes("shortage")) {
+      } else if (query.includes("stock") || query.includes("inventory") || query.includes("low") || query.includes("shortage") || query.includes("اسٹاک") || query.includes("موجودی") || query.includes("ਸਟਾਕ")) {
         taskType = "cafe_stock_audit";
-      } else if (query.includes("sales") || query.includes("best") || query.includes("selling") || query.includes("revenue") || query.includes("velocity")) {
+      } else if (query.includes("sales") || query.includes("best") || query.includes("selling") || query.includes("revenue") || query.includes("velocity") || query.includes("bikri") || query.includes("farokht") || query.includes("فروخت") || query.includes("فروش") || query.includes("ਵਿਕਰੀ")) {
         taskType = "cafe_sales_velocity";
       } else {
         taskType = "cafe_menu_query";
@@ -965,14 +1013,20 @@ export class CafeAgentService {
 
         case "cafe_recipe_costing": {
           const menu = this.getCafeMenu(request.business_id);
-          // Target specific product or find first beverage
+          const sortedMenu = [...menu].sort((a, b) => b.name.length - a.name.length);
+          // Target specific product by ID, full/partial menu name, or fallback
           let targetProd = menu[0];
           if (request.product_id) {
             targetProd = menu.find((m) => m.id === request.product_id) || menu[0];
-          } else if (query.includes("cappuccino")) {
-            targetProd = menu.find((m) => m.name.toLowerCase().includes("cappuccino")) || menu[0];
-          } else if (query.includes("latte")) {
-            targetProd = menu.find((m) => m.name.toLowerCase().includes("latte")) || menu[0];
+          } else {
+            const matchedMenu = sortedMenu.find((m) => query.includes(m.name.toLowerCase()));
+            if (matchedMenu) {
+              targetProd = matchedMenu;
+            } else if (query.includes("cappuccino")) {
+              targetProd = menu.find((m) => m.name.toLowerCase().includes("cappuccino")) || menu[0];
+            } else if (query.includes("latte")) {
+              targetProd = menu.find((m) => m.name.toLowerCase().includes("latte")) || menu[0];
+            }
           }
 
           if (!targetProd) {
@@ -1153,8 +1207,95 @@ export class CafeAgentService {
       };
     }
 
-    const language = (request.language || "english").toLowerCase();
+    const langRes = detectConversationalLanguage({
+      text: request.query || "",
+      selectedLanguage: request.language,
+      history: request.conversation_history,
+    });
+    const language = langRes.targetLanguage;
+    const mode = request.mode || "analyst";
+    const intent = classifyConversationalIntent(request.query || "", mode);
     const data = taskResponse.structured_data || {};
+
+    const qText = request.query || "";
+    const isFollowUp = isFollowUpDrillDownQuery(qText);
+    const cafeMenu = this.getCafeMenu(request.business_id);
+    const matchedProducts = findMatchedCatalogItems(
+      qText,
+      cafeMenu.map((m) => ({
+        name: m.name,
+        retailPrice: Number(m.price || 0),
+        purchaseCost: Number(m.cost || 0),
+        stock: Number(m.stock_units || 0),
+        minAlert: 5,
+        uom: "unit",
+        marginPercent: 0,
+        status: "in_stock" as const,
+      }))
+    );
+    const hasSpecificProductDetailQuery =
+      matchedProducts.length > 0 && intent !== "recipe_costing";
+
+    const isExplicitLegacyRecipe =
+      !isFollowUp &&
+      Boolean(data.recipe_analysis) &&
+      mode !== "knowledge" &&
+      ["english", "roman_urdu", "urdu"].includes(language) &&
+      (intent === "recipe_costing" ||
+        (intent !== "profit_margin" &&
+          intent !== "payment_breakdown" &&
+          /\b(cost|recipe|cappuccino|latte|qimat)\b/i.test(qText)));
+    const isExplicitLegacyStock =
+      !isFollowUp &&
+      !hasSpecificProductDetailQuery &&
+      Boolean(data.stock_audit) &&
+      ["english", "roman_urdu"].includes(language) &&
+      intent === "inventory_stock" &&
+      mode !== "knowledge";
+    const isExplicitLegacySales =
+      !isFollowUp &&
+      Boolean(data.sales_performance) &&
+      language === "english" &&
+      intent === "sales_overview" &&
+      mode !== "knowledge";
+    const isExplicitMenuQuery =
+      !isFollowUp &&
+      !hasSpecificProductDetailQuery &&
+      taskResponse.task_type === "cafe_menu_query" &&
+      language === "english" &&
+      intent === "menu_catalog" &&
+      mode !== "knowledge";
+    const isEngineeringTask = Boolean(
+      data.production_capacity || data.supplier_comparison || data.recipe_simulation
+    );
+
+    const shouldDelegateToContextualEngine =
+      !isEngineeringTask &&
+      !isExplicitLegacyRecipe &&
+      !isExplicitLegacyStock &&
+      !isExplicitLegacySales &&
+      !isExplicitMenuQuery;
+
+    if (shouldDelegateToContextualEngine) {
+      const contextual = await conversationalIntelligenceService.generateContextualReply({
+        businessId: request.business_id,
+        agentId: CAFE_AGENT_ID,
+        agentName: "Cafe & Coffee Shop Agent",
+        categoryName: "Cafe & Coffee Shop",
+        query: request.query,
+        mode,
+        language,
+        timeframe: request.timeframe || extractRequestedTimeframe(request.query),
+        dateRange: request.date_range,
+        conversationHistory: request.conversation_history,
+        structuredData: data,
+      });
+      return {
+        reply: contextual.reply,
+        task_response: taskResponse,
+      };
+    }
+
     let reply = "";
 
     if (data.recipe_analysis) {

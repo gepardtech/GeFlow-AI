@@ -291,6 +291,22 @@ class ProductVariationsStorage {
     return false;
   }
 
+  public deleteConfigsBulk(productIds: string[]): number {
+    let removed = 0;
+    const targetSet = new Set(productIds.map((id) => String(id).trim()).filter(Boolean));
+    for (const key of Object.keys(this.cache)) {
+      const cfg = this.cache[key];
+      if (targetSet.has(key) || (cfg && targetSet.has(String(cfg.product_id).trim()))) {
+        delete this.cache[key];
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      this.persist();
+    }
+    return removed;
+  }
+
   public adjustVariantStock(productId: string, variantId: string, deltaQuantity: number): ProductVariantItem | null {
     const config = this.cache[productId];
     if (!config || !Array.isArray(config.variants)) return null;

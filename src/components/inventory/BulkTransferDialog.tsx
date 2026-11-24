@@ -10,6 +10,7 @@ import type { ProductRecord } from "./ProductDialog";
 import type { BusinessRow } from "@/hooks/useActiveBusiness";
 import { Loader2, ArrowRightLeft, Boxes, Scale } from "lucide-react";
 import { computeProductStock } from "@/lib/uomRegistry";
+import { triggerStockAlertIfNeeded } from "@/lib/stockAlertService";
 
 interface Props {
   open: boolean;
@@ -170,6 +171,33 @@ const BulkTransferDialog = ({ open, onOpenChange, product, sourceBusinessId, own
           note: `Received ${rawQty} ${unitType === "uom" ? stockInfo.uomLabel : stockInfo.subUnitName}s from branch transfer`,
         });
       }
+    }
+
+    // Evaluate immediate zero-stock / low-stock alarm on source branch
+    const alertRes = await triggerStockAlertIfNeeded({
+      businessId: sourceBusinessId,
+      productId: product.id,
+      productName: product.name,
+      prevStock: stockInfo.totalSubUnits,
+      nextStock: newSourceBaseUnits,
+      minStockAlert: product.min_stock_alert,
+      uomLabel: stockInfo.subUnitName?.toLowerCase() || "unit",
+      source: "branch_transfer",
+      userId: ownerUserId,
+    });
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("geflow:stock-updated", { detail: { businessId: sourceBusinessId, productId: product.id, newStock: newSourceBaseUnits } }));
+      window.dispatchEvent(new CustomEvent("geflow:products-updated", { detail: { businessId: sourceBusinessId } }));
+      window.dispatchEvent(new CustomEvent("panel:refresh"));
+    }
+
+    if (alertRes.triggered && alertRes.evaluation.alertType === "zero_stock") {
+      toast({
+        title: alertRes.evaluation.title || `🚨 Zero Stock Alarm: ${product.name}`,
+        description: alertRes.evaluation.description,
+        variant: "destructive",
+      });
     }
 
     setSaving(false);

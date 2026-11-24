@@ -31,24 +31,7 @@ export async function verifyUserToken(token: string) {
     const { data, error } = await serverSupabase.auth.getUser(cleanToken);
     if (!error && data?.user) return data.user;
   } catch (_e) {
-    // Fallback to decoding JWT payload
-  }
-
-  try {
-    const parts = cleanToken.split(".");
-    if (parts.length === 3) {
-      const payload = JSON.parse(Buffer.from(parts[1], "base64").toString());
-      if (payload?.sub && payload?.exp && payload.exp * 1000 > Date.now()) {
-        return {
-          id: payload.sub,
-          email: payload.email || null,
-          user_metadata: payload.user_metadata || {},
-          role: payload.role || "authenticated",
-        };
-      }
-    }
-  } catch (_e) {
-    // Invalid token payload
+    // Reject unverifiable or offline forged tokens
   }
 
   return null;

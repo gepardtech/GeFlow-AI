@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import PanelLayout from "@/components/PanelLayout";
 import { ADMIN_NAV, ADMIN_IDENTITY } from "@/lib/panelNav";
+import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
 import { useToast } from "@/hooks/use-toast";
 import { LogItem, LogSeverity } from "@/types/logs";
 import {
@@ -391,7 +392,7 @@ export const AdminLogs = () => {
               <Button
                 variant="outline"
                 onClick={() => setExportModalOpen(true)}
-                className="h-10 px-3.5 sm:px-4 text-xs font-medium rounded-xl gap-1.5 bg-card border-border/80 hover:bg-muted/80 shadow-2xs whitespace-nowrap"
+                className="cta-btn-outline h-10 px-3.5 sm:px-4 text-xs font-medium rounded-xl gap-1.5 bg-card border-border/80 shadow-2xs whitespace-nowrap"
               >
                 <Download className="h-4 w-4 shrink-0" /> Download
               </Button>
@@ -404,10 +405,12 @@ export const AdminLogs = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 min-w-0">
           {/* Card 1: Total Logs Today */}
-          <div className="bg-card border border-border/80 rounded-2xl p-4 sm:p-5 shadow-xs relative min-w-0">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-4 sm:p-5 relative min-w-0 group">
             <div className="flex items-center justify-between text-muted-foreground mb-2 sm:mb-3">
               <span className="text-xs font-medium truncate">Total Logs Today</span>
-              <FileText className="h-4 w-4 text-muted-foreground/70 shrink-0 ml-2" />
+              <span className="h-8 w-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0 ml-2">
+                <FileText className="h-4 w-4" />
+              </span>
             </div>
             <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">
               {totalLogsToday.toLocaleString()}
@@ -418,10 +421,12 @@ export const AdminLogs = () => {
           </div>
 
           {/* Card 2: Errors (24h) */}
-          <div className="bg-card border border-border/80 rounded-2xl p-4 sm:p-5 shadow-xs relative min-w-0">
+          <div className="glass-card card-glow-rose animate-enter stagger-2 p-4 sm:p-5 relative min-w-0 group">
             <div className="flex items-center justify-between text-muted-foreground mb-2 sm:mb-3">
               <span className="text-xs font-medium truncate">Errors (24h)</span>
-              <AlertCircle className="h-4 w-4 text-muted-foreground/70 shrink-0 ml-2" />
+              <span className="h-8 w-8 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0 ml-2">
+                <AlertCircle className="h-4 w-4" />
+              </span>
             </div>
             <div className="text-2xl sm:text-3xl font-bold tracking-tight text-rose-500 truncate">
               {errors24h}
@@ -434,16 +439,18 @@ export const AdminLogs = () => {
           {/* Card 3: AI Activity Logs */}
           <div
             onClick={() => handleTabChange("ai")}
-            className="bg-card border border-border/80 rounded-2xl p-4 sm:p-5 shadow-xs relative cursor-pointer hover:border-primary/50 transition-colors group min-w-0"
+            className="glass-card card-glow-violet animate-enter stagger-3 p-4 sm:p-5 relative cursor-pointer group min-w-0"
           >
             <div className="flex items-center justify-between text-muted-foreground mb-2 sm:mb-3">
               <span className="text-xs font-medium truncate">AI Activity Logs</span>
-              <Cpu className="h-4 w-4 text-muted-foreground/70 group-hover:text-primary transition-colors shrink-0 ml-2" />
+              <span className="h-8 w-8 rounded-xl bg-violet-500/15 text-violet-500 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0 ml-2">
+                <Cpu className="h-4 w-4" />
+              </span>
             </div>
             <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">
               {aiActivityLogs.toLocaleString()}
             </div>
-            <div className="text-xs text-muted-foreground group-hover:text-primary mt-1.5 sm:mt-2 flex items-center gap-1 transition-colors truncate">
+            <div className="text-xs text-muted-foreground group-hover:text-violet-500 mt-1.5 sm:mt-2 flex items-center gap-1 transition-colors truncate">
               View only AI logs
             </div>
           </div>
@@ -451,16 +458,18 @@ export const AdminLogs = () => {
           {/* Card 4: Payment Events */}
           <div
             onClick={() => handleTabChange("payments")}
-            className="bg-card border border-border/80 rounded-2xl p-4 sm:p-5 shadow-xs relative cursor-pointer hover:border-primary/50 transition-colors group min-w-0"
+            className="glass-card card-glow-emerald animate-enter stagger-4 p-4 sm:p-5 relative cursor-pointer group min-w-0"
           >
             <div className="flex items-center justify-between text-muted-foreground mb-2 sm:mb-3">
               <span className="text-xs font-medium truncate">Payment Events</span>
-              <DollarSign className="h-4 w-4 text-muted-foreground/70 group-hover:text-primary transition-colors shrink-0 ml-2" />
+              <span className="h-8 w-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0 ml-2">
+                <DollarSign className="h-4 w-4" />
+              </span>
             </div>
             <div className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">
               {paymentEvents.toLocaleString()}
             </div>
-            <div className="text-xs text-muted-foreground group-hover:text-primary mt-1.5 sm:mt-2 flex items-center gap-1 transition-colors truncate">
+            <div className="text-xs text-muted-foreground group-hover:text-emerald-500 mt-1.5 sm:mt-2 flex items-center gap-1 transition-colors truncate">
               Jump to Payment Logs
             </div>
           </div>
@@ -556,7 +565,7 @@ export const AdminLogs = () => {
         {/* ========================================================================= */}
         {/* ACTIVITY LOGS MAIN CARD & TABLE/CARD STREAM                              */}
         {/* ========================================================================= */}
-        <div className="bg-card border border-border/80 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4 min-w-0">
+        <div className="premium-card card-glow-sky p-4 sm:p-6 space-y-4 min-w-0">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-foreground">
               Activity Logs
@@ -568,9 +577,23 @@ export const AdminLogs = () => {
 
           {/* LOADING STATE */}
           {loading ? (
-            <div className="py-16 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-              <Loader2 className="h-7 w-7 animate-spin text-primary" />
-              <span className="text-xs font-medium">Loading live database activity records...</span>
+            <div className="overflow-x-auto -mx-4 sm:-mx-6 px-4 sm:px-6">
+              <table className="w-full text-left border-collapse text-xs min-w-[780px]">
+                <thead>
+                  <tr className="border-b border-border/80 text-muted-foreground font-medium">
+                    <th className="py-3 px-4 font-semibold w-36 whitespace-nowrap">Log ID</th>
+                    <th className="py-3 px-4 font-semibold w-44 whitespace-nowrap">Timestamp</th>
+                    <th className="py-3 px-4 font-semibold w-32 whitespace-nowrap">Event Type</th>
+                    <th className="py-3 px-4 font-semibold w-28 whitespace-nowrap">Severity</th>
+                    <th className="py-3 px-4 font-semibold w-48 whitespace-nowrap">User / System</th>
+                    <th className="py-3 px-4 font-semibold">Message &amp; Metadata</th>
+                    <th className="py-3 px-4 font-semibold text-right w-24 whitespace-nowrap">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <TableRowSkeletons rows={6} columns={7} />
+                </tbody>
+              </table>
             </div>
           ) : paginatedLogs.length === 0 ? (
             <div className="py-16 text-center space-y-3">

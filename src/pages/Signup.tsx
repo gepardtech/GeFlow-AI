@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,9 +7,10 @@ import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { getAuthRedirectUrl } from "@/lib/appUrl";
 import { useToast } from "@/hooks/use-toast";
-import { Camera, CheckCircle2, Eye, EyeOff, Heart, Loader2, Lock, Mail, ShieldCheck, Sparkles, User } from "lucide-react";
+import { Camera, CheckCircle2, Eye, EyeOff, Heart, Loader2, Lock, Mail, ShieldCheck, Sparkles, User, Gift } from "lucide-react";
 
 const Signup = () => {
+  const [searchParams] = useSearchParams();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,8 +18,42 @@ const Signup = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [referralCode, setReferralCode] = useState<string>("");
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const existing = localStorage.getItem("geflow_referral_code") || "";
+    const urlCode = searchParams.get("ref") || searchParams.get("referral") || "";
+    const code = existing || urlCode;
+    if (code) {
+      const cleanCode = code.trim().toUpperCase();
+      setReferralCode(cleanCode);
+      if (!existing) {
+        localStorage.setItem("geflow_referral_code", cleanCode);
+      }
+    }
+  }, [searchParams]);
+
+  const attributeNewUser = async (userId: string, userEmail?: string) => {
+    const activeRef = referralCode || localStorage.getItem("geflow_referral_code");
+    if (!activeRef || !userId) return;
+    try {
+      await fetch("/api/referrals/attribute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          referredUserId: userId,
+          referredEmail: userEmail || email.trim().toLowerCase() || undefined,
+          referralCode: activeRef,
+          source: searchParams.get("ref") ? "link" : "signup_code",
+          landingPage: window.location.href,
+        }),
+      });
+    } catch (e) {
+      console.warn("Referral attribution background sync notice:", e);
+    }
+  };
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +89,7 @@ const Signup = () => {
       });
 
       if (!error && data?.session) {
+        if (data.session.user?.id) await attributeNewUser(data.session.user.id, cleanEmail);
         toast({ title: "Account created!", description: "Welcome to GeFlow 🚀" });
         goHome();
         return;
@@ -61,6 +97,7 @@ const Signup = () => {
 
       // 2) No session yet (email confirm may be on) — try password login
       if (!error && data?.user) {
+        if (data.user.id) await attributeNewUser(data.user.id, cleanEmail);
         const { data: logData, error: logErr } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password,
@@ -87,6 +124,7 @@ const Signup = () => {
         const regJson = await regRes.json().catch(() => null);
 
         if (regRes.ok && regJson?.success && regJson?.session) {
+          if (regJson.session.user?.id) await attributeNewUser(regJson.session.user.id, cleanEmail);
           const { error: setErr } = await supabase.auth.setSession({
             access_token: regJson.session.access_token,
             refresh_token: regJson.session.refresh_token,
@@ -138,7 +176,7 @@ const Signup = () => {
   return (
     <Layout>
       <section className="min-h-[calc(100vh-140px)] flex items-center justify-center px-3 sm:px-6 py-6 sm:py-12 bg-background">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl shadow-primary/5 border border-border bg-card min-w-0">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 rounded-2xl sm:rounded-3xl overflow-hidden shadow-xl border border-border bg-card min-w-0 card-glow-multi animate-enter">
           {/* LEFT — Welcome Panel */}
           <div className="relative bg-hero-gradient p-6 sm:p-8 md:p-10 lg:p-12 flex flex-col justify-center text-primary-foreground overflow-hidden order-2 lg:order-1">
             <div className="absolute -top-20 -left-20 h-60 w-60 rounded-full bg-white/10 blur-3xl pointer-events-none" />
@@ -160,8 +198,8 @@ const Signup = () => {
                   { icon: Heart, title: "Executive Margin Reports", desc: "Deep financial breakdowns, FIFO cost accounting, and tax filing digests" },
                   { icon: ShieldCheck, title: "Enterprise Cloud Security", desc: "Realtime data encryption, automatic backups, and multi-user RBAC" },
                 ].map(({ icon: Icon, title, desc }) => (
-                  <li key={title} className="flex items-start gap-3 p-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-                    <div className="h-9 w-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <li key={title} className="group flex items-start gap-3 p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 hover:bg-white/15 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-300">
+                    <div className="h-9 w-9 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0 mt-0.5 transition-transform duration-300 group-hover:scale-110">
                       <Icon className="h-4 w-4 text-white" />
                     </div>
                     <div className="min-w-0">
@@ -187,6 +225,14 @@ const Signup = () => {
               <p className="text-xs sm:text-sm text-muted-foreground mt-1.5">
                 Set up your free business workspace and start selling today.
               </p>
+              {referralCode && (
+                <div className="mt-3 p-3 rounded-xl bg-gradient-to-r from-emerald-500/15 via-teal-500/15 to-transparent border border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                  <Gift className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    Invited via <strong>{referralCode}</strong>: Unlock referral savings (10% Monthly, 20% Yearly &amp; 30% Lifetime) on your first paid subscription!
+                  </span>
+                </div>
+              )}
             </div>
 
             <form onSubmit={handleSignup} className="space-y-3.5 sm:space-y-4">
@@ -299,7 +345,7 @@ const Signup = () => {
               <Button
                 type="submit"
                 disabled={loading}
-                className="w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl bg-hero-gradient text-primary-foreground font-bold text-xs sm:text-sm hover:opacity-95 transition-all shadow-md shadow-primary/20 border-0 flex items-center justify-center gap-2 mt-2"
+                className="cta-btn w-full h-11 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-r from-sky-500 to-violet-600 hover:from-sky-400 hover:to-violet-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-sky-500/25 hover:shadow-xl hover:shadow-sky-500/35 border-0 flex items-center justify-center gap-2 mt-2"
               >
                 {loading ? (
                   <>

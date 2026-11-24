@@ -1,0 +1,1617 @@
+# GeFlow AI — Admin Referral Management: Overview & Applications & Users
+## Detailed UI/UX Redesign, Backend Integration, Database Mapping and Functional Implementation
+
+### PROJECT SCOPE
+
+Implement and professionally redesign ONLY these two existing Admin Panel pages inside GeFlow AI:
+
+1. Referral Management → Overview
+2. Referral Management → Applications & Users
+
+Existing routes:
+
+- `/admin/referrals/overview`
+- `/admin/referrals/applications-users`
+
+If the second route does not currently exist, inspect the existing referral routes and implement the correct route using the application's routing conventions.
+
+The two pages must be fully functional, professionally designed, responsive, secure and connected to the existing database.
+
+**Do not implement or redesign any other Referral pages in this task.**
+
+Other Referral pages, including Referrals & Commissions, Wallets & Withdrawals, and Settings & AI Automation, must remain unchanged.
+
+This task is specifically about improving the quality of these two pages, not rebuilding the entire Referral system.
+
+---
+
+# PART 1 — MANDATORY EXISTING PROJECT AUDIT
+
+Before editing any files, inspect the existing GeFlow AI application.
+
+Identify:
+
+1. Actual frontend framework.
+2. Existing routing architecture.
+3. Existing Admin Panel layout.
+4. Existing Referral Management sidebar.
+5. Existing Overview page.
+6. Existing Applications page.
+7. Existing Referral Users page.
+8. Existing database and schema.
+9. Existing user/profile records.
+10. Existing subscription and payment records.
+11. Existing referral application records.
+12. Existing referral account records.
+13. Existing referral code and attribution records.
+14. Existing commission and wallet records.
+15. Existing admin role and permission system.
+16. Existing API and backend services.
+17. Existing chart, table, modal and drawer components.
+18. Existing design tokens, colors, typography and responsive breakpoints.
+
+Inspect the actual implementation, not only the visible UI.
+
+### Important database rule
+
+The logical collection/table names in this prompt are target entities, not instructions to blindly create new tables.
+
+If an equivalent entity already exists:
+
+- Reuse it.
+- Inspect its schema.
+- Map its fields.
+- Preserve existing records.
+- Extend it only when required.
+
+Create a new collection/table only if the required entity genuinely does not exist.
+
+Do not create duplicate users, subscriptions, referral accounts, wallets, commissions or audit systems.
+
+Before changing the database, produce an internal schema mapping:
+
+- Existing entity name.
+- Required logical entity.
+- Existing fields.
+- Missing fields.
+- Relationships.
+- Proposed safe migration.
+
+Do not modify unrelated database entities.
+
+---
+
+# PART 2 — DESIGN SYSTEM & GENERAL UI/UX
+
+Both pages must follow the existing GeFlow AI Admin Panel design system.
+
+Do not introduce a completely unrelated visual style.
+
+### Overall design direction
+
+Create a premium, modern SaaS administration interface.
+
+Requirements:
+
+- Clean professional dashboard.
+- Clear visual hierarchy.
+- Consistent typography.
+- Balanced spacing.
+- Subtle borders.
+- Consistent card radius.
+- Professional data tables.
+- Consistent form controls.
+- Properly designed status indicators.
+- Useful icons only where they improve usability.
+- Responsive desktop, tablet and mobile layout.
+
+Avoid:
+
+- Excessively large cards.
+- Too many decorative elements.
+- Unnecessary gradients.
+- Too many colors.
+- Oversized headings.
+- Repeated information.
+- Unnecessary empty sections.
+- Fake charts.
+- Fake statistics.
+- Decorative buttons that do nothing.
+- Excessive nested cards.
+
+### Page structure
+
+Both pages must use the existing Admin layout:
+
+1. Existing sidebar.
+2. Existing top navigation/header.
+3. Main page content.
+4. Existing responsive layout behavior.
+
+Do not create a second sidebar or another Admin layout.
+
+### Page navigation
+
+The Referral Management sidebar must continue to use the finalized five-page structure.
+
+For this task, only ensure these two existing entries work:
+
+- Overview
+- Applications & Users
+
+Do not add new sidebar items.
+
+---
+
+# PART 3 — PAGE 01: REFERRAL OVERVIEW
+
+Route: `/admin/referrals/overview`
+
+## 3.1 Page Objective
+
+Build a central Referral Operations Dashboard.
+
+An administrator should understand the current referral program situation without opening multiple pages.
+
+The dashboard must answer:
+
+- How many users are approved for the referral program?
+- How many applications need review?
+- How many direct referrals have been generated?
+- How many referrals are qualified?
+- How much commission has been generated?
+- How much commission is pending?
+- How much available commission liability exists?
+- How many withdrawal requests are pending?
+- Are there any important operational alerts?
+
+Do not expose detailed wallet or payout management controls here. This page is an overview, not a replacement for the dedicated financial management page.
+
+## 3.2 Header Design
+
+At the top of the content area:
+
+Title:
+**Referral Overview**
+
+Subtitle:
+"Monitor referral program performance, user growth and operational activity."
+
+Right-side controls:
+
+- Date range selector.
+- Refresh button.
+- Last updated indicator.
+
+Date range options:
+
+- Today.
+- Last 7 Days.
+- Last 30 Days.
+- Last 90 Days.
+- This Month.
+- Previous Month.
+- This Year.
+- Custom Range.
+
+The selected date range must control the relevant time-based charts and period-specific metrics.
+
+Distinguish clearly between:
+
+- All-time metrics.
+- Selected-period metrics.
+- Current outstanding balances.
+
+Do not apply the selected date filter to all-time balances or current liabilities.
+
+Refresh must refetch the required server data safely.
+
+## 3.3 KPI Cards
+
+Create a clean KPI grid.
+
+Use these six primary cards:
+
+### Card 1 — Total Referral Users
+
+Definition:
+
+Count of referral accounts currently approved and not permanently deleted.
+
+Display:
+
+- Total approved referral accounts.
+- Optional active/suspended breakdown.
+- Comparison with previous period where meaningful.
+
+### Card 2 — Pending Applications
+
+Definition:
+
+Count of applications awaiting administrator review.
+
+Display:
+
+- Pending count.
+- Optional oldest pending application age.
+- Click action to open Applications & Users with the Pending filter selected.
+
+### Card 3 — Direct Referrals
+
+Definition:
+
+Total valid direct referral attributions associated with approved referral accounts.
+
+Display:
+
+- Total direct registrations.
+- Selected-period registration change where applicable.
+
+Do not count multi-level downline relationships.
+
+### Card 4 — Qualified Referrals
+
+Definition:
+
+Count of direct referrals that meet the actual configured qualification conditions.
+
+Display:
+
+- Total qualified referrals.
+- Optional qualification rate.
+
+Never count a referral as qualified merely because a registration occurred.
+
+### Card 5 — Commission Generated
+
+Definition:
+
+Total commission value generated by valid commission transactions in the selected currency and reporting scope.
+
+Display:
+
+- All-time generated amount.
+- Selected-period amount where appropriate.
+
+Clearly explain whether reversed transactions are excluded or separately shown.
+
+### Card 6 — Pending Commission
+
+Definition:
+
+Commission transactions currently in Pending status.
+
+Display:
+
+- Total pending amount.
+- Number of pending transactions.
+
+### Additional Operational Metrics
+
+Below the primary KPI cards, display two compact financial/operational summary cards:
+
+**Available Commission Liability**
+
+Total commission wallet amount currently available for withdrawal across referral accounts.
+
+This is a financial liability metric, not the same as total lifetime earnings.
+
+**Pending Withdrawals**
+
+Display:
+
+- Number of pending requests.
+- Total requested amount awaiting processing.
+
+Do not display fabricated figures if the underlying records are unavailable.
+
+## 3.4 Performance Charts
+
+Create two professional charts.
+
+### Chart A — Referral Growth
+
+Chart type: Line chart.
+
+Series:
+
+- New referral registrations.
+- Qualified referrals.
+
+X-axis:
+
+Selected date range grouped by suitable intervals.
+
+Examples:
+
+- Daily for 7/30 days.
+- Weekly for 90 days.
+- Monthly for longer ranges.
+
+Requirements:
+
+- Use real database records.
+- Correctly aggregate by timestamp.
+- Use consistent timezone rules.
+- Display tooltips.
+- Show loading and empty states.
+- Update when date range changes.
+
+### Chart B — Commission Performance
+
+Chart type: Line or area chart, following existing chart library capabilities.
+
+Series:
+
+- Pending commission generated.
+- Commission released to Available.
+- Reversed commission.
+
+Use actual transaction lifecycle timestamps.
+
+Do not treat wallet balance changes as new commission generation.
+
+Do not double-count a commission when its status changes.
+
+If reliable historical status-event data does not exist, display only the metrics that can be calculated accurately and explain the limitation.
+
+## 3.5 Operational Tables
+
+### Section A — Recent Applications
+
+Display a compact table containing:
+
+- Applicant.
+- Subscription Plan.
+- Application Date.
+- Status.
+- Action.
+
+Show a maximum of five recent records on the Overview page.
+
+Action:
+
+"View All Applications"
+
+This must navigate to Applications & Users with the appropriate tab/filter selected.
+
+Clicking a row should open the relevant application detail drawer or navigate to the appropriate detail context.
+
+### Section B — Pending Withdrawals
+
+Display:
+
+- Request ID.
+- User.
+- Requested Amount.
+- Request Date.
+- Status.
+
+Show only a small recent summary.
+
+Action:
+
+"View Withdrawals"
+
+Use the existing Wallets & Withdrawals route.
+
+Do not add withdrawal approval functionality directly to this page unless the existing application already has a shared, authorized workflow designed for it.
+
+### Section C — Recent Referral Activity
+
+Display a compact activity list containing important referral events, such as:
+
+- Application submitted.
+- Application approved/rejected.
+- Referral attribution created.
+- Referral qualified.
+- Commission created.
+- Commission released.
+- Commission reversed.
+- Referral account suspended/reactivated.
+
+Only show events supported by actual database records.
+
+Use the existing audit/event logging infrastructure when appropriate.
+
+## 3.6 Operational Alerts
+
+Add a compact alert section only when there are genuine actionable alerts.
+
+Examples:
+
+- Large number of pending applications.
+- Old applications awaiting review.
+- Unusual referral registration patterns.
+- Failed commission processing.
+- Payout failures.
+- Database or agent integration errors, if supported.
+
+Do not generate fake alerts.
+
+Do not use AI-generated text as proof of a verified financial or security event.
+
+Alerts should contain:
+
+- Alert type.
+- Severity.
+- Relevant record reference.
+- Creation time.
+- Appropriate destination/action.
+
+If no alerts exist, show a compact "No critical alerts" state rather than an empty decorative card.
+
+## 3.7 Overview Interactions
+
+Every interactive component must have a real action.
+
+Examples:
+
+- KPI card navigation.
+- Date filter.
+- Refresh.
+- Chart tooltip.
+- Recent application row.
+- Withdrawal summary navigation.
+- Activity record details.
+- Alert navigation.
+
+Do not make entire cards clickable unless the action is clear.
+
+Use accessible buttons and keyboard interaction.
+
+---
+
+# PART 4 — PAGE 02: APPLICATIONS & USERS
+
+Route: `/admin/referrals/applications-users`
+
+## 4.1 Page Objective
+
+Create a consolidated referral account management interface.
+
+Administrators must be able to:
+
+- Review referral program applications.
+- Approve eligible applicants.
+- Reject applications with reasons.
+- View approved referral users.
+- Search and filter referral accounts.
+- Suspend and reactivate referral accounts.
+- Inspect a user's referral profile.
+- Review their subscription and commission level.
+- Review direct referral statistics.
+- Inspect relevant account history.
+
+Do not turn this into a separate page for every action.
+
+## 4.2 Page Header
+
+Title:
+
+**Applications & Users**
+
+Subtitle:
+
+"Review referral program applications and manage approved referral accounts."
+
+Header controls:
+
+- Search.
+- Subscription plan filter.
+- Date filter.
+- Status filter where relevant.
+- Refresh.
+
+Use the existing design system.
+
+## 4.3 Summary Metrics
+
+Create three compact KPI cards:
+
+1. Total Applications.
+2. Approved Referral Users.
+3. Suspended Referral Users.
+
+Optionally show pending applications as a highlighted status indicator in the Applications tab.
+
+Definitions must be consistent with the underlying records.
+
+Avoid adding unnecessary statistics.
+
+## 4.4 Main Tabs
+
+Create exactly three tabs within this page:
+
+1. Applications.
+2. Approved Users.
+3. Suspended Users.
+
+These are internal tabs, not separate routes or sidebar entries.
+
+Preserve the selected tab when practical, including through URL query parameters or existing application navigation state.
+
+### TAB A — APPLICATIONS
+
+Purpose:
+
+Manage submitted applications awaiting review and historical application outcomes.
+
+#### Applications Toolbar
+
+Provide:
+
+- Search by applicant name, email or user ID.
+- Status filter.
+- Subscription plan filter.
+- Application date range.
+- Clear filters.
+- Refresh.
+
+Status options:
+
+- Pending.
+- Approved.
+- Rejected.
+- Withdrawn, only if supported by the existing application.
+
+Default filter:
+
+Pending.
+
+#### Applications Table
+
+Columns:
+
+1. Applicant.
+2. Email.
+3. Subscription Plan.
+4. Applied Date.
+5. Application Status.
+6. Actions.
+
+Applicant cell:
+
+- User avatar or initials.
+- Display name.
+- Email or authorized account identifier.
+
+Subscription cell:
+
+- Monthly.
+- Yearly.
+- Lifetime.
+- Current plan eligibility.
+
+Actions:
+
+- View Details.
+- Approve.
+- Reject.
+
+Do not expose unnecessary personal data.
+
+#### Application Detail Drawer
+
+Clicking a row or View Details must open a professional side drawer.
+
+Drawer sections:
+
+**A. Applicant Profile**
+
+- Display name.
+- Email.
+- User ID.
+- Account creation date.
+- Account status.
+
+**B. Subscription Information**
+
+- Current subscription plan.
+- Subscription status.
+- Start date.
+- Expiration date, if applicable.
+- Payment verification status where relevant.
+
+Eligibility must be verified using trusted subscription/payment records, not frontend values.
+
+**C. Application Information**
+
+- Application ID.
+- Application date.
+- Current status.
+- Submitted information.
+- Previous review history.
+- Existing rejection reason, if applicable.
+
+**D. Administrative Actions**
+
+If Pending and eligible:
+
+- Approve Application.
+- Reject Application.
+
+Approval confirmation modal must display:
+
+- Applicant identity.
+- Current subscription eligibility.
+- Approval consequence.
+- Referral account activation consequence.
+
+Reject confirmation must require a reason.
+
+Do not silently approve or reject when eligibility validation fails.
+
+#### Approval Workflow
+
+When an authorized administrator approves an application:
+
+1. Authenticate administrator.
+2. Verify permission.
+3. Retrieve application from the database.
+4. Confirm application is still Pending.
+5. Verify the applicant's current subscription eligibility.
+6. Check for an existing approved referral account.
+7. Run the approval operation atomically.
+8. Update application status.
+9. Create or activate the referral account if one does not already exist.
+10. Generate or assign a unique referral code using the existing referral code service.
+11. Initialize referral account status.
+12. Record administrator identity and approval timestamp.
+13. Create an audit record.
+14. Trigger any supported notification workflow.
+15. Return the verified result to the frontend.
+
+Use idempotency protection.
+
+Repeated approval requests must not create duplicate referral accounts or duplicate referral codes.
+
+If an existing referral account already exists, reuse it safely.
+
+#### Rejection Workflow
+
+When an authorized administrator rejects an application:
+
+1. Verify application is Pending.
+2. Require a rejection reason.
+3. Record reviewer identity.
+4. Record rejection timestamp.
+5. Update status.
+6. Create audit record.
+7. Trigger notification if supported.
+
+Do not create a referral account from a rejected application.
+
+#### Application Status Rules
+
+Only valid state transitions are permitted.
+
+Do not allow:
+
+- Approving an already rejected application without a new authorized reapplication process.
+- Rejecting an already approved account as if it were a pending application.
+- Duplicate approvals.
+- Unauthorized status changes.
+
+---
+
+### TAB B — APPROVED USERS
+
+Purpose:
+
+Manage approved referral accounts.
+
+#### Toolbar
+
+Provide:
+
+- Search by name, email, user ID or referral code.
+- Subscription filter.
+- Commission level filter.
+- Account status filter.
+- Registration/approval date filter.
+- Clear filters.
+- Refresh.
+
+#### Approved Users Table
+
+Columns:
+
+1. User.
+2. Email.
+3. Subscription Plan.
+4. Referral Code.
+5. Commission Level.
+6. Direct Referrals.
+7. Account Status.
+8. Actions.
+
+Optional secondary values inside the user row:
+
+- Approval date.
+- Last activity.
+- Qualified referral count.
+
+Do not overload the table with every possible field.
+
+Use server-side pagination and filtering.
+
+#### Row Actions
+
+- View Details.
+- Suspend.
+- Reactivate, where applicable.
+- Manage Level, only if authorized.
+
+Do not add separate pages for these operations.
+
+#### User Detail Drawer
+
+Create a detailed but organized drawer with these sections:
+
+**A. Profile**
+
+- User avatar.
+- Name.
+- Email.
+- User ID.
+- Account creation date.
+- Referral account status.
+
+**B. Subscription**
+
+- Current plan.
+- Subscription status.
+- Subscription start date.
+- Expiry date where applicable.
+- Subscription eligibility.
+
+**C. Referral Information**
+
+- Referral account ID.
+- Current referral code.
+- Referral activation date.
+- Current commission plan.
+- Current commission level.
+- Direct referral count.
+- Qualified direct referral count.
+
+**D. Commission Summary**
+
+Display read-only financial summaries:
+
+- Pending commission.
+- Available commission.
+- Lifetime commission earned.
+- Reversed commission.
+
+These figures must come from actual commission and ledger records.
+
+Do not calculate or modify commission balances in the frontend.
+
+**E. Account Activity**
+
+Show a chronological timeline of:
+
+- Application submitted.
+- Application approved.
+- Referral code generated.
+- Subscription eligibility changes.
+- Commission level changes.
+- Suspension/reactivation events.
+- Administrative overrides.
+
+Use existing audit/history records.
+
+**F. Administrative Actions**
+
+Depending on permissions and account state:
+
+- Suspend Account.
+- Reactivate Account.
+- Manage Commission Level.
+- View Referral History.
+
+All actions must require appropriate authorization and audit records.
+
+---
+
+### TAB C — SUSPENDED USERS
+
+Purpose:
+
+Review referral accounts that are currently suspended.
+
+#### Table Columns
+
+- User.
+- Email.
+- Subscription Plan.
+- Referral Code.
+- Suspension Date.
+- Suspension Reason.
+- Current Status.
+- Actions.
+
+Filters:
+
+- Search.
+- Subscription plan.
+- Suspension reason.
+- Suspension date.
+
+Actions:
+
+- View Details.
+- Review Suspension.
+- Reactivate, if authorized.
+
+Do not delete suspended referral accounts.
+
+Preserve historical referral relationships, commissions and ledger records.
+
+#### Reactivation Workflow
+
+Before reactivation:
+
+1. Verify administrator permission.
+2. Verify current account state.
+3. Check current subscription eligibility.
+4. Check unresolved fraud or risk holds where applicable.
+5. Confirm reactivation action.
+6. Update account status through backend service.
+7. Record administrator identity.
+8. Record reactivation timestamp and reason.
+9. Create audit record.
+
+If the user is not eligible, do not silently reactivate the account.
+
+---
+
+# PART 5 — DATABASE COLLECTIONS / TABLES
+
+Use these logical entities as the target data model.
+
+First map them to the actual existing database schema.
+
+Do not blindly create duplicate tables.
+
+## 5.1 Core entities
+
+### A. users / profiles
+
+Existing application user records.
+
+Required information, where available:
+
+- id
+- display_name
+- email
+- avatar_url
+- account_status
+- created_at
+
+Use the existing canonical user identity.
+
+Do not create a second user database for referrals.
+
+### B. subscriptions
+
+Existing subscription records.
+
+Required information, where available:
+
+- id
+- user_id
+- plan_type
+- status
+- started_at
+- expires_at
+- payment_status
+- created_at
+
+Eligibility must be determined using verified current subscription state.
+
+Do not trust subscription labels supplied by the frontend.
+
+### C. referral_applications
+
+Purpose:
+
+Store referral program application records.
+
+Suggested fields:
+
+- id
+- user_id
+- subscription_id
+- status
+- submitted_data
+- applied_at
+- reviewed_by
+- reviewed_at
+- rejection_reason
+- created_at
+- updated_at
+
+Relationships:
+
+- referral_applications.user_id → users.id
+- referral_applications.subscription_id → subscriptions.id
+- referral_applications.reviewed_by → admin user ID
+
+Required constraints:
+
+- Proper application ownership.
+- Valid application state transitions.
+- Appropriate indexes on user_id, status and applied_at.
+
+If reapplication is supported, preserve application history rather than overwriting historical applications.
+
+### D. referral_accounts
+
+Purpose:
+
+Store approved referral program accounts.
+
+Suggested fields:
+
+- id
+- user_id
+- status
+- approved_by
+- approved_at
+- referral_code_id
+- current_level
+- commission_plan_id
+- manual_level_override
+- override_reason
+- suspended_at
+- suspended_by
+- suspension_reason
+- reactivated_at
+- reactivated_by
+- created_at
+- updated_at
+
+Relationships:
+
+- referral_accounts.user_id → users.id
+- referral_accounts.approved_by → users/admin identity
+- referral_accounts.referral_code_id → referral_codes.id
+- referral_accounts.commission_plan_id → referral_commission_plans.id
+
+Enforce one active referral account per user according to the approved application model.
+
+### E. referral_codes
+
+Purpose:
+
+Store the user's referral code and code history.
+
+Suggested fields:
+
+- id
+- referral_account_id
+- code
+- status
+- is_default
+- created_at
+- activated_at
+- deactivated_at
+
+Requirements:
+
+- Unique normalized referral code.
+- Preserve code history.
+- Never overwrite old attribution relationships.
+
+### F. referral_attributions
+
+Purpose:
+
+Track direct referrals and their attribution status.
+
+Suggested fields:
+
+- id
+- referrer_user_id
+- referred_user_id
+- referral_account_id
+- referral_code_id
+- attribution_status
+- qualification_status
+- attributed_at
+- locked_at
+- qualified_at
+- created_at
+- updated_at
+
+Requirements:
+
+- One valid active attribution per referred customer.
+- First valid attribution wins.
+- Direct referral only.
+- Prevent self-referrals.
+- Prevent duplicate attribution.
+- Preserve historical relationships.
+
+### G. referral_commissions
+
+Purpose:
+
+Provide Overview financial metrics and approved user commission summaries.
+
+Suggested fields:
+
+- id
+- referral_account_id
+- referrer_user_id
+- referred_user_id
+- payment_id
+- commission_plan_id
+- commission_plan_version
+- commission_level
+- commission_rate
+- eligible_payment_base
+- commission_amount
+- currency
+- status
+- created_at
+- available_at
+- reversed_amount
+
+Use the existing commission entity if available.
+
+### H. referral_wallets
+
+Purpose:
+
+Identify referral commission wallets.
+
+Suggested fields:
+
+- id
+- user_id
+- referral_account_id
+- currency
+- status
+- created_at
+- updated_at
+
+### I. referral_wallet_ledger
+
+Purpose:
+
+Provide accurate wallet and financial summary information.
+
+Suggested fields:
+
+- id
+- wallet_id
+- user_id
+- entry_type
+- reference_type
+- reference_id
+- debit_amount
+- credit_amount
+- currency
+- idempotency_key
+- created_at
+
+Ledger entries must be immutable.
+
+### J. referral_withdrawals
+
+Purpose:
+
+Provide the pending withdrawal summary on Overview.
+
+Suggested fields:
+
+- id
+- user_id
+- wallet_id
+- requested_amount
+- currency
+- status
+- requested_at
+- processed_at
+- created_at
+- updated_at
+
+### K. referral_risk_cases
+
+Purpose:
+
+Provide verified risk alerts where available.
+
+Suggested fields:
+
+- id
+- user_id
+- referral_account_id
+- risk_type
+- severity
+- status
+- evidence_reference
+- created_at
+- resolved_at
+
+### L. referral_audit_logs
+
+Purpose:
+
+Provide historical application and account management activity.
+
+Suggested fields:
+
+- id
+- actor_id
+- actor_type
+- action
+- entity_type
+- entity_id
+- previous_values
+- new_values
+- reason
+- request_id
+- created_at
+
+Reuse the existing audit system if it already supports these records.
+
+---
+
+# PART 6 — DATABASE RELATIONSHIPS
+
+Implement and verify the following logical relationships:
+
+1. users → referral_applications.
+2. users → referral_accounts.
+3. subscriptions → referral_applications.
+4. referral_accounts → referral_codes.
+5. referral_accounts → referral_attributions.
+6. referral_accounts → referral_commissions.
+7. referral_accounts → referral_wallets.
+8. referral_wallets → referral_wallet_ledger.
+9. referral_wallets → referral_withdrawals.
+10. referral_accounts → referral_risk_cases.
+11. referral_applications → referral_audit_logs.
+12. referral_accounts → referral_audit_logs.
+
+Use the appropriate database relationship mechanism.
+
+Create indexes for frequently filtered fields.
+
+Use foreign keys where supported.
+
+Protect historical records from accidental deletion.
+
+Do not expose internal payment, wallet or sensitive account fields in public/admin APIs unless the user has the required permissions.
+
+---
+
+# PART 7 — BACKEND FUNCTIONS & DATA SERVICES
+
+Implement or reuse the following logical service operations.
+
+### Overview
+
+- getReferralOverviewMetrics()
+- getReferralGrowthSeries()
+- getCommissionPerformanceSeries()
+- getRecentReferralApplications()
+- getPendingWithdrawalSummary()
+- getRecentReferralActivity()
+- getReferralOperationalAlerts()
+
+### Applications
+
+- listReferralApplications()
+- getReferralApplicationDetails()
+- approveReferralApplication()
+- rejectReferralApplication()
+
+### Approved Users
+
+- listApprovedReferralUsers()
+- getReferralAccountDetails()
+- getReferralAccountActivity()
+- suspendReferralAccount()
+- reactivateReferralAccount()
+- overrideReferralLevel(), only if the existing permission model supports this action here.
+
+### Suspended Users
+
+- listSuspendedReferralUsers()
+- getSuspensionDetails()
+- reactivateSuspendedReferralAccount()
+
+These are logical operations. Reuse existing services or API endpoints wherever possible.
+
+Do not create duplicate service layers just to match these names.
+
+### Backend query requirements
+
+For all lists:
+
+- Server-side pagination.
+- Server-side sorting.
+- Server-side filtering.
+- Search with safe parameterized queries.
+- Proper total record counts.
+- Stable ordering.
+- Appropriate indexes.
+
+For dashboard metrics:
+
+- Use optimized aggregate queries.
+- Avoid loading all transactions into the frontend.
+- Avoid repeated queries for each card.
+- Use a consistent reporting timezone.
+- Cache only where cache invalidation and financial correctness are properly handled.
+
+---
+
+# PART 8 — FINANCIAL METRIC DEFINITIONS
+
+All financial metrics must be derived from authoritative backend records.
+
+### Total Commission Generated
+
+Sum eligible commission transaction amounts according to the selected reporting period and defined reversal policy.
+
+Show reversals separately where useful.
+
+Do not count the same transaction multiple times because its status changed.
+
+### Pending Commission
+
+Sum valid commission transactions currently in Pending status.
+
+### Available Commission Liability
+
+Sum available commission wallet liabilities using authoritative ledger data or a verified transactional projection.
+
+### Pending Withdrawals
+
+Count and sum withdrawal requests currently in eligible pending/processing states.
+
+Do not include completed or rejected requests in pending totals.
+
+### Wallet Reconciliation
+
+Where possible, verify that the commission wallet projection matches its ledger.
+
+If a discrepancy exists, show an operational alert rather than hiding the issue.
+
+### Currency handling
+
+Use the application's configured currency rules.
+
+Never sum different currencies into one misleading total.
+
+If multiple currencies are supported:
+
+- Display separate currency totals.
+- Or use a clearly documented conversion source and conversion timestamp.
+
+Do not invent exchange rates.
+
+---
+
+# PART 9 — SECURITY & PERMISSIONS
+
+Use the existing GeFlow Admin authentication and authorization architecture.
+
+Only authorized administrators may access these pages.
+
+Verify permissions on the backend, not only by hiding frontend buttons.
+
+### Required permissions
+
+Separate permissions where the existing role model supports them:
+
+- referral.overview.view
+- referral.applications.view
+- referral.applications.approve
+- referral.applications.reject
+- referral.users.view
+- referral.users.suspend
+- referral.users.reactivate
+- referral.users.level_override
+- referral.audit.view
+
+Map these logical permissions to the existing role and permission system.
+
+Do not create a conflicting second permission framework.
+
+### Security requirements
+
+- Verify authenticated administrator identity.
+- Verify permission for every sensitive action.
+- Validate all inputs server-side.
+- Protect against IDOR.
+- Do not trust frontend user IDs.
+- Protect private user information.
+- Avoid exposing sensitive payment information.
+- Do not expose API secrets.
+- Prevent unauthorized account status changes.
+- Record sensitive actions in audit logs.
+
+---
+
+# PART 10 — AUDIT HISTORY
+
+Every sensitive administrative action must create an audit record.
+
+Examples:
+
+- Application approved.
+- Application rejected.
+- Referral account suspended.
+- Referral account reactivated.
+- Referral level overridden.
+- Referral code manually changed, if supported.
+
+Each record should contain:
+
+- Actor ID.
+- Actor role.
+- Action.
+- Entity type.
+- Entity ID.
+- Previous state.
+- New state.
+- Reason.
+- Timestamp.
+- Request or correlation ID.
+
+Audit records must not be editable through ordinary UI actions.
+
+---
+
+# PART 11 — LOADING, EMPTY, ERROR & SUCCESS STATES
+
+Implement complete states for both pages.
+
+### Overview
+
+Loading:
+
+- Skeleton KPI cards.
+- Chart skeletons.
+- Table skeletons.
+
+Empty:
+
+- No referral applications.
+- No commission history.
+- No withdrawal requests.
+- No referral activity.
+- No risk alerts.
+
+Error:
+
+- Metric loading failure.
+- Chart loading failure.
+- Partial API failure.
+- Permission failure.
+
+A failure in one dashboard section should not unnecessarily prevent unrelated sections from displaying.
+
+### Applications & Users
+
+Loading:
+
+- Table skeleton.
+- Drawer loading state.
+- Summary cards loading state.
+
+Empty:
+
+- No pending applications.
+- No approved users.
+- No suspended users.
+- No matching search results.
+
+Error:
+
+- Applications API error.
+- User listing API error.
+- Subscription verification failure.
+- Approval failure.
+- Rejection failure.
+- Suspension/reactivation failure.
+
+Use clear error messages and safe retry actions.
+
+Never show a success message before the backend confirms the operation.
+
+---
+
+# PART 12 — RESPONSIVE DESIGN
+
+Desktop:
+
+- Use the available content width effectively.
+- Display KPI cards in a balanced grid.
+- Keep tables readable.
+- Use a right-side detail drawer.
+- Maintain consistent spacing.
+
+Tablet:
+
+- Reduce KPI columns appropriately.
+- Keep charts readable.
+- Allow table horizontal scrolling only where necessary.
+
+Mobile:
+
+- Use the existing mobile navigation.
+- Stack KPI cards.
+- Use compact table cards or a suitable responsive table.
+- Make detail drawers usable as full-height panels or dialogs.
+- Keep approve/reject controls accessible.
+- Avoid horizontal page overflow.
+
+Maintain accessibility:
+
+- Keyboard navigation.
+- Focus management in dialogs.
+- Accessible labels.
+- Readable contrast.
+- Clear status text, not color alone.
+
+---
+
+# PART 13 — PERFORMANCE & RELIABILITY
+
+Requirements:
+
+- Avoid unnecessary rerenders.
+- Use optimized aggregate queries.
+- Use pagination.
+- Avoid N+1 database queries.
+- Use appropriate indexes.
+- Prevent duplicate form submissions.
+- Prevent duplicate approval operations.
+- Use idempotency for sensitive backend actions.
+- Handle expired authentication sessions.
+- Handle network interruptions.
+- Use safe retries.
+- Avoid uncontrolled automatic refresh loops.
+
+Do not blindly parse every response as JSON.
+
+Check HTTP status and content type before parsing responses.
+
+Investigate HTML responses from API endpoints rather than treating them as valid JSON.
+
+Follow the actual project's module system. Do not introduce incompatible CommonJS or ESM imports.
+
+Do not install unnecessary dependencies.
+
+---
+
+# PART 14 — TESTING & ACCEPTANCE CRITERIA
+
+## Overview Tests
+
+1. Correct referral user count.
+2. Correct pending application count.
+3. Correct direct referral count.
+4. Correct qualified referral count.
+5. Correct commission generated total.
+6. Correct pending commission amount.
+7. Correct available liability.
+8. Correct pending withdrawal count and amount.
+9. Date filter updates time-based data.
+10. All-time metrics remain correctly scoped.
+11. Recent applications open the correct records.
+12. Overview links navigate to the correct pages.
+13. Empty states render correctly.
+14. Partial API failure does not break the entire dashboard.
+15. Currency totals are not incorrectly mixed.
+
+## Applications Tests
+
+1. Pending applications load correctly.
+2. Search works.
+3. Subscription filter works.
+4. Date filter works.
+5. Status filter works.
+6. Application detail drawer displays the correct applicant.
+7. Ineligible applicants cannot be approved.
+8. Eligible pending applicant can be approved.
+9. Duplicate approval does not create duplicate accounts.
+10. Rejection requires a reason.
+11. Rejected applications remain historically visible.
+12. Approved users load correctly.
+13. Suspended users load correctly.
+14. Authorized suspension works.
+15. Authorized reactivation works.
+16. Reactivation validates eligibility.
+17. Level override requires authorization and reason.
+18. User details display accurate referral statistics.
+19. Commission summaries match backend records.
+20. Audit records are created correctly.
+
+## Security Tests
+
+1. Unauthorized users cannot access admin pages.
+2. Admins without approval permissions cannot approve applications.
+3. Admins without suspension permissions cannot suspend users.
+4. Frontend manipulation cannot bypass backend authorization.
+5. Sensitive account data is protected.
+6. IDOR attempts fail.
+7. Audit history cannot be silently modified.
+
+## UI Tests
+
+1. Desktop layout works.
+2. Tablet layout works.
+3. Mobile layout works.
+4. Tabs work.
+5. Filters work.
+6. Drawers work.
+7. Confirmation dialogs work.
+8. Loading states work.
+9. Empty states work.
+10. Error states work.
+11. No dead buttons.
+12. No broken routes.
+13. No console-breaking errors.
+14. No build errors.
+
+---
+
+# PART 15 — STRICT SCOPE CONTROL
+
+This task includes only:
+
+1. Referral Overview.
+2. Applications & Users.
+
+Do not redesign:
+
+- Referrals & Commissions.
+- Wallets & Withdrawals.
+- Settings & AI Automation.
+- User Referral pages.
+- Other GeFlow modules.
+
+Do not create additional Referral sidebar pages.
+
+Do not change existing subscription plans or commission rules.
+
+Do not alter financial calculation logic unless a verified defect directly prevents these two pages from functioning correctly. If a defect is found outside scope, document it rather than making an unrelated change.
+
+Do not delete existing referral data.
+
+Do not replace real records with mock data.
+
+Do not claim completion without testing.
+
+---
+
+# PART 16 — FINAL DELIVERY REPORT
+
+After implementation, provide:
+
+1. Overview page design completed.
+2. Applications & Users page design completed.
+3. Existing database entities reused.
+4. New fields or entities added, with reasons.
+5. Database relationships verified.
+6. Backend services and API operations completed.
+7. Approval workflow tested.
+8. Rejection workflow tested.
+9. Suspension/reactivation workflow tested.
+10. Permissions and audit logging verified.
+11. Responsive testing results.
+12. Build status.
+13. Failed tests and unresolved issues.
+14. External dependencies, if any.
+
+**FINAL INSTRUCTION: Deliver two professional, fully functional, database-connected Admin Referral pages while preserving the existing GeFlow AI architecture, financial integrity, application stability and all unrelated modules. Stop after these two pages are completed and verified.**

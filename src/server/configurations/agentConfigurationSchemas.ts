@@ -7,7 +7,7 @@
  */
 
 import { AgentConfigurationSchema } from "./agentConfigurationTypes";
-import { CANONICAL_29_AGENTS } from "../agents/canonicalAgentsData";
+import { CANONICAL_29_AGENTS, PLATFORM_REFERRAL_AGENTS } from "../agents/canonicalAgentsData";
 
 export const COMMON_BASE_SCHEMA_VERSION = "1.0.0";
 
@@ -371,3 +371,43 @@ export function buildCanonicalAgentSchemas(): Map<string, AgentConfigurationSche
 }
 
 export const CANONICAL_AGENT_SCHEMAS = buildCanonicalAgentSchemas();
+
+export function buildPlatformReferralAgentSchemas(): Map<string, AgentConfigurationSchema> {
+  const map = new Map<string, AgentConfigurationSchema>();
+  for (const agent of PLATFORM_REFERRAL_AGENTS) {
+    map.set(agent.agent_id, {
+      schema_id: `schema_${agent.agent_id.toLowerCase()}_v1_0_0`,
+      schema_version: COMMON_BASE_SCHEMA_VERSION,
+      agent_id: agent.agent_id,
+      primary_category_id: agent.standard_category_id,
+      required_fields: [...COMMON_BASE_CONFIGURATION_SCHEMA.required_fields],
+      optional_fields: [...COMMON_BASE_CONFIGURATION_SCHEMA.optional_fields],
+      field_definitions: { ...COMMON_BASE_CONFIGURATION_SCHEMA.field_definitions },
+      validation_rules: {
+        min_execution_timeout_ms: 3000,
+        max_execution_timeout_ms: 120000,
+        disallowed_override_fields: [
+          ...COMMON_BASE_CONFIGURATION_SCHEMA.validation_rules.disallowed_override_fields,
+        ],
+      },
+      default_values: {
+        ...COMMON_BASE_CONFIGURATION_SCHEMA.default_values,
+        "general.display_name": agent.name,
+        "general.description": agent.description,
+        agent_specific_parameters: {
+          strict_tool_ownership: true,
+          prevent_recursive_delegation: true,
+        },
+      },
+      compatibility_rules: {
+        minimum_contract_version: "1.0",
+      },
+      schema_status: "active",
+      created_at: "2026-11-13T00:00:00Z",
+    });
+  }
+  return map;
+}
+
+export const PLATFORM_REFERRAL_AGENT_SCHEMAS = buildPlatformReferralAgentSchemas();
+

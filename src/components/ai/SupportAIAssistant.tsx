@@ -203,7 +203,7 @@ export const SupportAIAssistant: React.FC<Props> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl h-[85vh] p-0 rounded-3xl overflow-hidden flex flex-col bg-card border-border/80 shadow-2xl">
+      <DialogContent data-ai-demo="true" className="max-w-2xl h-[85vh] p-0 rounded-3xl overflow-hidden flex flex-col bg-card border-border/80 shadow-2xl">
         <DialogTitle className="sr-only">GeFlow Support AI Assistant</DialogTitle>
         <DialogDescription className="sr-only">Technical Helpdesk & Hardware Assistant</DialogDescription>
 
@@ -303,7 +303,7 @@ export const SupportAIAssistant: React.FC<Props> = ({
           {thinking && (
             <div className="flex gap-3 text-xs justify-start items-center text-muted-foreground">
               <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Bot className="w-4 h-4 animate-bounce" />
+                <Bot className="w-4 h-4" />
               </div>
               <div className="bg-muted/40 border border-border/70 rounded-2xl p-3 flex items-center gap-2">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-500" />

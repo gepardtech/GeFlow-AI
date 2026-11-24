@@ -70,7 +70,10 @@ export function normalizeProviderOutput(
       expiry_date: raw.expiry_date || null,
       user_supplied: false,
     },
-    overall_confidence: typeof raw.overall_confidence === "number" ? raw.overall_confidence : 0.85,
+    overall_confidence:
+      typeof raw.overall_confidence === "number" && Number.isFinite(raw.overall_confidence)
+        ? raw.overall_confidence
+        : 0,
     field_confidence: raw.field_confidence || {},
     warnings: Array.isArray(raw.warnings) ? raw.warnings : [],
   };

@@ -146,16 +146,16 @@ const AdminAnalytics = () => {
         <>
           {/* KPI ROW */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-            <Kpi icon={Users} iconClass="text-sky-500 bg-sky-400/15" label="TOTAL USERS" value={profiles.length.toLocaleString()} change={12.4} up />
-            <Kpi icon={Building2} iconClass="text-violet-500 bg-violet-400/15" label="TOTAL ORGS" value={businesses.length.toLocaleString()} change={8.1} up />
-            <Kpi icon={Activity} iconClass="text-emerald-500 bg-emerald-400/15" label="ACTIVE (24H)" value={activeUsers.toLocaleString()} change={2.4} up={false} />
-            <Kpi icon={TrendingUp} iconClass="text-amber-500 bg-amber-400/15" label="MONTHLY REV" value={`$${Math.round(mrr).toLocaleString()}`} change={15.2} up />
-            <Kpi icon={Zap} iconClass="text-fuchsia-500 bg-fuchsia-400/15" label="CONVERSION" value={`${conversion.toFixed(1)}%`} change={1.2} up />
+            <Kpi icon={Users} iconClass="text-sky-500 bg-sky-400/15" glowClass="card-glow-sky" delayClass="stagger-1" label="TOTAL USERS" value={profiles.length.toLocaleString()} change={12.4} up />
+            <Kpi icon={Building2} iconClass="text-violet-500 bg-violet-400/15" glowClass="card-glow-violet" delayClass="stagger-2" label="TOTAL ORGS" value={businesses.length.toLocaleString()} change={8.1} up />
+            <Kpi icon={Activity} iconClass="text-emerald-500 bg-emerald-400/15" glowClass="card-glow-emerald" delayClass="stagger-3" label="ACTIVE (24H)" value={activeUsers.toLocaleString()} change={2.4} up={false} />
+            <Kpi icon={TrendingUp} iconClass="text-amber-500 bg-amber-400/15" glowClass="card-glow-amber" delayClass="stagger-4" label="MONTHLY REV" value={`$${Math.round(mrr).toLocaleString()}`} change={15.2} up />
+            <Kpi icon={Zap} iconClass="text-fuchsia-500 bg-fuchsia-400/15" glowClass="card-glow-rose" delayClass="stagger-5" label="CONVERSION" value={`${conversion.toFixed(1)}%`} change={1.2} up />
           </div>
 
           {/* EXPANSION + SUBSCRIPTION MIX */}
           <div className="grid lg:grid-cols-3 gap-6 mb-6">
-            <div className="lg:col-span-2 bg-card border border-border rounded-2xl p-6">
+            <div className="lg:col-span-2 premium-card card-glow-sky p-6">
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <p className="font-bold text-lg">Platform Expansion</p>
@@ -183,7 +183,7 @@ const AdminAnalytics = () => {
               </div>
             </div>
 
-            <div className="bg-card border border-border rounded-2xl p-6">
+            <div className="premium-card card-glow-violet p-6">
               <p className="font-bold text-lg">Subscription Mix</p>
               <p className="text-sm text-muted-foreground mb-2">Global tier distribution.</p>
               <div className="h-56">
@@ -206,22 +206,22 @@ const AdminAnalytics = () => {
             </div>
           </div>
 
-          {/* AI PREDICTION */}
-          <div className="bg-gradient-to-br from-sky-400/10 to-violet-400/10 border border-sky-400/20 rounded-2xl p-6 mb-6 relative overflow-hidden">
+          {/* AI PREDICTION — kept static/non-animated per rule */}
+          <div data-ai-demo="true" className="bg-gradient-to-br from-sky-400/10 to-violet-400/10 border border-sky-400/20 rounded-2xl p-6 mb-6 relative overflow-hidden">
             <Sparkles className="absolute right-6 top-6 h-10 w-10 text-sky-400/30" />
             <p className="text-[10px] font-bold tracking-widest text-sky-500 mb-1">AI PREDICTION</p>
             <p className="font-bold text-lg">Churn Risk Detected</p>
             <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
               Based on recent inactivity, {Math.max(1, Math.round(profiles.length * 0.03))} accounts are at risk. Suggest an automated re-engagement hook.
             </p>
-            <button onClick={() => setInsightOpen(true)} className="mt-4 w-full max-w-md bg-card border border-border rounded-xl py-2.5 text-sm font-bold text-sky-500 hover:bg-muted/60 transition">
+            <button onClick={() => setInsightOpen(true)} className="cta-btn mt-4 w-full max-w-md bg-sky-500 hover:bg-sky-600 text-white rounded-xl py-2.5 text-sm font-bold shadow-md shadow-sky-500/20">
               Action Insight
             </button>
           </div>
 
           {/* FEATURE ADOPTION + ARCH HEALTH */}
           <div className="grid lg:grid-cols-2 gap-6 mb-6">
-            <div className="bg-card border border-border rounded-2xl p-6">
+            <div className="premium-card card-glow-indigo p-6">
               <p className="font-bold text-lg">Feature Adoption</p>
               <p className="text-sm text-muted-foreground mb-4">Engagement metrics per platform module.</p>
               <div className="h-72">
@@ -236,7 +236,7 @@ const AdminAnalytics = () => {
               </div>
             </div>
 
-            <div className="bg-card border border-border rounded-2xl p-6">
+            <div className="premium-card card-glow-emerald p-6">
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <p className="font-bold text-lg">Architecture Health</p>
@@ -259,7 +259,7 @@ const AdminAnalytics = () => {
           </div>
 
           {/* BUSINESS PERFORMANCE LEDGER */}
-          <div className="bg-card border border-border rounded-2xl p-6 mb-6">
+          <div className="premium-card card-glow-sky p-6 mb-6">
             <div className="flex items-start justify-between mb-5">
               <div>
                 <p className="font-bold text-lg">Business Performance Ledger</p>
@@ -319,9 +319,9 @@ const AdminAnalytics = () => {
 
           {/* BOTTOM STATS */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <MiniStat icon={Server} iconClass="text-sky-500 bg-sky-400/15" label="CLOUD UPTIME" value="99.98%" status="STABLE" />
-            <MiniStat icon={ShieldCheck} iconClass="text-emerald-500 bg-emerald-400/15" label="SECURITY HANDSHAKES" value={`${(profiles.length * 1.2).toFixed(1)}K`} status="STABLE" />
-            <MiniStat icon={Cpu} iconClass="text-violet-500 bg-violet-400/15" label="COMPUTE ALLOCATION" value="Low Load" status="STABLE" />
+            <MiniStat icon={Server} iconClass="text-sky-500 bg-sky-400/15" glowClass="card-glow-sky" label="CLOUD UPTIME" value="99.98%" status="STABLE" />
+            <MiniStat icon={ShieldCheck} iconClass="text-emerald-500 bg-emerald-400/15" glowClass="card-glow-emerald" label="SECURITY HANDSHAKES" value={`${(profiles.length * 1.2).toFixed(1)}K`} status="STABLE" />
+            <MiniStat icon={Cpu} iconClass="text-violet-500 bg-violet-400/15" glowClass="card-glow-violet" label="COMPUTE ALLOCATION" value="Low Load" status="STABLE" />
           </div>
         </>
       )}
@@ -359,7 +359,7 @@ const ActionInsightDialog = ({ open, onOpenChange, atRisk, totalUsers, conversio
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent data-ai-demo="true" className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-sky-500" /> AI Action Insight</DialogTitle>
           <DialogDescription>Predictive signals detected across the platform, with recommended interventions.</DialogDescription>
@@ -468,10 +468,10 @@ const BusinessLedgerDialog = ({ row, onOpenChange }: any) => (
   </Dialog>
 );
 
-const Kpi = ({ icon: Icon, iconClass, label, value, change, up }: any) => (
-  <div className="bg-card border border-border rounded-2xl p-5">
+const Kpi = ({ icon: Icon, iconClass, glowClass = "card-glow-sky", delayClass = "stagger-1", label, value, change, up }: any) => (
+  <div className={`glass-card ${glowClass} animate-enter ${delayClass} p-5 group`}>
     <div className="flex items-start justify-between">
-      <div className={`h-9 w-9 rounded-xl flex items-center justify-center ${iconClass}`}><Icon className="h-4 w-4" /></div>
+      <div className={`h-9 w-9 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform ${iconClass}`}><Icon className="h-4 w-4" /></div>
       <span className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${up ? "bg-emerald-400/15 text-emerald-500" : "bg-rose-400/15 text-rose-500"}`}>
         {up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}{change}%
       </span>
@@ -481,9 +481,9 @@ const Kpi = ({ icon: Icon, iconClass, label, value, change, up }: any) => (
   </div>
 );
 
-const MiniStat = ({ icon: Icon, iconClass, label, value, status }: any) => (
-  <div className="bg-card border border-border rounded-2xl p-5 flex items-center gap-4">
-    <div className={`h-11 w-11 rounded-xl flex items-center justify-center ${iconClass}`}><Icon className="h-5 w-5" /></div>
+const MiniStat = ({ icon: Icon, iconClass, glowClass = "card-glow-sky", label, value, status }: any) => (
+  <div className={`glass-card ${glowClass} p-5 flex items-center gap-4 group`}>
+    <div className={`h-11 w-11 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform ${iconClass}`}><Icon className="h-5 w-5" /></div>
     <div className="flex-1">
       <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{label}</p>
       <p className="text-xl font-bold mt-0.5">{value}</p>

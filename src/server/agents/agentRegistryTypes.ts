@@ -30,11 +30,11 @@ export interface AgentConfigurationDetails {
 
 export interface AgentRegistryEntry {
   id: string; // Internal UUID
-  agent_id: string; // Permanent canonical identifier (AGT-001 .. AGT-029)
+  agent_id: string; // Permanent canonical identifier (AGT-001 .. AGT-029 or AGT-REF-001 .. AGT-REF-003)
   name: string; // Official Agent Name
   description: string; // Agent functional purpose
-  agent_type: "category_specialized";
-  primary_category_id: string; // Standard Category ID (CAT-001 .. CAT-029)
+  agent_type: "category_specialized" | "operational_referral";
+  primary_category_id: string; // Standard Category ID (CAT-001 .. CAT-029 or PLATFORM-REFERRALS)
   database_category_id?: string; // Resolved Supabase UUID of business category
   status: AgentLifecycleStatus;
   version: string; // Active Semantic configuration version (e.g. "1.0.0")

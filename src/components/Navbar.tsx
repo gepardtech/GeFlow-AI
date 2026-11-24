@@ -97,10 +97,10 @@ const Navbar = () => {
             </span>
           </button>
 
-          <Button variant="outline" size="sm" asChild className="gap-1.5">
+          <Button variant="outline" size="sm" asChild className="gap-1.5 cta-btn-outline rounded-full px-4">
             <Link to="/login"><User size={15} /> Login</Link>
           </Button>
-          <Button size="sm" asChild>
+          <Button size="sm" asChild className="cta-btn rounded-full px-4">
             <Link to="/signup">Get Started</Link>
           </Button>
         </div>
@@ -137,10 +137,10 @@ const Navbar = () => {
               className="block py-2.5 text-sm font-medium text-muted-foreground hover:text-primary">{l.label}</Link>
           ))}
           <div className="flex flex-col gap-2 mt-3">
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" asChild className="cta-btn-outline rounded-full">
               <Link to="/login" onClick={() => setOpen(false)}>Login</Link>
             </Button>
-            <Button size="sm" asChild>
+            <Button size="sm" asChild className="cta-btn rounded-full">
               <Link to="/signup" onClick={() => setOpen(false)}>Get Started</Link>
             </Button>
           </div>

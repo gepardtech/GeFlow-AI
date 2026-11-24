@@ -123,25 +123,25 @@ const About = () => {
       {/* Operational Highlights Ticker */}
       <section className="border-y border-border py-8 bg-card/60">
         <div className="container mx-auto px-4 max-w-6xl">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            <div className="p-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-5 text-center">
+            <div className="glass-card card-glow-sky p-4 rounded-2xl animate-enter stagger-1">
               <p className="text-3xl md:text-4xl font-black text-foreground tracking-tight">$1.2B+</p>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-primary mt-1">Processed Volume</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 mt-1">Processed Volume</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">Across retail &amp; medical nodes</p>
             </div>
-            <div className="p-3">
+            <div className="glass-card card-glow-emerald p-4 rounded-2xl animate-enter stagger-2">
               <p className="text-3xl md:text-4xl font-black text-foreground tracking-tight">10,000+</p>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-primary mt-1">Active Terminals</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mt-1">Active Terminals</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">Offline-first cloud synced</p>
             </div>
-            <div className="p-3">
+            <div className="glass-card card-glow-violet p-4 rounded-2xl animate-enter stagger-3">
               <p className="text-3xl md:text-4xl font-black text-foreground tracking-tight">99.999%</p>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-primary mt-1">Guaranteed Uptime</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 mt-1">Guaranteed Uptime</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">High-availability cluster SLA</p>
             </div>
-            <div className="p-3">
+            <div className="glass-card card-glow-amber p-4 rounded-2xl animate-enter stagger-4">
               <p className="text-3xl md:text-4xl font-black text-foreground tracking-tight">28+</p>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-primary mt-1">Global Regions</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mt-1">Global Regions</p>
               <p className="text-[11px] text-muted-foreground mt-0.5">Multi-currency &amp; tax compliance</p>
             </div>
           </div>
@@ -180,7 +180,7 @@ const About = () => {
               </div>
             </div>
           </div>
-          <div className="premium-card overflow-hidden aspect-video shadow-md rounded-2xl border border-border">
+          <div className="premium-card card-glow-sky animate-float overflow-hidden aspect-video shadow-xl rounded-2xl border border-sky-500/25">
             <img src={aboutStory} alt="GeFlow team building modern business operating system" loading="lazy" width={1280} height={896} className="w-full h-full object-cover" />
           </div>
         </div>
@@ -196,15 +196,18 @@ const About = () => {
           <h2 className="text-3xl font-bold mb-3 text-foreground">Built for Mission-Critical Reliability</h2>
           <p className="text-muted-foreground text-sm max-w-xl mx-auto mb-10">Resolving the friction points of modern commerce with purpose-built software.</p>
           <div className="grid md:grid-cols-3 gap-6">
-            {pillars.map(({ Icon, title, text }) => (
-              <div key={title} className="premium-card p-7 text-left rounded-2xl border border-border bg-card">
-                <div className="h-11 w-11 rounded-xl bg-primary/10 flex items-center justify-center mb-5 text-primary">
+            {pillars.map(({ Icon, title, text }, idx) => {
+              const glows = ["card-glow-emerald", "card-glow-sky", "card-glow-violet"];
+              return (
+              <div key={title} className={`group premium-card ${glows[idx % glows.length]} p-7 text-left rounded-2xl border border-border bg-card animate-enter stagger-${idx + 1}`}>
+                <div className="h-11 w-11 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 text-sky-600 dark:text-sky-400 group-hover:bg-sky-500 group-hover:text-white group-hover:scale-110 transition-all duration-300">
                   <Icon className="h-6 w-6" />
                 </div>
                 <h3 className="font-bold text-base mb-2 text-foreground">{title}</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">{text}</p>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
@@ -224,8 +227,8 @@ const About = () => {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <div className="p-6 rounded-2xl bg-card border border-border shadow-xs hover:border-primary/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-4">
+            <div className="group glass-card card-glow-emerald p-6 rounded-2xl animate-enter stagger-1">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110">
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <h4 className="font-bold text-sm text-foreground">Pharmacies &amp; Clinics</h4>
@@ -234,8 +237,8 @@ const About = () => {
               </p>
             </div>
 
-            <div className="p-6 rounded-2xl bg-card border border-border shadow-xs hover:border-primary/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 flex items-center justify-center mb-4">
+            <div className="group glass-card card-glow-sky p-6 rounded-2xl animate-enter stagger-2">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110">
                 <Zap className="h-5 w-5" />
               </div>
               <h4 className="font-bold text-sm text-foreground">Supermarkets &amp; Groceries</h4>
@@ -244,8 +247,8 @@ const About = () => {
               </p>
             </div>
 
-            <div className="p-6 rounded-2xl bg-card border border-border shadow-xs hover:border-primary/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center mb-4">
+            <div className="group glass-card card-glow-indigo p-6 rounded-2xl animate-enter stagger-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110">
                 <ShoppingBag className="h-5 w-5" />
               </div>
               <h4 className="font-bold text-sm text-foreground">Fashion &amp; Boutiques</h4>
@@ -254,8 +257,8 @@ const About = () => {
               </p>
             </div>
 
-            <div className="p-6 rounded-2xl bg-card border border-border shadow-xs hover:border-primary/40 transition-colors">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-4">
+            <div className="group glass-card card-glow-amber p-6 rounded-2xl animate-enter stagger-4">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110">
                 <Server className="h-5 w-5" />
               </div>
               <h4 className="font-bold text-sm text-foreground">Wholesale &amp; Warehouses</h4>
@@ -284,9 +287,9 @@ const About = () => {
                   <div
                     key={member.id}
                     onClick={() => setSelectedMember(member)}
-                    className="premium-card p-8 w-full max-w-sm flex flex-col items-center cursor-pointer hover:border-primary/50 hover:shadow-xl hover:shadow-primary/10 transition-all duration-300 group"
+                    className="premium-card card-glow-multi p-8 w-full max-w-sm flex flex-col items-center cursor-pointer group animate-enter"
                   >
-                    <div className="h-28 w-28 rounded-2xl overflow-hidden mb-5 ring-4 ring-primary/20 bg-muted flex items-center justify-center group-hover:scale-105 group-hover:ring-primary/40 transition-all duration-300">
+                    <div className="h-28 w-28 rounded-2xl overflow-hidden mb-5 ring-4 ring-sky-500/25 shadow-lg shadow-sky-500/20 bg-muted flex items-center justify-center animate-float-soft group-hover:ring-violet-500/40 group-hover:shadow-violet-500/30 transition-all duration-300">
                       <img
                         src={img}
                         alt={member.name}
@@ -346,8 +349,8 @@ const About = () => {
                 );
               })
             ) : (
-              <div className="premium-card p-8 max-w-md mx-auto">
-                <div className="h-28 w-28 rounded-2xl overflow-hidden mx-auto mb-5 ring-4 ring-primary/20">
+              <div className="premium-card card-glow-multi p-8 max-w-md mx-auto animate-enter">
+                <div className="h-28 w-28 rounded-2xl overflow-hidden mx-auto mb-5 ring-4 ring-sky-500/25 shadow-lg shadow-sky-500/20 animate-float-soft">
                   <img src={sgBilal} alt="SG Bilal — Chairman & CEO of Gepard Tech" loading="lazy" width={768} height={768} className="w-full h-full object-cover" />
                 </div>
                 <h3 className="font-bold text-lg">SG Bilal</h3>
@@ -396,7 +399,7 @@ const About = () => {
       {/* CTA */}
       <section className="pb-16">
         <div className="container mx-auto px-4 max-w-4xl">
-          <div className="premium-card p-10 md:p-14 text-center bg-gradient-to-br from-primary/5 to-secondary/5">
+          <div className="premium-card card-glow-multi p-10 md:p-14 text-center bg-gradient-to-br from-sky-500/10 to-violet-500/10">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">Ready to Scale with Intelligence?</h2>
             <p className="text-muted-foreground text-sm mb-7 max-w-md mx-auto">
               Join the Gepard Techs ecosystem today and transform your operational data into a strategic asset.
@@ -405,7 +408,7 @@ const About = () => {
               <Button asChild className="cta-btn rounded-full px-7 h-12 text-xs font-bold tracking-wider">
                 <Link to="/signup">CREATE WORKSPACE</Link>
               </Button>
-              <Button asChild variant="outline" className="rounded-full px-7 h-12 text-xs font-bold tracking-wider border-2">
+              <Button asChild variant="outline" className="cta-btn-outline rounded-full px-7 h-12 text-xs font-bold tracking-wider border-2">
                 <Link to="/features">VIEW FEATURE MATRIX</Link>
               </Button>
             </div>
@@ -418,7 +421,7 @@ const About = () => {
           {selectedMember && (
             <div>
               <div className="relative h-48 bg-gradient-to-br from-primary/20 via-sky-500/10 to-muted flex items-center justify-center p-6 border-b border-border/60">
-                <div className="w-28 h-28 rounded-2xl overflow-hidden ring-4 ring-background shadow-xl bg-card">
+                <div className="w-28 h-28 rounded-2xl overflow-hidden ring-4 ring-background shadow-xl bg-card animate-float-soft">
                   <img
                     src={selectedMember.image_url || selectedMember.imageUrl || sgBilal}
                     alt={selectedMember.name}

@@ -338,8 +338,12 @@ export function ReportsPageSkeleton() {
           <Skeleton className="h-5 w-40" />
           <Skeleton className="h-8 w-28 rounded-lg" />
         </div>
-        <div className="p-4 space-y-3">
-          <TableRowSkeletons rows={5} columns={6} />
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <tbody>
+              <TableRowSkeletons rows={5} columns={6} />
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -496,8 +500,12 @@ export function FullWorkspaceSkeleton({ title = "Loading Workspace..." }: { titl
               <Skeleton className="h-5 w-36" />
               <Skeleton className="h-8 w-24 rounded-lg" />
             </div>
-            <div className="p-4 space-y-3">
-              <TableRowSkeletons rows={5} columns={6} />
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <tbody>
+                  <TableRowSkeletons rows={5} columns={6} />
+                </tbody>
+              </table>
             </div>
           </div>
         </main>

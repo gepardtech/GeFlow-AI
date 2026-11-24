@@ -33,10 +33,10 @@ export type DataAccessScope = "business_operational_only" | "full_organization";
 // ==========================================
 
 export interface AgentConfigurationIdentity {
-  agent_id: string; // Permanent canonical ID (AGT-001 .. AGT-029)
+  agent_id: string; // Permanent canonical ID (AGT-001 .. AGT-029 or AGT-REF-001 .. AGT-REF-003)
   agent_name: string; // Official Agent Name
-  agent_type: "category_specialized";
-  primary_category_id: string; // Standard Category ID (CAT-001 .. CAT-029)
+  agent_type: "category_specialized" | "operational_referral";
+  primary_category_id: string; // Standard Category ID (CAT-001 .. CAT-029 or PLATFORM-REFERRALS)
   configuration_id: string; // Unique configuration ID (e.g. cfg_agt001_1_0_0)
   configuration_version: string; // Semantic version (e.g. 1.0.0)
   contract_version: string; // Standardized contract version (e.g. 1.0)

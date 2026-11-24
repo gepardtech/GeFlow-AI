@@ -17,12 +17,27 @@ export type AIFieldStatus =
   | "user"
   | "none";
 
+function hasNonEmptyFieldValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (typeof value === "number") return !Number.isNaN(value);
+  if (typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).some((v) => hasNonEmptyFieldValue(v));
+  }
+  return Boolean(value);
+}
+
+function isValidConfidenceLevel(value: unknown): value is ConfidenceLevel {
+  return value === "high" || value === "medium" || value === "low";
+}
+
 interface AIFieldStatusBadgeProps {
   status?: AIFieldStatus;
   confidenceLevel?: ConfidenceLevel;
   confidenceScore?: number;
   source?: FieldSource;
   detail?: FieldConfidenceDetail;
+  value?: unknown;
   suggestedValue?: string | number | null;
   onApplySuggestion?: (value: any) => void;
   reason?: string;
@@ -35,32 +50,57 @@ export const AIFieldStatusBadge: React.FC<AIFieldStatusBadgeProps> = ({
   confidenceScore,
   source,
   detail,
+  value,
   suggestedValue,
   onApplySuggestion,
   reason,
   className = "",
 }) => {
   const effSource = detail?.source || source;
-  const effLevel = detail?.confidence_level || confidenceLevel;
+  const effLevel = detail?.confidence_level ?? confidenceLevel;
+  const effScore = detail?.confidence_score ?? confidenceScore;
   const effReason = detail?.reason || reason;
+
+  // Empty fields must NEVER show a confidence badge
+  if (value !== undefined && !hasNonEmptyFieldValue(value)) {
+    return null;
+  }
+  if (
+    value === undefined &&
+    detail !== undefined &&
+    detail.value !== undefined &&
+    !hasNonEmptyFieldValue(detail.value) &&
+    effSource !== "user" &&
+    status !== "user"
+  ) {
+    return null;
+  }
 
   if (effSource === "user" || status === "user") {
     return (
-      <div className={`inline-flex items-center gap-1.5 flex-wrap ${className}`}>
+      <div className={`inline-flex items-center gap-1.5 flex-wrap shrink-0 max-w-full ${className}`}>
         <Badge
           variant="outline"
-          className="h-5 px-1.5 gap-1 text-[10px] font-semibold bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30"
+          className="h-5 px-1.5 gap-1 text-[10px] font-semibold whitespace-nowrap bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30"
           title={effReason || "User Provided (Authoritative)"}
         >
-          <UserCheck className="w-2.5 h-2.5" />
+          <UserCheck className="w-2.5 h-2.5 shrink-0" />
           User Defined
         </Badge>
       </div>
     );
   }
 
-  // Check if confidenceLevel is explicitly provided or mapped via status
-  let effectiveStatus = status;
+  // Reject invalid confidence metadata cleanly
+  if (effLevel !== undefined && !isValidConfidenceLevel(effLevel)) {
+    return null;
+  }
+  if (effScore !== undefined && (!Number.isFinite(effScore) || effScore < 0 || effScore > 1) && !isValidConfidenceLevel(effLevel)) {
+    return null;
+  }
+
+  // Map valid confidenceLevel onto effective status; never fabricate from missing metadata
+  let effectiveStatus: AIFieldStatus = status;
   if (effLevel === "high" && (status === "none" || status === "suggested" || status === "verified")) {
     effectiveStatus = "high_confidence";
   } else if (effLevel === "medium" && (status === "none" || status === "suggested" || status === "uncertain")) {
@@ -78,10 +118,10 @@ export const AIFieldStatusBadge: React.FC<AIFieldStatusBadgeProps> = ({
         return (
           <Badge
             variant="outline"
-            className="h-5 px-1.5 gap-1 text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+            className="h-5 px-1.5 gap-1 text-[10px] font-semibold whitespace-nowrap bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
             title={effReason || "High Reliability — Verified against business catalog/evidence"}
           >
-            <CheckCircle2 className="w-2.5 h-2.5" />
+            <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
             ✓ High Confidence
           </Badge>
         );
@@ -91,10 +131,10 @@ export const AIFieldStatusBadge: React.FC<AIFieldStatusBadgeProps> = ({
         return (
           <Badge
             variant="outline"
-            className="h-5 px-1.5 gap-1 text-[10px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+            className="h-5 px-1.5 gap-1 text-[10px] font-semibold whitespace-nowrap bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
             title={effReason || "Review Recommended — Inferred or requires confirmation"}
           >
-            <AlertTriangle className="w-2.5 h-2.5" />
+            <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
             ⚠ Review Recommended
           </Badge>
         );
@@ -104,10 +144,10 @@ export const AIFieldStatusBadge: React.FC<AIFieldStatusBadgeProps> = ({
         return (
           <Badge
             variant="outline"
-            className="h-5 px-1.5 gap-1 text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30"
+            className="h-5 px-1.5 gap-1 text-[10px] font-semibold whitespace-nowrap bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30"
             title={effReason || "Low Reliability — Unverified or conflicts with inputs"}
           >
-            <AlertCircle className="w-2.5 h-2.5" />
+            <AlertCircle className="w-2.5 h-2.5 shrink-0" />
             ⚠ Low Confidence
           </Badge>
         );
@@ -115,10 +155,10 @@ export const AIFieldStatusBadge: React.FC<AIFieldStatusBadgeProps> = ({
         return (
           <Badge
             variant="outline"
-            className="h-5 px-1.5 gap-1 text-[10px] font-semibold bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30"
+            className="h-5 px-1.5 gap-1 text-[10px] font-semibold whitespace-nowrap bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30"
             title={effReason || "AI Suggested Attribute"}
           >
-            <Sparkles className="w-2.5 h-2.5" />
+            <Sparkles className="w-2.5 h-2.5 shrink-0" />
             AI Suggested
           </Badge>
         );
@@ -126,9 +166,9 @@ export const AIFieldStatusBadge: React.FC<AIFieldStatusBadgeProps> = ({
         return (
           <Badge
             variant="outline"
-            className="h-5 px-1.5 gap-1 text-[10px] font-semibold bg-muted text-muted-foreground border-border"
+            className="h-5 px-1.5 gap-1 text-[10px] font-semibold whitespace-nowrap bg-muted text-muted-foreground border-border"
           >
-            <Minus className="w-2.5 h-2.5" />
+            <Minus className="w-2.5 h-2.5 shrink-0" />
             Not Identified
           </Badge>
         );
@@ -137,9 +177,12 @@ export const AIFieldStatusBadge: React.FC<AIFieldStatusBadgeProps> = ({
     }
   };
 
+  const renderedBadge = renderBadge();
+  if (!renderedBadge) return null;
+
   return (
-    <div className={`inline-flex items-center gap-1.5 flex-wrap ${className}`}>
-      {renderBadge()}
+    <div className={`inline-flex items-center gap-1.5 flex-wrap shrink-0 max-w-full ${className}`}>
+      {renderedBadge}
       {suggestedValue !== undefined && suggestedValue !== null && onApplySuggestion && (
         <button
           type="button"

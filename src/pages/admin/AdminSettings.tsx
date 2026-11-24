@@ -53,7 +53,7 @@ const AdminSettings = () => {
   const load = useCallback(async () => {
     // 1. Primary: Load via authoritative /api/admin/settings endpoint
     try {
-      const res = await fetch("/api/admin/settings");
+      const res = await fetch(`/api/admin/settings?_t=${Date.now()}`, { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         if (json?.success && json?.settings) {
@@ -146,64 +146,84 @@ const AdminSettings = () => {
   const save = async () => {
     setSaving(true);
     const parentComp = (form.parent_company || "Gepard Techs").trim();
+    const normalizedCurrency = String(form.base_currency || "USD").trim().toUpperCase() || "USD";
     const payload = {
       ...form,
+      base_currency: normalizedCurrency,
       parent_company: parentComp,
     };
 
     let savedSuccessfully = false;
+    let savedSettings: SettingsRow = payload;
+    let saveErrorMsg = "";
 
-    // 1. Primary: Save via dedicated backend admin settings API (bypasses schema cache errors, updates database + mirror + local storage)
+    // 1. Primary: Save via dedicated backend admin settings API (updates platform_settings + public_settings)
     try {
       const res = await fetch("/api/admin/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const json = await res.json();
-        if (json?.success && json?.settings) {
-          savedSuccessfully = true;
-          setRow(json.settings);
-          setForm(json.settings);
-        }
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json?.success && json?.settings) {
+        savedSuccessfully = true;
+        savedSettings = json.settings;
+        setRow(json.settings);
+        setForm(json.settings);
+      } else if (!res.ok) {
+        saveErrorMsg = json?.error || `Server error (${res.status})`;
       }
-    } catch (apiErr) {
+    } catch (apiErr: any) {
+      saveErrorMsg = apiErr?.message || "Network error";
       console.warn("API settings update notice:", apiErr);
     }
 
     // 2. Direct Supabase update as fallback
     if (!savedSuccessfully && row) {
-      const { id, created_at, updated_at, singleton, parent_company, ...directCols } = payload;
+      const { id, created_at, updated_at, singleton, parent_company, invoice_branding, ...directCols } = payload;
       const alerts = {
         ...((directCols.alerts as any) || {}),
         parent_company: parentComp,
       };
-      const { error: updateErr } = await supabase
+      const { data: updatedDirect, error: updateErr } = await supabase
         .from("platform_settings")
         .update({ ...directCols, alerts } as any)
-        .eq("singleton", true);
-      if (!updateErr) savedSuccessfully = true;
+        .eq("singleton", true)
+        .select("*")
+        .maybeSingle();
+      if (!updateErr) {
+        savedSuccessfully = true;
+        if (updatedDirect) {
+          savedSettings = { ...updatedDirect, parent_company: parentComp };
+          setRow(savedSettings);
+          setForm(savedSettings);
+        }
+      } else {
+        saveErrorMsg = updateErr.message || saveErrorMsg;
+      }
     }
 
     setSaving(false);
-    applyPlatformSettings(payload);
+
+    if (!savedSuccessfully) {
+      toast({
+        title: "Failed to save settings",
+        description: saveErrorMsg || "Could not persist settings to the server database. Please try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    applyPlatformSettings(savedSettings);
     try {
-      localStorage.setItem("geflow_cached_platform_settings", JSON.stringify(payload));
+      localStorage.setItem("geflow_cached_platform_settings", JSON.stringify(savedSettings));
     } catch {
       /* ignore storage error */
     }
 
-    if (savedSuccessfully) {
-      toast({ title: "Settings saved", description: "Changes are permanently saved and live across the platform." });
-      window.dispatchEvent(new CustomEvent("geflow:settings-updated", { detail: payload }));
-    } else {
-      toast({
-        title: "Settings applied",
-        description: "Applied to active platform session.",
-      });
-      window.dispatchEvent(new CustomEvent("geflow:settings-updated", { detail: payload }));
-    }
+    toast({ title: "Settings saved", description: "Changes are permanently saved and live across all browsers." });
+    window.dispatchEvent(new CustomEvent("geflow:settings-updated", { detail: savedSettings }));
+    window.dispatchEvent(new CustomEvent("geflow:currency-changed", { detail: { currency: normalizedCurrency } }));
   };
 
   if (loading) {
@@ -255,7 +275,7 @@ const AdminSettings = () => {
           <h1 className="text-3xl md:text-4xl font-bold mb-1">System Settings</h1>
           <p className="text-sm text-muted-foreground">Branding, billing defaults, security policies and platform-wide alerts. Changes apply in real time.</p>
         </div>
-        <Button onClick={save} disabled={saving} className="h-11 px-6 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold">
+        <Button onClick={save} disabled={saving} className="cta-btn h-11 px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-md shadow-sky-500/25">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="h-4 w-4 mr-2" /> Save changes</>}
         </Button>
       </div>
@@ -336,8 +356,8 @@ const AdminSettings = () => {
               <div>
                 <Label className="text-xs font-bold tracking-widest text-muted-foreground">LOGO</Label>
                 <div className="mt-2 border border-border rounded-xl p-4 flex flex-col items-center justify-center gap-3 bg-muted/20">
-                  <div className="h-20 w-full flex items-center justify-center rounded-lg bg-card border border-border overflow-hidden">
-                    {form.logo_url ? <img src={form.logo_url} alt="Logo preview" className="max-h-16 object-contain" /> : <ImageIcon className="h-7 w-7 text-muted-foreground" />}
+                  <div className="h-20 w-full flex items-center justify-center rounded-lg bg-card border border-sky-500/25 shadow-sm shadow-sky-500/10 overflow-hidden">
+                    {form.logo_url ? <img src={form.logo_url} alt="Logo preview" className="max-h-16 object-contain animate-float-soft" /> : <ImageIcon className="h-7 w-7 text-muted-foreground" />}
                   </div>
                   <div className="flex items-center gap-2">
                     <input ref={logoRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage(f, "logo_url"); e.target.value = ""; }} />
@@ -350,8 +370,8 @@ const AdminSettings = () => {
               <div>
                 <Label className="text-xs font-bold tracking-widest text-muted-foreground">FAVICON</Label>
                 <div className="mt-2 border border-border rounded-xl p-4 flex flex-col items-center justify-center gap-3 bg-muted/20">
-                  <div className="h-20 w-full flex items-center justify-center rounded-lg bg-card border border-border overflow-hidden">
-                    {form.favicon_url ? <img src={form.favicon_url} alt="Favicon preview" className="h-10 w-10 object-contain" /> : <Globe className="h-7 w-7 text-muted-foreground" />}
+                  <div className="h-20 w-full flex items-center justify-center rounded-lg bg-card border border-violet-500/25 shadow-sm shadow-violet-500/10 overflow-hidden">
+                    {form.favicon_url ? <img src={form.favicon_url} alt="Favicon preview" className="h-10 w-10 object-contain animate-float-soft" /> : <Globe className="h-7 w-7 text-muted-foreground" />}
                   </div>
                   <div className="flex items-center gap-2">
                     <input ref={faviconRef} type="file" accept="image/png,image/x-icon,image/svg+xml,image/jpeg" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage(f, "favicon_url"); e.target.value = ""; }} />
@@ -391,7 +411,6 @@ const AdminSettings = () => {
                   value={form.base_currency ?? "USD"}
                   onValueChange={(v) => {
                     set("base_currency", v);
-                    window.dispatchEvent(new CustomEvent("geflow:currency-changed"));
                   }}
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -410,7 +429,7 @@ const AdminSettings = () => {
               const targetCode = (form.base_currency ?? "USD").toUpperCase();
               const isUSD = targetCode === "USD";
               return (
-                <div className="mt-4 p-4 rounded-xl bg-sky-500/10 border border-sky-500/20 space-y-2">
+                <div className="mt-4 p-4 rounded-xl glass-card card-glow-sky bg-sky-500/10 border border-sky-500/20 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-sky-600 dark:text-sky-400 tracking-wider">
                       ✨ LIVE GOOGLE &amp; GEMINI PRICE CONVERSION
@@ -496,7 +515,7 @@ const AdminSettings = () => {
 };
 
 const Card = ({ title, desc, children }: any) => (
-  <div className="bg-card border border-border rounded-2xl p-6 w-full">
+  <div className="premium-card card-glow-sky p-6 w-full">
     <p className="font-bold text-lg">{title}</p>
     <p className="text-sm text-muted-foreground mb-5">{desc}</p>
     <div className="space-y-5">{children}</div>

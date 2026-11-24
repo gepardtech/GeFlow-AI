@@ -71,6 +71,13 @@ export interface SyncedSale {
   owner_user_id?: string;
   total: number;
   profit: number;
+  subtotal?: number;
+  discount?: number;
+  tax?: number;
+  secondary_tax?: number;
+  tax_rate?: number;
+  tax_pricing_mode?: "exclusive" | "inclusive";
+  currency?: string;
   status: string;
   processed_by?: string;
   created_at: string;
@@ -165,6 +172,23 @@ export interface BusinessDataUnit {
   purchases: any[];
   purchase_items: any[];
   categories: any[];
+  stock_alerts?: Array<{
+    id: string;
+    businessId: string;
+    productId: string;
+    productName: string;
+    prevStock: number;
+    nextStock: number;
+    threshold: number;
+    alertType: "zero_stock" | "low_stock" | "test_alert";
+    ringtone: string;
+    title: string;
+    description: string;
+    source: string;
+    unread: boolean;
+    createdAt: string;
+    link: string;
+  }>;
   lastSyncedAt: string;
 }
 
@@ -174,6 +198,7 @@ interface DataStoreSchema {
 
 export class BusinessDataSyncService {
   private store: DataStoreSchema = { businesses: {} };
+  private recentlyDeletedProductIds = new Map<string, number>();
 
   constructor() {
     // Memory store initialized; all master operational records are stored in Supabase
@@ -181,6 +206,28 @@ export class BusinessDataSyncService {
 
   private persist() {
     // Operational changes are stored in memory and synchronized with Supabase
+  }
+
+  public markProductsDeleted(productIds: string[]) {
+    const expiresAt = Date.now() + 45_000;
+    for (const rawId of productIds) {
+      const cleanId = String(rawId || "").trim();
+      if (cleanId) {
+        this.recentlyDeletedProductIds.set(cleanId, expiresAt);
+      }
+    }
+  }
+
+  public isRecentlyDeleted(productId?: string | null): boolean {
+    if (!productId) return false;
+    const cleanId = String(productId).trim();
+    const exp = this.recentlyDeletedProductIds.get(cleanId);
+    if (!exp) return false;
+    if (Date.now() > exp) {
+      this.recentlyDeletedProductIds.delete(cleanId);
+      return false;
+    }
+    return true;
   }
 
   public getOrCreateBusinessUnit(businessId: string, ownerUserId?: string, businessName?: string): BusinessDataUnit {
@@ -198,6 +245,7 @@ export class BusinessDataSyncService {
         purchases: [],
         purchase_items: [],
         categories: [],
+        stock_alerts: [],
         lastSyncedAt: new Date().toISOString(),
       };
       this.persist();
@@ -239,6 +287,74 @@ export class BusinessDataSyncService {
     unit.lastSyncedAt = new Date().toISOString();
     this.persist();
     return { success: true, settings: unit.settings };
+  }
+
+  public addStockAlert(
+    businessId: string,
+    alert: {
+      id?: string;
+      productId: string;
+      productName: string;
+      prevStock: number;
+      nextStock: number;
+      threshold: number;
+      alertType: "zero_stock" | "low_stock" | "test_alert";
+      ringtone: string;
+      title: string;
+      description: string;
+      source: string;
+      createdAt?: string;
+      link?: string;
+    }
+  ) {
+    const unit = this.getOrCreateBusinessUnit(businessId);
+    if (!Array.isArray(unit.stock_alerts)) unit.stock_alerts = [];
+    const now = alert.createdAt || new Date().toISOString();
+    // Deduplicate identical alert (same productId + alertType + nextStock) within 5 seconds
+    const dupe = unit.stock_alerts.find(
+      (a) =>
+        a.productId === alert.productId &&
+        a.alertType === alert.alertType &&
+        a.nextStock === alert.nextStock &&
+        Math.abs(new Date(now).getTime() - new Date(a.createdAt).getTime()) < 5000
+    );
+    if (dupe) return dupe;
+
+    const record = {
+      id: alert.id || `stk_srv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      businessId,
+      productId: alert.productId,
+      productName: alert.productName,
+      prevStock: Number(alert.prevStock) || 0,
+      nextStock: Number(alert.nextStock) || 0,
+      threshold: Number(alert.threshold) || 5,
+      alertType: alert.alertType,
+      ringtone: alert.ringtone || "single_bell",
+      title: alert.title,
+      description: alert.description,
+      source: alert.source || "server",
+      unread: true,
+      createdAt: now,
+      link: alert.link || (alert.alertType === "zero_stock" ? "/dashboard/out-of-stock" : "/dashboard/low-stock"),
+    };
+    unit.stock_alerts.unshift(record);
+    if (unit.stock_alerts.length > 50) {
+      unit.stock_alerts.length = 50;
+    }
+    this.persist();
+    return record;
+  }
+
+  public getStockAlerts(businessId: string) {
+    const unit = this.getOrCreateBusinessUnit(businessId);
+    return Array.isArray(unit.stock_alerts) ? unit.stock_alerts : [];
+  }
+
+  public markStockAlertsRead(businessId: string) {
+    const unit = this.getOrCreateBusinessUnit(businessId);
+    if (Array.isArray(unit.stock_alerts)) {
+      unit.stock_alerts = unit.stock_alerts.map((a) => ({ ...a, unread: false }));
+    }
   }
 
   /**
@@ -335,7 +451,9 @@ export class BusinessDataSyncService {
 
     let pCount = 0;
     if (Array.isArray(payload.products)) {
-      const cleanList = payload.products.filter((p) => !isFakeOrDemoProduct(p));
+      const cleanList = payload.products.filter(
+        (p) => !isFakeOrDemoProduct(p) && !this.isRecentlyDeleted(p.id)
+      );
       if (payload.replace) {
         unit.products = [];
       }
@@ -422,6 +540,45 @@ export class BusinessDataSyncService {
       });
     }
 
+    let purCount = 0;
+    if (Array.isArray(payload.purchases) && payload.purchases.length > 0) {
+      if (!Array.isArray(unit.purchases)) unit.purchases = [];
+      payload.purchases.forEach((pur: any) => {
+        const idx = unit.purchases.findIndex((existing: any) => existing.id === pur.id);
+        const normalized = {
+          ...pur,
+          id: pur.id || `pur_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          business_id: businessId,
+          created_at: pur.created_at || pur.purchase_date || now,
+        };
+        if (idx >= 0) {
+          unit.purchases[idx] = { ...unit.purchases[idx], ...normalized };
+        } else {
+          unit.purchases.push(normalized);
+        }
+        purCount++;
+      });
+    }
+
+    let purItemCount = 0;
+    if (Array.isArray(payload.purchase_items) && payload.purchase_items.length > 0) {
+      if (!Array.isArray(unit.purchase_items)) unit.purchase_items = [];
+      payload.purchase_items.forEach((pi: any) => {
+        const idx = unit.purchase_items.findIndex((existing: any) => existing.id === pi.id);
+        const normalized = {
+          ...pi,
+          id: pi.id || `pi_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          created_at: pi.created_at || now,
+        };
+        if (idx >= 0) {
+          unit.purchase_items[idx] = { ...unit.purchase_items[idx], ...normalized };
+        } else {
+          unit.purchase_items.push(normalized);
+        }
+        purItemCount++;
+      });
+    }
+
     if (Array.isArray(payload.categories) && payload.categories.length > 0) {
       unit.categories = payload.categories;
     }
@@ -439,6 +596,8 @@ export class BusinessDataSyncService {
         sales: sCount,
         sale_items: iCount,
         stock_movements: mCount,
+        purchases: purCount,
+        purchase_items: purItemCount,
       },
     };
   }
@@ -544,6 +703,7 @@ export class BusinessDataSyncService {
   public deleteProduct(businessId: string, productId: string): boolean {
     const cleanId = String(productId || "").trim();
     if (!cleanId) return false;
+    this.markProductsDeleted([cleanId]);
     if (businessId) {
       const unit = this.getOrCreateBusinessUnit(businessId);
       unit.products = (unit.products || []).filter((p) => String(p.id).trim() !== cleanId);
@@ -575,6 +735,31 @@ export class BusinessDataSyncService {
       })().catch(() => {});
     }
     return true;
+  }
+
+  /**
+   * Synchronously purge multiple products from operational sync cache without spawning
+   * competing per-item async DB calls (DB deletion is handled authoritatively by bulk-delete route).
+   */
+  public deleteProductsBulk(businessId: string, productIds: string[]): number {
+    const cleanIds = productIds.map((id) => String(id || "").trim()).filter(Boolean);
+    if (cleanIds.length === 0) return 0;
+
+    this.markProductsDeleted(cleanIds);
+    const idSet = new Set(cleanIds);
+
+    if (businessId) {
+      const unit = this.getOrCreateBusinessUnit(businessId);
+      unit.products = (unit.products || []).filter((p) => !idSet.has(String(p.id).trim()));
+    }
+    for (const bId of Object.keys(this.store.businesses)) {
+      const u = this.store.businesses[bId];
+      if (u && Array.isArray(u.products)) {
+        u.products = u.products.filter((p) => !idSet.has(String(p.id).trim()));
+      }
+    }
+    this.persist();
+    return cleanIds.length;
   }
 
   /**
@@ -678,19 +863,27 @@ export class BusinessDataSyncService {
       }
     }
 
+    const rawSale = payload.sale as any;
     const savedSale: SyncedSale = {
       id: saleId,
       business_id: businessId,
       owner_user_id: unit.ownerUserId || payload.userId,
       total: Number(payload.sale.total) || 0,
       profit: payload.sale.profit !== undefined ? Number(payload.sale.profit) : totalProfit,
+      ...(rawSale.subtotal !== undefined ? { subtotal: Number(rawSale.subtotal) } : {}),
+      ...(rawSale.discount !== undefined ? { discount: Number(rawSale.discount) } : {}),
+      ...(rawSale.tax !== undefined ? { tax: Number(rawSale.tax) } : {}),
+      ...(rawSale.secondary_tax !== undefined ? { secondary_tax: Number(rawSale.secondary_tax) } : {}),
+      ...(rawSale.tax_rate !== undefined ? { tax_rate: Number(rawSale.tax_rate) } : {}),
+      ...(rawSale.tax_pricing_mode ? { tax_pricing_mode: rawSale.tax_pricing_mode } : {}),
+      ...(rawSale.currency ? { currency: String(rawSale.currency).toUpperCase() } : {}),
       status: payload.sale.status || "completed",
       processed_by: processedBy,
-      customer_name: (payload.sale as any).customer_name || null,
-      customer_phone: (payload.sale as any).customer_phone || null,
-      invoice_no: (payload.sale as any).invoice_no || (payload.sale as any).receipt_no || null,
-      receipt_no: (payload.sale as any).receipt_no || (payload.sale as any).invoice_no || null,
-      payment_method: (payload.sale as any).payment_method || null,
+      customer_name: rawSale.customer_name || null,
+      customer_phone: rawSale.customer_phone || null,
+      invoice_no: rawSale.invoice_no || rawSale.receipt_no || null,
+      receipt_no: rawSale.receipt_no || rawSale.invoice_no || null,
+      payment_method: rawSale.payment_method || null,
       created_at: now,
     };
 
@@ -1069,7 +1262,7 @@ export class BusinessDataSyncService {
       if (!resolvedOwnerId) return;
 
       const validRows = products
-        .filter((p) => !isFakeOrDemoProduct(p))
+        .filter((p) => !isFakeOrDemoProduct(p) && !this.isRecentlyDeleted(p.id))
         .map((p) => {
           const validId = isUUID(p.id) ? p.id : undefined;
           return {

@@ -282,7 +282,7 @@ export const SupportNewsletterTab = () => {
             variant="outline"
             size="sm"
             onClick={loadData}
-            className="h-10 text-xs font-semibold rounded-xl gap-2"
+            className="cta-btn-outline h-10 text-xs font-semibold rounded-xl gap-2"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -290,7 +290,7 @@ export const SupportNewsletterTab = () => {
 
           <Button
             onClick={() => handleOpenCustomizer()}
-            className="h-10 text-xs font-bold rounded-xl bg-sky-500 hover:bg-sky-600 text-white gap-2 shadow-xs"
+            className="cta-btn h-10 text-xs font-bold rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white gap-2 border-0"
           >
             <Edit3 className="h-3.5 w-3.5" />
             Customize Email Template
@@ -300,29 +300,49 @@ export const SupportNewsletterTab = () => {
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-card border border-border rounded-2xl p-4 shadow-xs">
-          <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-            Total Subscribers
-          </p>
+        <div className="glass-card card-glow-indigo animate-enter stagger-1 group bg-card border border-border rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-1">
+            <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+              Total Subscribers
+            </p>
+            <div className="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-500 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Users className="h-4 w-4" />
+            </div>
+          </div>
           <p className="text-2xl font-black mt-1 text-foreground">{subscribers.length}</p>
         </div>
-        <div className="bg-card border border-border rounded-2xl p-4 shadow-xs">
-          <p className="text-[11px] font-bold tracking-wider text-emerald-600 uppercase">
-            Active Subscribed
-          </p>
-          <p className="text-2xl font-black mt-1 text-emerald-600">{activeCount}</p>
+        <div className="glass-card card-glow-emerald animate-enter stagger-2 group bg-card border border-border rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-1">
+            <p className="text-[11px] font-bold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase">
+              Active Subscribed
+            </p>
+            <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-black mt-1 text-emerald-600 dark:text-emerald-400">{activeCount}</p>
         </div>
-        <div className="bg-card border border-border rounded-2xl p-4 shadow-xs">
-          <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
-            Inactive / Unsubscribed
-          </p>
+        <div className="glass-card card-glow-amber animate-enter stagger-3 group bg-card border border-border rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-1">
+            <p className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+              Inactive / Unsubscribed
+            </p>
+            <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Mail className="h-4 w-4" />
+            </div>
+          </div>
           <p className="text-2xl font-black mt-1 text-muted-foreground">{inactiveCount}</p>
         </div>
-        <div className="bg-card border border-border rounded-2xl p-4 shadow-xs">
-          <p className="text-[11px] font-bold tracking-wider text-sky-600 uppercase">
-            Email Delivery Rate
-          </p>
-          <p className="text-2xl font-black mt-1 text-sky-600">99.8%</p>
+        <div className="glass-card card-glow-sky animate-enter stagger-4 group bg-card border border-border rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-1">
+            <p className="text-[11px] font-bold tracking-wider text-sky-600 dark:text-sky-400 uppercase">
+              Email Delivery Rate
+            </p>
+            <div className="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Send className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="text-2xl font-black mt-1 text-sky-600 dark:text-sky-400">99.8%</p>
         </div>
       </div>
 
@@ -367,7 +387,7 @@ export const SupportNewsletterTab = () => {
       </div>
 
       {/* Subscribers Table */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
+      <div className="premium-card card-glow-sky bg-card border border-border rounded-2xl overflow-hidden animate-enter">
         {loading ? (
           <div className="p-12 text-center">
             <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
@@ -448,7 +468,7 @@ export const SupportNewsletterTab = () => {
                             size="sm"
                             variant="outline"
                             onClick={() => handleOpenDirectSend(sub.email)}
-                            className="h-8 text-xs font-semibold rounded-lg gap-1.5 bg-card hover:bg-sky-500 hover:text-white transition-colors"
+                            className="cta-btn-outline h-8 text-xs font-semibold rounded-lg gap-1.5"
                             title="Send customized template directly to this email"
                           >
                             <Send className="h-3 w-3" />
@@ -638,7 +658,7 @@ export const SupportNewsletterTab = () => {
               type="button"
               variant="outline"
               onClick={() => setTemplateModalOpen(false)}
-              className="rounded-xl h-10 text-xs"
+              className="cta-btn-outline rounded-xl h-10 text-xs"
             >
               Cancel
             </Button>
@@ -646,7 +666,7 @@ export const SupportNewsletterTab = () => {
               type="button"
               onClick={handleSaveTemplate}
               disabled={savingTemplate}
-              className="rounded-xl h-10 text-xs bg-sky-500 hover:bg-sky-600 text-white font-bold gap-2"
+              className="cta-btn rounded-xl h-10 text-xs bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold gap-2 border-0"
             >
               {savingTemplate ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
               Save &amp; Sync Template
@@ -733,7 +753,7 @@ export const SupportNewsletterTab = () => {
               type="button"
               variant="outline"
               onClick={() => setSendModalOpen(false)}
-              className="rounded-xl h-10 text-xs"
+              className="cta-btn-outline rounded-xl h-10 text-xs"
             >
               Cancel
             </Button>
@@ -741,7 +761,7 @@ export const SupportNewsletterTab = () => {
               type="button"
               onClick={handleSendDirectEmail}
               disabled={sendingEmail}
-              className="rounded-xl h-10 text-xs bg-sky-500 hover:bg-sky-600 text-white font-bold gap-2"
+              className="cta-btn rounded-xl h-10 text-xs bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold gap-2 border-0"
             >
               {sendingEmail ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
               Send Email Now

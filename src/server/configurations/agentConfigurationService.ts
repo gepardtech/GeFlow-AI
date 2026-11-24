@@ -95,6 +95,7 @@ export class AgentConfigurationService {
   }
 
   private persistConfigurations(): void {
+    if (process.env.VITEST) return;
     try {
       const records = Array.from(this.configurations.values());
       fs.writeFileSync(CONFIG_STORE_FILE, JSON.stringify(records, null, 2), "utf-8");
@@ -104,6 +105,7 @@ export class AgentConfigurationService {
   }
 
   private persistOrgOverrides(): void {
+    if (process.env.VITEST) return;
     try {
       const records = Array.from(this.orgOverrides.values());
       fs.writeFileSync(ORG_OVERRIDES_STORE_FILE, JSON.stringify(records, null, 2), "utf-8");
@@ -125,11 +127,12 @@ export class AgentConfigurationService {
         const schema = this.schemas.get(agent.agent_id) || COMMON_BASE_CONFIGURATION_SCHEMA;
         const activeVer = agentVersioningService.getActiveVersion(agent.agent_id);
 
+        const isOperationalReferral = agent.agent_type === "operational_referral";
         const defaultConfig: CommonAgentConfiguration = {
           identity: {
             agent_id: agent.agent_id,
             agent_name: agent.name,
-            agent_type: "category_specialized",
+            agent_type: isOperationalReferral ? "operational_referral" : "category_specialized",
             primary_category_id: agent.primary_category_id,
             configuration_id: `cfg_${agent.agent_id.toLowerCase()}_1_0_0`,
             configuration_version: activeVer?.version || agent.version || "1.0.0",
@@ -165,29 +168,39 @@ export class AgentConfigurationService {
               max_items_per_query: 100,
               max_audit_lookback_days: 365,
             },
-            supported_task_types: [
-              "inventory_audit",
-              "stock_adjustment",
-              "sales_summary",
-              "held_orders_review",
-              "returns_inspection",
-              "catalog_lookup",
-              "pos_transaction",
-              "diagnostic_echo",
-              "custom_tool_run",
-            ],
+            supported_task_types: isOperationalReferral
+              ? ["referral_audit", "commission_audit", "withdrawal_screen", "custom_tool_run"]
+              : [
+                  "inventory_audit",
+                  "stock_adjustment",
+                  "sales_summary",
+                  "held_orders_review",
+                  "returns_inspection",
+                  "catalog_lookup",
+                  "pos_transaction",
+                  "diagnostic_echo",
+                  "custom_tool_run",
+                ],
           },
           tools: {
-            allowed_tool_ids: [
-              "inventory.product.get",
-              "inventory.products.list",
-              "inventory.stock.adjust",
-              "reports.sales.summary",
-              "pos.held_orders.list",
-              "pos.sale.create",
-              "returns.list",
-              "system.echo.test",
-            ],
+            allowed_tool_ids: isOperationalReferral
+              ? [
+                  "referrals.application.assess",
+                  "referrals.risk.screen",
+                  "referrals.commission.audit",
+                  "referrals.withdrawal.screen",
+                  "referrals.escalate.human",
+                ]
+              : [
+                  "inventory.product.get",
+                  "inventory.products.list",
+                  "inventory.stock.adjust",
+                  "reports.sales.summary",
+                  "pos.held_orders.list",
+                  "pos.sale.create",
+                  "returns.list",
+                  "system.echo.test",
+                ],
             restricted_tool_ids: [],
             tool_configuration: {},
             tool_execution_preferences: {
@@ -865,6 +878,47 @@ export class AgentConfigurationService {
     });
 
     return { success: true };
+  }
+
+  /**
+   * Persists a validated CommonAgentConfiguration update for an agent (Platform Admin governance).
+   */
+  public updateBaseConfiguration(
+    agentId: string,
+    updatedConfig: CommonAgentConfiguration,
+    actor: { userId: string; email?: string }
+  ): CommonAgentConfiguration {
+    const cleanAgentId = agentId.trim().toUpperCase();
+    const validation = this.validateConfiguration(updatedConfig, cleanAgentId);
+    if (!validation.is_valid || !validation.normalized_configuration) {
+      throw new Error(`Invalid configuration: ${validation.validation_errors.join("; ")}`);
+    }
+
+    const finalConfig = validation.normalized_configuration;
+    finalConfig.metadata.updated_at = new Date().toISOString();
+    finalConfig.metadata.updated_by = actor.email || actor.userId;
+
+    this.configurations.set(cleanAgentId, finalConfig);
+    this.persistConfigurations();
+    return finalConfig;
+  }
+
+  /**
+   * Lists all stored organization overrides (optionally filtered by agentId or businessId).
+   */
+  public listAllOrganizationOverrides(filter?: {
+    agentId?: string;
+    businessId?: string;
+  }): OrganizationAgentConfigurationOverride[] {
+    let list = Array.from(this.orgOverrides.values());
+    if (filter?.agentId) {
+      const cleanAgent = filter.agentId.trim().toUpperCase();
+      list = list.filter((o) => o.agent_id.toUpperCase() === cleanAgent);
+    }
+    if (filter?.businessId) {
+      list = list.filter((o) => o.business_id === filter.businessId);
+    }
+    return list;
   }
 }
 

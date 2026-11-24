@@ -45,6 +45,9 @@ export type TaskType =
   | "cafe_recipe_costing"
   | "cafe_stock_audit"
   | "cafe_sales_velocity"
+  | "referral_audit"
+  | "commission_audit"
+  | "withdrawal_screen"
   | "custom_tool_run";
 
 export interface ToolInvocationRecord {

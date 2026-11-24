@@ -1,0 +1,980 @@
+# STEP 23 — EXISTING POS, PURCHASE, INVENTORY & UoM REGRESSION TESTING
+
+**Project:** GeFlow AI  
+**Company:** Gepard Tech  
+**Roadmap Phase:** Core Business Module Regression & Quality Assurance  
+**Step:** 23  
+**Objective:** Verify that all existing POS, Purchase, Inventory and Unit of Measurement functionality continues working correctly after GeFlow AI agent ecosystem implementation and integration.
+
+---
+
+## 1. CLEAR GOAL
+
+Conduct comprehensive regression testing of the existing GeFlow AI core business modules.
+
+The testing must establish that:
+
+- Existing POS billing and sales workflows work correctly.
+- Purchase creation and supplier workflows remain operational.
+- Inventory quantities and stock movements remain accurate.
+- UoM conversions and calculations remain consistent.
+- Existing database relationships and records remain intact.
+- AI agents do not introduce unintended changes to existing business operations.
+- Shared Agent Runtime and Tool Gateway do not interfere with core module functionality.
+- Existing permissions and organization/business isolation remain enforced.
+- Financial and inventory calculations produce accurate results.
+- Previously working functionality remains operational across desktop, tablet and mobile.
+
+**This step is regression testing, not a feature-development or UI redesign task.**
+
+## 2. INITIAL APPLICATION INSPECTION
+
+Before writing or running tests, inspect the actual existing application.
+
+Identify:
+
+1. Actual frontend framework.
+2. Actual backend framework and services.
+3. Database technology and schema.
+4. Existing POS implementation.
+5. Existing Purchase implementation.
+6. Existing Inventory implementation.
+7. Existing UoM implementation.
+8. Product and category relationships.
+9. Supplier and customer relationships.
+10. Stock ledger and inventory movement architecture.
+11. Existing sales and purchase calculation services.
+12. Existing transaction and database consistency mechanisms.
+13. Existing authentication and authorization.
+14. Existing organization, business, branch and warehouse ownership.
+15. Existing AI Agent Runtime and Tool Gateway integration.
+16. Current automated test framework.
+17. Existing test coverage and previous regression failures.
+
+Inspect actual source code, APIs, database entities, services, components and workflows.
+
+Do not assume that any particular framework, database or schema is being used.
+
+### Review previous roadmap steps
+
+Inspect the implementation and results of:
+
+- Steps 01–06: Architecture and contracts.
+- Steps 07–12: Agent infrastructure.
+- Steps 13–18: Agent implementation.
+- Step 19: Existing UI integration.
+- Step 20: Admin Agent Management.
+- Step 21: Security and cross-tenant isolation.
+- Step 22: Security testing and cross-tenant isolation validation.
+
+If Step 22 has unresolved Critical or High findings affecting these core modules, document them and stop affected testing until a safe test environment and remediation approach are established.
+
+Do not assume that previous steps were completed successfully without checking actual implementation evidence.
+
+## 3. STRICT CHANGE-ISOLATION RULE
+
+This rule is mandatory.
+
+Before making any modification:
+
+1. Inspect the existing implementation.
+2. Identify exact files, functions, components, services, APIs and database entities relevant to Step 23.
+3. Create an explicit target allowlist.
+4. Work only within that allowlist.
+
+Modify only explicitly identified POS, Purchase, Inventory and UoM testing files, test utilities, test fixtures and directly required test-related components or services.
+
+Do not:
+
+- Redesign existing pages.
+- Change existing UI layouts unnecessarily.
+- Refactor unrelated business logic.
+- Rename or delete unrelated files.
+- Change existing agent functionality.
+- Modify referral workflows.
+- Replace existing calculation services.
+- Duplicate database tables or services.
+- Change existing business rules merely to make tests pass.
+- Modify production data.
+- Introduce unnecessary dependencies.
+- Deploy to production.
+
+If a shared dependency outside the approved allowlist must change, STOP and request approval before modifying it.
+
+If an existing bug is discovered, document it separately. Only make a correction if it is directly necessary, falls within the approved scope, and can be safely tested.
+
+Preserve all existing functionality.
+
+## 4. SAFE TEST ENVIRONMENT
+
+Run all regression tests in an isolated development or staging environment.
+
+If a safe environment is unavailable, stop and request one.
+
+Do not run destructive tests against production.
+
+Create synthetic test data for:
+
+- Organizations.
+- Businesses.
+- Branches.
+- Warehouses.
+- Products.
+- Product variants.
+- Categories.
+- Suppliers.
+- Customers.
+- Sales.
+- Purchase orders.
+- Purchase records.
+- Inventory records.
+- UoM definitions.
+- Stock movements.
+
+Use clearly identifiable test records.
+
+Test data must not affect actual business records or financial reports.
+
+Ensure that test setup and cleanup are repeatable and safe.
+
+---
+
+# PART A — POS REGRESSION TESTING
+
+## 5. POS CORE FUNCTIONALITY
+
+Test the complete existing POS workflow.
+
+### Product Selection
+
+Verify:
+
+- Product search.
+- Product selection.
+- SKU lookup.
+- Barcode lookup, if supported.
+- Product variants.
+- Product pricing.
+- Product availability.
+- Correct product information.
+- Business and branch-specific product access.
+- Warehouse stock availability.
+
+### Cart Management
+
+Verify:
+
+- Add product to cart.
+- Remove product.
+- Update quantity.
+- Increase quantity.
+- Decrease quantity.
+- Multiple products.
+- Duplicate product entries.
+- Product variants.
+- Cart calculations.
+- Empty cart behavior.
+- Cart persistence, if supported.
+
+### Pricing & Discounts
+
+Test:
+
+- Standard product prices.
+- Quantity-based pricing, if supported.
+- Line-level discounts.
+- Cart-level discounts.
+- Percentage discounts.
+- Fixed-amount discounts.
+- Applicable tax calculations.
+- Price precision and rounding.
+- Unauthorized discount attempts.
+
+Use actual existing business rules. Do not invent new discount or tax policies.
+
+### Billing & Checkout
+
+Verify:
+
+- Cash payment.
+- Other existing payment methods.
+- Partial payment, if supported.
+- Multiple payment methods, if supported.
+- Paid amount.
+- Remaining balance.
+- Change calculation.
+- Invoice generation.
+- Invoice numbering.
+- Customer selection.
+- Walk-in customer handling.
+- Sale completion.
+- Failed checkout.
+- Duplicate submission protection.
+
+### Sales Records
+
+After a successful transaction, verify:
+
+- Correct sales record.
+- Correct product details.
+- Correct quantities.
+- Correct unit prices.
+- Correct discounts.
+- Correct taxes.
+- Correct totals.
+- Correct payment status.
+- Correct customer relationship.
+- Correct business and branch relationship.
+- Correct warehouse relationship, where applicable.
+
+### POS Failure Scenarios
+
+Test:
+
+- Insufficient stock.
+- Invalid product.
+- Inactive product.
+- Invalid quantity.
+- Negative quantity.
+- Zero quantity.
+- Invalid price.
+- Unauthorized discount.
+- Invalid payment amount.
+- Network failure.
+- Database failure.
+- Duplicate checkout request.
+- Concurrent sale attempts.
+
+Expected behavior:
+
+- Invalid operations must be rejected.
+- Failed sales must not create unintended financial or stock changes.
+- Duplicate requests must not create duplicate transactions.
+- Existing transaction consistency rules must remain enforced.
+
+## 6. POS INVENTORY INTEGRATION
+
+Verify the relationship between POS and Inventory.
+
+For every successful sale, verify that:
+
+1. The correct product is recorded.
+2. The correct quantity is deducted.
+3. The correct warehouse is used.
+4. The stock ledger records the movement.
+5. The sale and inventory movement remain consistent.
+6. Failed sales do not create unintended stock deductions.
+7. Returns follow the existing stock-restoration rules.
+8. Voided or cancelled sales follow existing reversal rules.
+
+Do not assume that a sale automatically deducts inventory in a particular way. Inspect the actual existing workflow first.
+
+---
+
+# PART B — PURCHASE REGRESSION TESTING
+
+## 7. PURCHASE MANAGEMENT
+
+Test the complete existing Purchase workflow.
+
+### Purchase Creation
+
+Verify:
+
+- Supplier selection.
+- Product selection.
+- Product variants.
+- Quantity entry.
+- Unit selection.
+- Purchase price.
+- Line totals.
+- Discounts.
+- Taxes.
+- Additional charges, if supported.
+- Purchase total.
+- Payment terms.
+- Purchase date.
+- Expected delivery date, if supported.
+- Purchase notes.
+- Business and warehouse selection.
+
+### Purchase Validation
+
+Test:
+
+- Missing supplier.
+- Invalid supplier.
+- Missing product.
+- Invalid product.
+- Zero quantity.
+- Negative quantity.
+- Invalid purchase price.
+- Invalid unit.
+- Invalid conversion.
+- Incorrect discount.
+- Incorrect tax input.
+- Duplicate submission.
+
+### Purchase Completion
+
+Verify:
+
+- Purchase creation.
+- Purchase record persistence.
+- Supplier relationship.
+- Product relationship.
+- Correct quantities.
+- Correct unit conversions.
+- Correct purchase price.
+- Correct totals.
+- Correct payment status.
+- Correct warehouse association.
+- Correct stock updates according to the existing receiving workflow.
+
+Do not assume that purchase creation and stock receiving are the same operation. Test the actual existing workflow.
+
+## 8. PURCHASE RECEIVING & STOCK INTEGRATION
+
+If the existing application supports purchase receiving, verify:
+
+- Full purchase receiving.
+- Partial receiving.
+- Multiple receiving operations.
+- Received quantities.
+- Remaining quantities.
+- Over-receiving validation.
+- Cancelled receiving.
+- Purchase completion status.
+- Inventory updates.
+- Stock ledger movements.
+
+Verify that:
+
+- Stock is added only according to the existing receiving rules.
+- Repeated receiving requests do not duplicate stock.
+- Partial receiving does not incorrectly mark the entire purchase received.
+- Purchase cancellation or reversal follows existing business rules.
+- Supplier balances remain accurate.
+
+## 9. SUPPLIER & PURCHASE FINANCIAL REGRESSION
+
+Test existing supplier-related calculations.
+
+Verify:
+
+- Supplier balances.
+- Paid amounts.
+- Outstanding amounts.
+- Partial payments.
+- Full payments.
+- Purchase returns, if supported.
+- Supplier payment history.
+- Purchase history.
+- Financial report consistency.
+
+Check that payment records and purchase records remain correctly linked.
+
+Do not directly edit balances to make test results match expectations.
+
+Use existing financial services and ledger mechanisms.
+
+---
+
+# PART C — INVENTORY REGRESSION TESTING
+
+## 10. PRODUCT & STOCK MANAGEMENT
+
+Test the existing inventory functionality.
+
+Verify:
+
+- Product creation.
+- Product updates.
+- Product activation/deactivation.
+- SKU management.
+- Barcode management, if supported.
+- Product categories.
+- Product variants.
+- Product units.
+- Product stock information.
+- Business-level product isolation.
+- Branch-level inventory.
+- Warehouse-level inventory.
+
+Check that product updates do not unintentionally corrupt existing stock records.
+
+## 11. STOCK CALCULATIONS
+
+Test the existing stock calculation system.
+
+Verify:
+
+- Opening stock.
+- Stock received.
+- Stock sold.
+- Stock returned.
+- Stock adjusted.
+- Stock transferred.
+- Stock reserved, if supported.
+- Available stock.
+- Current stock.
+- Damaged stock, if supported.
+- Expired stock, if supported.
+
+Use the actual existing stock model and ledger rules.
+
+For a simple inventory model, the expected stock relationship may be:
+
+Opening Stock + Stock In − Stock Out = Closing Stock
+
+However, adapt the calculation to the application's actual handling of reservations, transfers, returns, adjustments and other movement types.
+
+Verify that:
+
+- Stock totals match the stock ledger.
+- No movement is recorded twice.
+- Failed transactions do not create phantom stock changes.
+- Concurrent operations do not result in incorrect stock quantities.
+- Unauthorized users cannot manipulate stock.
+
+## 12. STOCK LEDGER REGRESSION
+
+Verify the existing Stock Ledger.
+
+Test:
+
+- Sale movement.
+- Purchase receiving movement.
+- Return movement.
+- Manual adjustment.
+- Stock transfer.
+- Reversal movement.
+- Movement references.
+- Movement timestamps.
+- Product relationship.
+- Warehouse relationship.
+- Business relationship.
+- Movement quantity.
+- Movement type.
+- Movement direction.
+
+Verify that the ledger reflects actual committed transactions.
+
+Do not delete or overwrite historical movements to correct test calculations.
+
+Use existing reversal or correction mechanisms.
+
+## 13. MULTI-BRANCH & MULTI-WAREHOUSE REGRESSION
+
+Where supported, verify:
+
+- Branch stock separation.
+- Warehouse stock separation.
+- Stock transfers.
+- Transfer initiation.
+- Transfer approval.
+- Transfer dispatch.
+- Transfer receiving.
+- Partial transfer receiving.
+- Transfer cancellation.
+- Transfer history.
+
+Check that:
+
+- Source stock is handled correctly.
+- Destination stock is updated at the correct stage.
+- Transfers are not duplicated.
+- Unauthorized branch users cannot access another branch's stock.
+- Warehouse balances remain consistent.
+
+Follow the existing transfer lifecycle and permission model.
+
+## 14. INVENTORY REPORTING REGRESSION
+
+Verify existing reports and calculations, including:
+
+- Current stock report.
+- Low-stock report.
+- Stock movement report.
+- Inventory valuation, if supported.
+- Stock adjustment report.
+- Warehouse stock report.
+- Branch stock report.
+- Product stock history.
+
+Compare report results with actual synthetic stock ledger records.
+
+Do not fabricate metrics or use hardcoded report values.
+
+---
+
+# PART D — UNIT OF MEASUREMENT (UoM) REGRESSION TESTING
+
+## 15. UoM MASTER DATA
+
+Inspect the existing UoM implementation.
+
+Verify:
+
+- Unit creation.
+- Unit editing.
+- Unit activation/deactivation.
+- Unit categories or measurement groups, if supported.
+- Base units.
+- Default product units.
+- Purchase units.
+- Sales units.
+- Stock units.
+- Unit precision.
+- Conversion definitions.
+- Product-specific unit relationships.
+
+Do not introduce a new UoM architecture.
+
+Preserve the existing product and unit relationships.
+
+## 16. UNIT CONVERSION TESTING
+
+Test every existing supported conversion type.
+
+Possible examples include:
+
+- Kilogram to gram.
+- Gram to kilogram.
+- Liter to milliliter.
+- Milliliter to liter.
+- Meter to centimeter.
+- Centimeter to meter.
+- Box to piece.
+- Carton to box.
+- Pack to piece.
+
+These are illustrative examples only. Test conversions that actually exist in the application.
+
+For every supported conversion, verify:
+
+1. Conversion factor.
+2. Conversion direction.
+3. Decimal precision.
+4. Reverse conversion.
+5. Base unit relationship.
+6. Product-specific conversion.
+7. Invalid conversion rejection.
+8. Zero conversion factor rejection.
+9. Negative conversion factor rejection.
+10. Rounding behavior.
+
+For example, if the existing configuration defines 1 kg as 1,000 g, verify both directions using the configured conversion rules.
+
+Do not hardcode conversion factors when the application stores them in its database.
+
+## 17. UoM INTEGRATION WITH POS & PURCHASE
+
+This is a critical regression area.
+
+Verify that a product can be purchased and sold using supported units without corrupting its inventory quantity.
+
+Example test scenario:
+
+- Product stock unit: Piece.
+- Purchase unit: Box.
+- Configured conversion: 1 Box = 12 Pieces.
+- Purchase quantity: 5 Boxes.
+
+Expected stock increase: 60 Pieces.
+
+Then:
+
+- POS sales unit: Piece.
+- Sales quantity: 8 Pieces.
+
+Expected remaining stock: 52 Pieces.
+
+Use this scenario only if the existing system supports the described configuration. Otherwise, adapt it to actual supported UoM rules.
+
+Also test:
+
+- Purchase in one unit and sale in another.
+- Fractional quantities.
+- Decimal quantities.
+- Product-specific conversion.
+- Invalid unit selection.
+- Incompatible measurement categories.
+- Conversion changes after historical transactions.
+- Historical transaction accuracy.
+
+Important: Changing a conversion definition must not silently rewrite historical purchase, sale or inventory records.
+
+Preserve transaction-time quantities and unit information according to the existing data model.
+
+## 18. UoM EDGE CASES
+
+Test:
+
+- Extremely small quantities.
+- Large quantities.
+- Decimal precision.
+- Floating-point rounding.
+- Repeated conversion.
+- Reverse conversion.
+- Unsupported conversion paths.
+- Incompatible units.
+- Missing conversion configuration.
+- Inactive units.
+- Deleted or unavailable unit references.
+
+Ensure that calculations remain deterministic and do not introduce accumulated rounding errors.
+
+---
+
+# PART E — CROSS-MODULE INTEGRATION
+
+## 19. COMPLETE BUSINESS WORKFLOW TESTS
+
+Test realistic end-to-end workflows using synthetic data.
+
+### Workflow A: Purchase to Inventory
+
+1. Create synthetic supplier.
+2. Select an existing synthetic product.
+3. Create purchase.
+4. Record purchase quantity and unit.
+5. Complete the existing receiving process.
+6. Verify stock update.
+7. Verify stock ledger.
+8. Verify supplier balance.
+
+### Workflow B: Inventory to POS Sale
+
+1. Select product with available stock.
+2. Add product to POS cart.
+3. Complete a synthetic sale.
+4. Verify invoice.
+5. Verify sales record.
+6. Verify inventory deduction.
+7. Verify stock ledger.
+8. Verify payment record.
+
+### Workflow C: Purchase Using Different UoM
+
+1. Select product with configured purchase and stock units.
+2. Create purchase using purchase unit.
+3. Receive purchase.
+4. Verify converted stock quantity.
+5. Sell using supported sales unit.
+6. Verify remaining stock.
+7. Verify historical transaction quantities.
+
+### Workflow D: Returns & Reversals
+
+Where supported:
+
+1. Create a synthetic purchase or sale.
+2. Execute the existing return workflow.
+3. Verify financial reversal.
+4. Verify inventory movement.
+5. Verify ledger history.
+6. Verify supplier or customer balances.
+
+### Workflow E: Multi-Warehouse Operations
+
+Where supported:
+
+1. Create a synthetic stock transfer.
+2. Dispatch the transfer.
+3. Receive the transfer.
+4. Verify both warehouse balances.
+5. Verify transfer history.
+6. Verify that no duplicate stock movement occurred.
+
+## 20. AI AGENT NON-INTERFERENCE TESTING
+
+Verify that the existing AI Agent ecosystem does not break core business functionality.
+
+Test:
+
+- Agent reads existing POS data through authorized services.
+- Agent reads existing Purchase data through authorized services.
+- Agent reads existing Inventory data through authorized services.
+- Agent reads UoM data correctly.
+- Agent calculations do not replace deterministic backend calculations.
+- Agent tool calls respect existing permissions.
+- Agent execution failures do not corrupt core records.
+- Agent timeouts do not leave incomplete transactions.
+- Agent retries do not duplicate sales, purchases or stock movements.
+- Agent context switching does not mix business data.
+- Agent-generated recommendations do not automatically modify stock or financial records without an authorized existing workflow.
+
+For all 29 agents, verify shared infrastructure compatibility where applicable.
+
+Do not require every agent to support every POS, Purchase, Inventory or UoM operation. Test only the capabilities that are genuinely part of its contract.
+
+Do not add new agent capabilities in this step.
+
+---
+
+# PART F — DATA INTEGRITY & SECURITY
+
+## 21. DATABASE INTEGRITY
+
+Verify existing database relationships and constraints.
+
+Test:
+
+- Product relationships.
+- Supplier relationships.
+- Customer relationships.
+- Purchase relationships.
+- Sales relationships.
+- Inventory relationships.
+- Stock ledger relationships.
+- UoM relationships.
+- Branch and warehouse relationships.
+- Organization and business ownership.
+
+Verify:
+
+- No orphaned records.
+- No duplicate transaction IDs.
+- No invalid foreign-key relationships.
+- No unintended historical record modifications.
+- No incorrect business ownership.
+- No partial transaction writes.
+- No unintended cascade deletion.
+
+Use existing transaction boundaries and database constraints.
+
+## 22. AUTHORIZATION REGRESSION
+
+Ensure regression tests also verify existing authorization.
+
+Test:
+
+- Standard user permissions.
+- Business admin permissions.
+- Branch-level permissions.
+- Warehouse-level permissions.
+- POS access.
+- Purchase access.
+- Inventory access.
+- UoM management permissions.
+
+Confirm that existing security controls from Step 22 remain effective.
+
+Do not weaken authorization to make regression tests pass.
+
+---
+
+# PART G — AUTOMATED TESTING & REPORTING
+
+## 23. AUTOMATED TEST SUITE
+
+Use the existing testing framework.
+
+Create or extend reusable tests covering:
+
+**POS**
+- Product selection.
+- Cart calculations.
+- Discounts.
+- Taxes.
+- Checkout.
+- Payment handling.
+- Invoice generation.
+- Stock deduction.
+- Duplicate submission protection.
+
+**Purchase**
+- Purchase creation.
+- Purchase calculations.
+- Supplier relationships.
+- Purchase receiving.
+- Partial receiving.
+- Supplier balances.
+- Purchase returns, where supported.
+
+**Inventory**
+- Stock calculations.
+- Stock movements.
+- Stock ledger.
+- Adjustments.
+- Transfers.
+- Branch and warehouse isolation.
+- Inventory reports.
+
+**UoM**
+- Unit definitions.
+- Conversion factors.
+- Conversion precision.
+- Purchase integration.
+- POS integration.
+- Historical transaction accuracy.
+- Invalid conversion handling.
+
+**Integration**
+- Purchase to Inventory.
+- Inventory to POS.
+- POS to Stock Ledger.
+- UoM to Purchase.
+- UoM to POS.
+- Agent Runtime to existing business services.
+
+Tests must be repeatable, deterministic and safely isolated.
+
+Do not introduce flaky tests dependent on live external APIs.
+
+Mock external services only where appropriate, while preserving real application business logic in the tested path.
+
+## 24. BUILD & RUNTIME VALIDATION
+
+Run the existing project validation commands.
+
+Inspect:
+
+- Build output.
+- Type errors.
+- Lint errors, where configured.
+- Test compilation.
+- API failures.
+- Database errors.
+- Runtime exceptions.
+- Unhandled promises.
+- Failed network requests.
+- Invalid response parsing.
+- Transaction failures.
+
+Important safeguards:
+
+- Respect the project's existing ESM/CommonJS conventions.
+- Do not blindly replace `require()` with `import`.
+- Do not assume an HTML response is JSON.
+- Validate response status and content type before parsing JSON.
+- Do not introduce unnecessary packages or upgrades.
+- Stop and investigate the root cause if a build or runtime failure occurs.
+
+Do not hide existing failures or report a successful build if compilation was not completed.
+
+## 25. REGRESSION TEST REPORT
+
+Deliver a complete report with the following sections.
+
+### A. Application Baseline
+- Actual technology stack.
+- Existing module architecture.
+- Existing test framework.
+- Test environment.
+- Existing known issues.
+
+### B. POS Results
+- Tests executed.
+- Passed.
+- Failed.
+- Blocked.
+- Calculation validation.
+- Checkout validation.
+- Inventory integration.
+
+### C. Purchase Results
+- Tests executed.
+- Passed.
+- Failed.
+- Blocked.
+- Receiving validation.
+- Supplier balance validation.
+- Financial calculation validation.
+
+### D. Inventory Results
+- Tests executed.
+- Passed.
+- Failed.
+- Blocked.
+- Stock calculation validation.
+- Ledger validation.
+- Transfer validation.
+
+### E. UoM Results
+- Tests executed.
+- Passed.
+- Failed.
+- Blocked.
+- Conversion accuracy.
+- Precision and rounding.
+- POS integration.
+- Purchase integration.
+
+### F. AI Non-Interference Results
+- Agent infrastructure compatibility.
+- Tool Gateway integration.
+- Authorization validation.
+- Data integrity.
+- Transaction safety.
+- Failed or unavailable agent integrations.
+
+### G. Defects & Fixes
+For every issue, document:
+
+- Issue ID.
+- Affected module.
+- Severity.
+- Root cause.
+- Reproduction steps.
+- Files changed.
+- Fix implemented.
+- Regression test added.
+- Retest result.
+
+### H. Final Build & Runtime Status
+Report actual results, including any unresolved build, runtime, API or database issues.
+
+### I. Final Completion Status
+
+Choose one:
+
+**PASSED:** All required applicable regression tests passed and no unresolved critical functional defects remain within the tested scope.
+
+**PASSED WITH LIMITATIONS:** Core tests passed but documented limitations or lower-severity issues remain.
+
+**FAILED:** One or more critical functional regressions remain.
+
+**BLOCKED:** Testing could not be completed safely or necessary infrastructure was unavailable.
+
+**PARTIALLY COMPLETED:** Some required module or integration areas remain untested.
+
+Never report 100% success without actual test evidence.
+
+## 26. COMPLETION CRITERIA
+
+Step 23 is complete only when:
+
+1. Existing POS workflows have been tested.
+2. Existing Purchase workflows have been tested.
+3. Existing Inventory workflows have been tested.
+4. Existing UoM workflows have been tested.
+5. Cross-module integration has been verified.
+6. Stock and financial calculations have been validated.
+7. Transaction integrity has been verified.
+8. AI infrastructure non-interference has been tested.
+9. Existing authorization remains enforced.
+10. Automated regression coverage has been created or extended.
+11. Relevant build and runtime checks have been completed.
+12. Critical regressions have been fixed and retested, or clearly reported as unresolved blockers.
+13. The final regression report has been delivered.
+
+## 27. FINAL EXECUTION INSTRUCTIONS
+
+- Start with application inspection.
+- Establish the exact target allowlist.
+- Use isolated synthetic test data.
+- Test actual existing functionality.
+- Preserve the current application architecture.
+- Do not redesign or replace existing modules.
+- Do not modify unrelated functionality.
+- Do not change business rules just to pass tests.
+- Do not fabricate test results.
+- Do not deploy to production.
+- Stop if a change requires approval outside the allowlist.
+- Stop after completing Step 23.
+
+**Do not automatically start Step 24 or any subsequent roadmap step.**
+
+The final response must clearly state what was tested, what passed, what failed, what was fixed, what remains unresolved, and whether the existing POS, Purchase, Inventory and UoM functionality is genuinely regression-safe.

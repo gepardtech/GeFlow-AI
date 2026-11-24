@@ -332,7 +332,7 @@ const Footer = () => {
                     rel={item.url.startsWith("http") ? "noopener noreferrer" : undefined}
                     aria-label={item.label}
                     title={item.label}
-                    className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:scale-110 hover:shadow-lg hover:shadow-primary/30 transition-all duration-300"
+                    className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-sky-500 hover:text-white hover:scale-110 hover:shadow-lg hover:shadow-sky-500/35 transition-all duration-300"
                   >
                     {renderSocialIcon(item.platform, 16)}
                   </a>
@@ -393,7 +393,7 @@ const Footer = () => {
                   type="submit"
                   disabled={submitting}
                   aria-label="Subscribe to newsletter"
-                  className="h-9 px-3 rounded-xl bg-primary text-primary-foreground focus:ring-2 focus:ring-primary"
+                  className="cta-btn h-9 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white focus:ring-2 focus:ring-sky-500"
                 >
                   {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ArrowRight size={16} aria-hidden="true" />}
                 </Button>

@@ -47,15 +47,17 @@ const Stat = ({
   deltaClass = "text-emerald-500",
   icon: Icon,
   iconClass,
+  glow = "card-glow-sky",
+  delay = "",
   onClick,
 }: any) => (
   <button
     onClick={onClick}
-    className="text-left bg-card border border-border/80 rounded-2xl p-4 sm:p-5 hover:shadow-lg hover:shadow-primary/5 hover:-translate-y-0.5 transition-all min-w-0 w-full overflow-hidden flex flex-col justify-between"
+    className={`text-left glass-card ${glow} animate-enter ${delay} p-4 sm:p-5 group min-w-0 w-full overflow-hidden flex flex-col justify-between cursor-pointer`}
   >
     <div className="flex items-start justify-between gap-2 mb-3 sm:mb-4 w-full">
       <div
-        className={`h-8 w-8 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}
+        className={`h-8 w-8 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${iconClass}`}
       >
         <Icon className="h-4 w-4" />
       </div>
@@ -107,7 +109,7 @@ const Dashboard = () => {
   const [todaySalesCount, setTodaySalesCount] = useState<number>(0);
   const [monthSalesCount, setMonthSalesCount] = useState<number>(0);
 
-  const { format: money } = useMoney();
+  const { format: money, currency: moneyCurrency } = useMoney();
 
   const activeId = active?.id;
   const isStaff = Boolean(active?.is_staff);
@@ -375,7 +377,7 @@ const Dashboard = () => {
     <UserPanelGate pageTitle="Dashboard" module="dashboard">
       <div className="w-full space-y-6 min-w-0 pb-10">
         {!active && mode === "employee" ? (
-          <div className="p-8 sm:p-12 rounded-3xl bg-card border border-border/80 text-center space-y-4 max-w-xl mx-auto my-8 shadow-sm">
+          <div className="p-8 sm:p-12 rounded-3xl premium-card card-glow-sky animate-enter text-center space-y-4 max-w-xl mx-auto my-8">
             <div className="w-16 h-16 rounded-2xl bg-sky-500/15 text-sky-500 flex items-center justify-center mx-auto text-2xl font-bold">
               👨‍💼
             </div>
@@ -391,7 +393,7 @@ const Dashboard = () => {
                   reloadBiz();
                   window.dispatchEvent(new CustomEvent("panel:refresh"));
                 }}
-                className="h-10 px-5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition shadow-sm"
+                className="cta-btn h-10 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold shadow-sm cursor-pointer"
               >
                 Refresh Invitations
               </button>
@@ -403,9 +405,9 @@ const Dashboard = () => {
             {/* HEADER SECTION (Welcome Title + Action CTAs)                             */}
             {/* ========================================================================= */}
             {!active && mode !== "employee" && (
-              <div className="p-5 sm:p-6 rounded-2xl bg-card border border-primary/30 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="p-5 sm:p-6 rounded-2xl premium-card card-glow-sky animate-enter flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="space-y-1 max-w-xl">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-bold">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 text-xs font-bold">
                     <span>Store Setup</span>
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-foreground">Welcome to your Store Workspace!</h3>
@@ -415,7 +417,7 @@ const Dashboard = () => {
                 </div>
                 <button
                   onClick={() => navigate("/setup/business")}
-                  className="h-10 px-5 rounded-xl bg-primary text-primary-foreground text-xs sm:text-sm font-bold inline-flex items-center gap-2 hover:bg-primary/90 transition shadow-sm whitespace-nowrap"
+                  className="cta-btn h-10 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-sm whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="h-4 w-4" /> Set Up Business
                 </button>
@@ -436,21 +438,21 @@ const Dashboard = () => {
               <div className="flex items-center gap-2 flex-wrap shrink-0">
                 <button
                   onClick={() => navigate("/dashboard/pos")}
-                  className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-primary text-primary-foreground text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 hover:bg-primary/90 transition shadow-md shadow-primary/20 whitespace-nowrap"
+                  className="cta-btn h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 shadow-md shadow-sky-500/25 whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="h-4 w-4 shrink-0" /> New Sale (POS)
                 </button>
                 {!isCashier && (
                   <button
                     onClick={() => navigate("/dashboard/inventory")}
-                    className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-card border border-border/80 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 hover:bg-muted transition whitespace-nowrap"
+                    className="cta-btn-outline h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer"
                   >
                     <Plus className="h-4 w-4 shrink-0" /> Add Product
                   </button>
                 )}
                 <button
                   onClick={() => navigate("/dashboard/reports")}
-                  className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-card border border-border/80 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 hover:bg-muted transition whitespace-nowrap"
+                  className="cta-btn-outline h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer"
                 >
                   <Clock className="h-4 w-4 shrink-0" /> Reports
                 </button>
@@ -465,6 +467,8 @@ const Dashboard = () => {
             label="TODAY SALES"
             value={money(kpis.todaySales)}
             iconClass="bg-blue-500/15 text-blue-500"
+            glow="card-glow-sky"
+            delay="stagger-1"
             icon={ShoppingCart}
             onClick={() => setActiveModalType("today_sales")}
           />
@@ -472,6 +476,8 @@ const Dashboard = () => {
             label="TODAY PROFIT"
             value={money(kpis.todayProfit)}
             iconClass="bg-emerald-500/15 text-emerald-500"
+            glow="card-glow-emerald"
+            delay="stagger-2"
             icon={TrendingUp}
             onClick={() => setActiveModalType("today_profit")}
           />
@@ -479,6 +485,8 @@ const Dashboard = () => {
             label="TOTAL REVENUE"
             value={money(kpis.totalRevenue)}
             iconClass="bg-purple-500/15 text-purple-500"
+            glow="card-glow-violet"
+            delay="stagger-3"
             icon={BarChart3}
             onClick={() => setActiveModalType("total_revenue")}
           />
@@ -486,6 +494,8 @@ const Dashboard = () => {
             label="TOTAL PRODUCTS"
             value={kpis.totalProducts.toLocaleString()}
             iconClass="bg-amber-500/15 text-amber-500"
+            glow="card-glow-amber"
+            delay="stagger-4"
             icon={Package}
             onClick={() => setActiveModalType("total_products")}
           />
@@ -499,6 +509,8 @@ const Dashboard = () => {
                 : "bg-emerald-500/15 text-emerald-500 font-bold"
             }
             iconClass="bg-rose-500/15 text-rose-500"
+            glow="card-glow-rose"
+            delay="stagger-5"
             icon={AlertTriangle}
             onClick={() => setActiveModalType("low_stock")}
           />
@@ -511,13 +523,13 @@ const Dashboard = () => {
           {/* Revenue Velocity Chart Card */}
           <div
             onClick={() => setActiveModalType("revenue_velocity")}
-            className="bg-card border border-border/80 rounded-2xl p-4 sm:p-6 min-w-0 overflow-hidden flex flex-col justify-between shadow-xs cursor-pointer hover:border-primary/40 transition-all group"
+            className="premium-card card-glow-indigo animate-enter p-4 sm:p-6 min-w-0 overflow-hidden flex flex-col justify-between cursor-pointer group"
             title="Click to view Revenue Velocity Breakdown"
           >
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4 min-w-0">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-base sm:text-lg truncate text-foreground group-hover:text-primary transition-colors">
+                  <h3 className="font-bold text-base sm:text-lg truncate text-foreground group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
                     Revenue Velocity
                   </h3>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground flex items-center gap-1">
@@ -623,10 +635,11 @@ const Dashboard = () => {
 
           {/* Right Column: Geflow Intelligence + Alerts */}
           <div className="space-y-4 min-w-0">
-            {/* Geflow Intelligence Banner */}
+            {/* Geflow Intelligence Banner (Strict AI Demo freeze: no float or hover shift) */}
             <div
+              data-ai-demo="true"
               onClick={() => setActiveModalType("geflow_intelligence")}
-              className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-sky-400 via-cyan-400 to-violet-400 text-white shadow-xl shadow-primary/20 min-w-0 overflow-hidden flex flex-col justify-between cursor-pointer hover:shadow-2xl transition-all"
+              className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-sky-500 via-cyan-500 to-indigo-600 text-white shadow-xl min-w-0 overflow-hidden flex flex-col justify-between cursor-pointer"
             >
               <div>
                 <div className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-widest bg-white/20 px-2.5 py-1 rounded-full whitespace-nowrap">
@@ -655,7 +668,7 @@ const Dashboard = () => {
                   e.stopPropagation();
                   setActiveModalType("geflow_intelligence");
                 }}
-                className="w-full mt-4 h-10 rounded-xl bg-white text-primary text-xs font-bold tracking-wider hover:bg-white/90 transition shadow-xs shrink-0 flex items-center justify-center gap-1.5"
+                className="w-full mt-4 h-10 rounded-xl bg-white text-sky-700 hover:bg-sky-50 text-xs font-extrabold tracking-wider transition shadow-sm shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {kpis.totalProducts === 0
                   ? "REVIEW INVENTORY RECOMMENDATIONS"
@@ -666,7 +679,7 @@ const Dashboard = () => {
             {/* Critical Alerts Box */}
             <div
               onClick={() => setActiveModalType("critical_alerts")}
-              className="bg-card border border-border/80 rounded-2xl p-4 sm:p-5 min-w-0 overflow-hidden shadow-xs cursor-pointer hover:border-amber-500/40 transition-all"
+              className="premium-card card-glow-amber animate-enter p-4 sm:p-5 min-w-0 overflow-hidden cursor-pointer"
             >
               <h3 className="font-bold text-sm sm:text-base mb-3 inline-flex items-center gap-2 truncate text-foreground">
                 <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />{" "}
@@ -706,7 +719,7 @@ const Dashboard = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-4 sm:gap-6 min-w-0">
           {/* Recent Operations */}
-          <div className="bg-card border border-border/80 rounded-2xl p-4 sm:p-6 min-w-0 overflow-hidden shadow-xs">
+          <div className="premium-card card-glow-sky animate-enter p-4 sm:p-6 min-w-0 overflow-hidden">
             <div className="flex items-center justify-between gap-3 mb-4 min-w-0">
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-base sm:text-lg truncate text-foreground">
@@ -719,7 +732,7 @@ const Dashboard = () => {
               <button
                 type="button"
                 onClick={() => setActiveModalType("recent_operations")}
-                className="h-8 sm:h-9 px-3 sm:px-4 rounded-xl border border-border/80 text-xs font-bold hover:bg-muted shrink-0 whitespace-nowrap"
+                className="cta-btn-outline h-8 sm:h-9 px-3 sm:px-4 rounded-xl border border-border/80 bg-card text-foreground text-xs font-bold shrink-0 whitespace-nowrap cursor-pointer"
               >
                 VIEW LEDGER
               </button>
@@ -783,7 +796,7 @@ const Dashboard = () => {
           </div>
 
           {/* Top Growth Items */}
-          <div className="bg-card border border-border/80 rounded-2xl p-4 sm:p-6 min-w-0 overflow-hidden flex flex-col justify-between shadow-xs">
+          <div className="premium-card card-glow-emerald animate-enter p-4 sm:p-6 min-w-0 overflow-hidden flex flex-col justify-between">
             <div>
               <h3 className="font-bold text-base sm:text-lg truncate text-foreground">
                 Top Growth Items
@@ -805,7 +818,7 @@ const Dashboard = () => {
                       key={item.name}
                       className="flex items-center gap-2.5 sm:gap-3 py-2 min-w-0"
                     >
-                      <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center font-bold text-xs shrink-0">
+                      <div className="h-7 w-7 sm:h-8 sm:w-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs shrink-0">
                         {i + 1}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -836,7 +849,7 @@ const Dashboard = () => {
               <button
                 type="button"
                 onClick={() => setActiveModalType("top_growth")}
-                className="w-full mt-4 h-9 sm:h-10 text-xs font-bold tracking-wider text-primary hover:underline truncate"
+                className="cta-btn-outline w-full mt-4 h-9 sm:h-10 rounded-xl border border-sky-500/25 text-xs font-bold tracking-wider text-sky-600 dark:text-sky-400 truncate cursor-pointer"
               >
                 FULL INVENTORY ANALYTICS →
               </button>
@@ -852,7 +865,7 @@ const Dashboard = () => {
               ? {
                   type: activeModalType,
                   businessName: active?.business_name || "Your Store",
-                  currency: active?.currency || "PKR",
+                  currency: active?.currency || moneyCurrency || "USD",
                   money,
                   kpis,
                   chart,

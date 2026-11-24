@@ -133,40 +133,39 @@ export class ProductAnalyzer {
             new Set([...suggestion.warnings, ...verification.critiqueNotes])
           );
         }
-        // Update field_confidence_details with verified outcomes
+        // Update field_confidence_details with verified outcomes (never promote empty fields)
         if (verification.fieldVerifications && suggestion.field_confidence_details) {
           Object.entries(verification.fieldVerifications).forEach(([fieldKey, vDetail]) => {
-            if (suggestion.field_confidence_details && suggestion.field_confidence_details[fieldKey]) {
-              if (vDetail.status === "verified") {
-                suggestion.field_confidence_details[fieldKey].validated = true;
-                suggestion.field_confidence_details[fieldKey].source = "verified";
-                suggestion.field_confidence_details[fieldKey].confidence_score = Math.max(
-                  suggestion.field_confidence_details[fieldKey].confidence_score,
-                  0.92
-                );
-                suggestion.field_confidence_details[fieldKey].confidence_level = "high";
-                suggestion.field_confidence_details[fieldKey].needs_review = false;
-              } else if (vDetail.status === "invalid" || vDetail.status === "conflicting") {
-                suggestion.field_confidence_details[fieldKey].validated = false;
-                suggestion.field_confidence_details[fieldKey].confidence_score = Math.min(
-                  suggestion.field_confidence_details[fieldKey].confidence_score,
-                  0.45
-                );
-                suggestion.field_confidence_details[fieldKey].confidence_level = "low";
-                suggestion.field_confidence_details[fieldKey].needs_review = true;
-                if (vDetail.reason) {
-                  suggestion.field_confidence_details[fieldKey].reason = vDetail.reason;
-                }
-              } else if (vDetail.status === "uncertain") {
-                suggestion.field_confidence_details[fieldKey].needs_review = true;
-                suggestion.field_confidence_details[fieldKey].confidence_score = Math.min(
-                  suggestion.field_confidence_details[fieldKey].confidence_score,
-                  0.58
-                );
-                suggestion.field_confidence_details[fieldKey].confidence_level = "low";
-                if (vDetail.reason) {
-                  suggestion.field_confidence_details[fieldKey].reason = vDetail.reason;
-                }
+            const detail = suggestion.field_confidence_details?.[fieldKey];
+            if (!detail) return;
+            const hasVal =
+              detail.value !== null &&
+              detail.value !== undefined &&
+              (typeof detail.value !== "string" || detail.value.trim().length > 0);
+            if (!hasVal) {
+              delete suggestion.field_confidence_details![fieldKey];
+              return;
+            }
+            if (vDetail.status === "verified") {
+              detail.validated = true;
+              detail.source = "verified";
+              detail.confidence_score = Math.max(detail.confidence_score, 0.92);
+              detail.confidence_level = "high";
+              detail.needs_review = false;
+            } else if (vDetail.status === "invalid" || vDetail.status === "conflicting") {
+              detail.validated = false;
+              detail.confidence_score = Math.min(detail.confidence_score, 0.45);
+              detail.confidence_level = "low";
+              detail.needs_review = true;
+              if (vDetail.reason) {
+                detail.reason = vDetail.reason;
+              }
+            } else if (vDetail.status === "uncertain") {
+              detail.needs_review = true;
+              detail.confidence_score = Math.min(detail.confidence_score, 0.58);
+              detail.confidence_level = "low";
+              if (vDetail.reason) {
+                detail.reason = vDetail.reason;
               }
             }
           });

@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/accordion";
 import {
   Building2, PackagePlus, ShoppingCart, BarChart3,
-  Boxes, Zap, Users, ShieldCheck, FileBarChart, Headphones,
+  Boxes, Zap, Users, ShieldCheck, FileBarChart, Headphones, ArrowRight,
 } from "lucide-react";
 
 const steps = [
@@ -34,6 +34,9 @@ const faqs = [
   { q: "Is my data secure?", a: "All data is encrypted in transit and at rest, with automated daily backups and enterprise-grade cloud infrastructure." },
 ];
 
+const STEP_GLOWS = ["card-glow-sky", "card-glow-emerald", "card-glow-violet", "card-glow-indigo"];
+const FEATURE_GLOWS = ["card-glow-sky", "card-glow-amber", "card-glow-violet", "card-glow-emerald", "card-glow-indigo", "card-glow-rose"];
+
 const HowItWorks = () => {
   const [openItem, setOpenItem] = useState<string>("item-0");
 
@@ -41,15 +44,17 @@ const HowItWorks = () => {
     <Layout>
       {/* Hero */}
       <section className="py-20 bg-muted/30">
-        <div className="container mx-auto px-4 text-center max-w-3xl">
+        <div className="container mx-auto px-4 text-center max-w-3xl animate-enter">
           <h1 className="text-4xl md:text-5xl font-display font-bold mb-4">
             How <span className="text-gradient">GeFlow</span> Works
           </h1>
           <p className="text-muted-foreground mb-8">
             A simple step-by-step guide to transforming your business operations in minutes.
           </p>
-          <Button size="lg" className="cta-btn bg-primary text-primary-foreground rounded-full px-8" asChild>
-            <Link to="/signup">Start Free Trial</Link>
+          <Button size="lg" className="cta-btn rounded-full px-8 shadow-lg shadow-sky-500/25 gap-2" asChild>
+            <Link to="/signup">
+              Start Free Trial <ArrowRight size={16} />
+            </Link>
           </Button>
         </div>
       </section>
@@ -59,9 +64,9 @@ const HowItWorks = () => {
         <div className="container mx-auto px-4 max-w-4xl">
           <div className="grid sm:grid-cols-2 gap-6">
             {steps.map((s, i) => (
-              <div key={s.title} className="glass-card p-7 hover:border-primary/40 hover:-translate-y-1 transition-all duration-300">
-                <div className="h-11 w-11 rounded-lg bg-primary/10 flex items-center justify-center mb-5">
-                  <s.icon className="h-5 w-5 text-primary" />
+              <div key={s.title} className={`group premium-card ${STEP_GLOWS[i % STEP_GLOWS.length]} p-7 animate-enter stagger-${(i % 4) + 1}`}>
+                <div className="h-11 w-11 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mb-5 group-hover:bg-sky-500 group-hover:text-white group-hover:scale-110 group-hover:shadow-md group-hover:shadow-sky-500/30 transition-all duration-300">
+                  <s.icon className="h-5 w-5" />
                 </div>
                 <h3 className="font-bold text-lg mb-2">{i + 1}. {s.title}</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">{s.desc}</p>
@@ -81,10 +86,10 @@ const HowItWorks = () => {
             </p>
           </div>
           <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-5">
-            {features.map((f) => (
-              <div key={f.title} className="glass-card p-6 text-center hover:border-primary/40 hover:-translate-y-1 transition-all duration-300">
-                <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center mx-auto mb-3">
-                  <f.icon className="h-4 w-4 text-primary" />
+            {features.map((f, idx) => (
+              <div key={f.title} className={`group glass-card ${FEATURE_GLOWS[idx % FEATURE_GLOWS.length]} p-6 text-center animate-enter stagger-${(idx % 6) + 1}`}>
+                <div className="h-11 w-11 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mx-auto mb-3 group-hover:bg-sky-500 group-hover:text-white group-hover:scale-110 group-hover:shadow-md group-hover:shadow-sky-500/30 transition-all duration-300">
+                  <f.icon className="h-5 w-5" />
                 </div>
                 <h4 className="font-semibold text-sm mb-1.5">{f.title}</h4>
                 <p className="text-xs text-muted-foreground">{f.desc}</p>
@@ -103,7 +108,7 @@ const HowItWorks = () => {
           </div>
           <Accordion type="single" collapsible value={openItem} onValueChange={setOpenItem} className="space-y-3">
             {faqs.map((f, i) => (
-              <AccordionItem key={i} value={`item-${i}`} className="glass-card px-5 border">
+              <AccordionItem key={i} value={`item-${i}`} className="glass-card card-glow-sky px-5 border">
                 <AccordionTrigger className="text-sm font-semibold hover:no-underline">{f.q}</AccordionTrigger>
                 <AccordionContent className="text-sm text-muted-foreground">{f.a}</AccordionContent>
               </AccordionItem>
@@ -115,15 +120,17 @@ const HowItWorks = () => {
       {/* CTA Banner */}
       <section className="py-12">
         <div className="container mx-auto px-4">
-          <div className="relative overflow-hidden rounded-3xl p-12 md:p-16 text-center border border-primary/20 bg-gradient-to-br from-primary/15 via-secondary/15 to-primary/10 dark:from-primary/10 dark:via-secondary/10 dark:to-card dark:border-border/80 shadow-xl">
+          <div className="premium-card card-glow-multi relative overflow-hidden rounded-3xl p-12 md:p-16 text-center border border-sky-500/25 bg-gradient-to-br from-sky-500/15 via-violet-500/12 to-sky-500/10 dark:from-sky-500/10 dark:via-violet-500/10 dark:to-card dark:border-border/80 shadow-xl">
             <h2 className="text-3xl md:text-4xl font-display font-bold text-foreground mb-3">
               Ready to Scale Your Business?
             </h2>
             <p className="text-muted-foreground mb-7 max-w-md mx-auto text-base">
               Join thousands of business owners simplifying their operations with GeFlow.
             </p>
-            <Button size="lg" className="cta-btn bg-primary text-primary-foreground hover:bg-primary/90 font-semibold px-8 rounded-full shadow-lg shadow-primary/25" asChild>
-              <Link to="/signup">Get Started Free</Link>
+            <Button size="lg" className="cta-btn font-semibold px-8 rounded-full shadow-lg shadow-sky-500/25 gap-2" asChild>
+              <Link to="/signup">
+                Get Started Free <ArrowRight size={16} />
+              </Link>
             </Button>
           </div>
         </div>

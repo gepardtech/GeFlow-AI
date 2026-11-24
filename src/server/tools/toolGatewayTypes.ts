@@ -51,8 +51,8 @@ export interface ToolDefinition {
   tool_id: string;
   tool_name: string;
   description: string;
-  category: "inventory" | "pos" | "returns" | "reports" | "analytics" | "system";
-  module_id: "inventory" | "pos" | "returns" | "reports" | "analytics" | "system";
+  category: "inventory" | "pos" | "returns" | "reports" | "analytics" | "referrals" | "system";
+  module_id: "inventory" | "pos" | "returns" | "reports" | "analytics" | "referrals" | "system";
   version: string;
   status: ToolLifecycleStatus;
   operation_type: ToolOperationType;

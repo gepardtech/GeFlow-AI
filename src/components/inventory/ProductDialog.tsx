@@ -172,17 +172,19 @@ const FieldLabel: React.FC<{
   required?: boolean;
   aiInfo?: FieldAIStatusInfo;
   aiStatus?: AIFieldStatus;
+  value?: unknown;
   suggestedValue?: string | number | null;
   onApplySuggestion?: (val: any) => void;
   htmlFor?: string;
-}> = ({ children, required, aiInfo, aiStatus, suggestedValue, onApplySuggestion, htmlFor }) => (
-  <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+  className?: string;
+}> = ({ children, required, aiInfo, aiStatus, value, suggestedValue, onApplySuggestion, htmlFor, className = "" }) => (
+  <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5 ${className}`}>
     <label
       htmlFor={htmlFor}
-      className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase flex items-center gap-1 cursor-pointer"
+      className="min-w-0 text-[11px] font-bold tracking-wider text-muted-foreground uppercase flex items-center gap-1 cursor-pointer leading-tight break-words"
     >
-      {children}
-      {required && <span className="text-destructive font-black">*</span>}
+      <span className="min-w-0 break-words">{children}</span>
+      {required && <span className="text-destructive font-black shrink-0">*</span>}
     </label>
     {(aiInfo || (aiStatus && aiStatus !== "none")) && (
       <AIFieldStatusBadge
@@ -191,6 +193,7 @@ const FieldLabel: React.FC<{
         confidenceScore={aiInfo?.confidenceScore}
         source={aiInfo?.source}
         detail={aiInfo?.detail}
+        value={value}
         reason={aiInfo?.reason}
         suggestedValue={aiInfo?.suggested ?? suggestedValue}
         onApplySuggestion={onApplySuggestion}
@@ -560,7 +563,7 @@ const ProductDialog = ({
     onOpenChange(false);
   };
 
-  const set = (k: keyof typeof emptyForm, v: string) => {
+  const set = <K extends keyof typeof emptyForm>(k: K, v: (typeof emptyForm)[K]) => {
     setForm((f) => {
       const next = { ...f, [k]: v };
       // When primary category changes, reset subcategory
@@ -570,11 +573,14 @@ const ProductDialog = ({
       return next;
     });
 
-    // Clear AI indicator when user manually alters a field
-    if (fieldAIStatuses[k]) {
+    // Clear AI indicator when user manually alters or clears a field
+    if (fieldAIStatuses[k] || (k === "category_id" && fieldAIStatuses.subcategory_id)) {
       setFieldAIStatuses((prev) => {
         const next = { ...prev };
         delete next[k];
+        if (k === "category_id") {
+          delete next.subcategory_id;
+        }
         return next;
       });
     }
@@ -649,162 +655,215 @@ const ProductDialog = ({
       pricing: false,
     }
   ) => {
-    setForm((prev) => {
-      const next = { ...prev };
-      if (appliedFields.product_name && s.identification?.product_name) {
-        next.name = s.identification.product_name;
-      }
-      if (s.identification?.description) {
-        next.description = s.identification.description;
-      } else if (appliedFields.strength || appliedFields.packaging) {
-        const specParts: string[] = [];
-        if (appliedFields.strength && s.attributes?.strength) {
-          specParts.push(`Strength: ${s.attributes.strength}`);
-        }
-        if (appliedFields.packaging && s.attributes?.metadata?.packaging_type) {
-          const pkg = s.attributes.metadata.packaging_type;
-          const units = s.attributes.metadata.pack_size || s.uom?.pack_size;
-          specParts.push(`Packaging: ${pkg}${units ? ` (${units}s)` : ""}`);
-        }
-        if (specParts.length > 0) {
-          if (!next.description) {
-            next.description = specParts.join(" • ");
-          } else if (!next.description.includes(specParts[0])) {
-            next.description = `${next.description}\n${specParts.join(" • ")}`;
-          }
-        }
-      }
-      if (appliedFields.category) {
-        if (s.classification?.primary_category_id) {
-          next.category_id = s.classification.primary_category_id;
-        } else if (parents.length > 0 && !next.category_id) {
-          const matched = parents.find((p) =>
-            s.identification?.product_name?.toLowerCase().includes(p.name.toLowerCase()) ||
-            p.name.toLowerCase().includes(s.identification?.product_type?.toLowerCase() || "")
-          ) || parents[0];
-          if (matched) {
-            next.category_id = matched.id;
-          }
-        }
-      }
-      if (appliedFields.subcategory && s.classification?.subcategory_id) {
-        next.subcategory_id = s.classification.subcategory_id;
-      }
-      if (appliedFields.uom && s.uom?.stock_unit) {
-        const uomRaw = s.uom.stock_unit.toLowerCase();
-        next.uom = uomRaw;
-        next.base_unit = s.uom.base_unit || (uomRaw === "pizza" ? "piece" : getDefaultBaseUnit(uomRaw, industryType));
-      }
-      if (s.uom?.pack_size && s.uom.pack_size > 0) {
-        next.units_per_uom = String(s.uom.pack_size);
-        next.measurement_scale = String(s.uom.pack_size);
-      }
-      if (s.identification?.barcode) {
-        next.barcode = s.identification.barcode;
-      }
-      if (
-        appliedFields.pricing &&
-        s.extracted_business_data?.purchase_cost !== null &&
-        s.extracted_business_data?.purchase_cost !== undefined
-      ) {
-        next.purchase_cost = String(s.extracted_business_data.purchase_cost);
-      }
-      if (
-        appliedFields.pricing &&
-        s.extracted_business_data?.retail_price !== null &&
-        s.extracted_business_data?.retail_price !== undefined
-      ) {
-        next.retail_price = String(s.extracted_business_data.retail_price);
-      }
-      if (
-        s.extracted_business_data?.stock_units !== null &&
-        s.extracted_business_data?.stock_units !== undefined
-      ) {
-        const uomUnits = Number(next.units_per_uom) || 1;
-        const boxes = String(s.extracted_business_data.stock_units);
-        next.opening_stock_boxes = boxes;
-        next.pack_qty = boxes;
-        next.stock_units = String(Math.round(Number(boxes) * uomUnits));
-      }
-      if (s.extracted_business_data?.min_stock_alert !== null && s.extracted_business_data?.min_stock_alert !== undefined) {
-        next.min_stock_alert = String(s.extracted_business_data.min_stock_alert);
-      }
-      return next;
-    });
+    const hasNonEmptyVal = (val: unknown): boolean => {
+      if (val === null || val === undefined) return false;
+      if (typeof val === "string") return val.trim().length > 0;
+      if (typeof val === "number") return !Number.isNaN(val);
+      return Boolean(val);
+    };
 
-    // Set field AI status and confidence indicators (Phase 10)
+    const isValidConfLevel = (lvl: unknown): lvl is ConfidenceLevel =>
+      lvl === "high" || lvl === "medium" || lvl === "low";
+
+    const next = { ...form };
+
+    if (appliedFields.product_name && s.identification?.product_name) {
+      next.name = s.identification.product_name;
+    }
+
+    if (s.identification?.description) {
+      next.description = s.identification.description;
+    } else if (appliedFields.strength || appliedFields.packaging) {
+      const specParts: string[] = [];
+      if (appliedFields.strength && s.attributes?.strength) {
+        specParts.push(`Strength: ${s.attributes.strength}`);
+      }
+      if (appliedFields.packaging && s.attributes?.metadata?.packaging_type) {
+        const pkg = s.attributes.metadata.packaging_type;
+        const units = s.attributes.metadata.pack_size || s.uom?.pack_size;
+        specParts.push(`Packaging: ${pkg}${units ? ` (${units}s)` : ""}`);
+      }
+      if (specParts.length > 0) {
+        if (!next.description) {
+          next.description = specParts.join(" • ");
+        } else if (!next.description.includes(specParts[0])) {
+          next.description = `${next.description}\n${specParts.join(" • ")}`;
+        }
+      }
+    }
+
+    if (appliedFields.category) {
+      const prevCategoryId = next.category_id;
+      if (s.classification?.primary_category_id) {
+        next.category_id = s.classification.primary_category_id;
+      } else if (parents.length > 0 && !next.category_id) {
+        const matched =
+          parents.find(
+            (p) =>
+              s.identification?.product_name?.toLowerCase().includes(p.name.toLowerCase()) ||
+              p.name.toLowerCase().includes(s.identification?.product_type?.toLowerCase() || "")
+          ) || parents[0];
+        if (matched) {
+          next.category_id = matched.id;
+        }
+      }
+      if (prevCategoryId !== next.category_id && !s.classification?.subcategory_id) {
+        next.subcategory_id = "";
+      }
+    }
+
+    if (appliedFields.subcategory) {
+      if (s.classification?.subcategory_id) {
+        next.subcategory_id = s.classification.subcategory_id;
+      } else {
+        next.subcategory_id = "";
+      }
+    }
+
+    if (appliedFields.uom && s.uom?.stock_unit) {
+      const uomRaw = s.uom.stock_unit.toLowerCase();
+      next.uom = uomRaw;
+      next.base_unit = s.uom.base_unit || (uomRaw === "pizza" ? "piece" : getDefaultBaseUnit(uomRaw, industryType));
+    }
+
+    if (s.uom?.pack_size && s.uom.pack_size > 0) {
+      next.units_per_uom = String(s.uom.pack_size);
+      next.measurement_scale = String(s.uom.pack_size);
+    }
+
+    if (s.identification?.barcode) {
+      next.barcode = s.identification.barcode;
+    }
+
+    if (
+      appliedFields.pricing &&
+      s.extracted_business_data?.purchase_cost !== null &&
+      s.extracted_business_data?.purchase_cost !== undefined
+    ) {
+      next.purchase_cost = String(s.extracted_business_data.purchase_cost);
+    }
+
+    if (
+      appliedFields.pricing &&
+      s.extracted_business_data?.retail_price !== null &&
+      s.extracted_business_data?.retail_price !== undefined
+    ) {
+      next.retail_price = String(s.extracted_business_data.retail_price);
+    }
+
+    if (
+      s.extracted_business_data?.stock_units !== null &&
+      s.extracted_business_data?.stock_units !== undefined
+    ) {
+      const uomUnits = Number(next.units_per_uom) || 1;
+      const boxes = String(s.extracted_business_data.stock_units);
+      next.opening_stock_boxes = boxes;
+      next.pack_qty = boxes;
+      next.stock_units = String(Math.round(Number(boxes) * uomUnits));
+    }
+
+    if (s.extracted_business_data?.min_stock_alert !== null && s.extracted_business_data?.min_stock_alert !== undefined) {
+      next.min_stock_alert = String(s.extracted_business_data.min_stock_alert);
+    }
+
+    setForm(next);
+
+    // Build per-field AI status strictly from populated values and valid per-field confidence metadata
     const confDetails = s.field_confidence_details || {};
     const newStatuses: Record<string, FieldAIStatusInfo> = {};
 
-    if (appliedFields.product_name && s.identification?.product_name) {
-      const d = confDetails["product_name"];
-      newStatuses.name = {
+    const resolveFieldStatus = (
+      fieldKey: string,
+      populatedValue: unknown
+    ): FieldAIStatusInfo | null => {
+      if (!hasNonEmptyVal(populatedValue)) return null;
+      const d = confDetails[fieldKey];
+      if (!d) return null;
+      if (d.source === "user") {
+        return {
+          detail: d,
+          confidenceLevel: isValidConfLevel(d.confidence_level) ? d.confidence_level : undefined,
+          confidenceScore: typeof d.confidence_score === "number" ? d.confidence_score : undefined,
+          source: "user",
+          reason: d.reason,
+        };
+      }
+      if (!isValidConfLevel(d.confidence_level)) return null;
+      if (d.value !== undefined && !hasNonEmptyVal(d.value)) return null;
+      return {
         detail: d,
-        confidenceLevel: d?.confidence_level || (s.overall_confidence >= 0.85 ? "high" : "medium"),
-        confidenceScore: d?.confidence_score ?? s.overall_confidence,
-        source: d?.source || "ai",
-        reason: d?.reason,
+        confidenceLevel: d.confidence_level,
+        confidenceScore: typeof d.confidence_score === "number" && Number.isFinite(d.confidence_score) ? d.confidence_score : undefined,
+        source: d.source || "ai",
+        reason: d.reason,
       };
+    };
+
+    if (appliedFields.product_name && hasNonEmptyVal(next.name)) {
+      const statusInfo = resolveFieldStatus("product_name", next.name);
+      if (statusInfo) newStatuses.name = statusInfo;
     }
-    if (s.identification?.description || s.attributes?.strength || s.attributes?.metadata?.packaging_type) {
-      const d = confDetails["description"] || confDetails["strength"];
-      newStatuses.description = {
-        detail: d,
-        confidenceLevel: d?.confidence_level || "high",
-        confidenceScore: d?.confidence_score ?? 0.88,
-        source: d?.source || "ai",
-        reason: d?.reason || "Formulated from product specifications and packaging analysis",
-      };
+
+    if (hasNonEmptyVal(next.description) && hasNonEmptyVal(s.identification?.description)) {
+      const statusInfo = resolveFieldStatus("description", next.description);
+      if (statusInfo) newStatuses.description = statusInfo;
     }
-    if (appliedFields.category && s.classification?.primary_category_id) {
-      const d = confDetails["primary_category"];
-      newStatuses.category_id = {
-        detail: d,
-        confidenceLevel: d?.confidence_level || "high",
-        confidenceScore: d?.confidence_score ?? 0.9,
-        source: d?.source || "ai",
-        reason: d?.reason,
-      };
+
+    if (appliedFields.category && hasNonEmptyVal(next.category_id) && hasNonEmptyVal(s.classification?.primary_category_id)) {
+      const statusInfo = resolveFieldStatus("primary_category", next.category_id);
+      if (statusInfo) newStatuses.category_id = statusInfo;
     }
-    if (appliedFields.subcategory && s.classification?.subcategory_id) {
-      const d = confDetails["subcategory"];
-      newStatuses.subcategory_id = {
-        detail: d,
-        confidenceLevel: d?.confidence_level || "high",
-        confidenceScore: d?.confidence_score ?? 0.85,
-        source: d?.source || "ai",
-        reason: d?.reason,
-      };
+
+    if (appliedFields.subcategory && hasNonEmptyVal(next.subcategory_id) && hasNonEmptyVal(s.classification?.subcategory_id)) {
+      const statusInfo = resolveFieldStatus("subcategory", next.subcategory_id);
+      if (statusInfo) newStatuses.subcategory_id = statusInfo;
     }
-    if (appliedFields.uom && s.uom?.stock_unit) {
-      const d = confDetails["stock_unit"];
-      newStatuses.uom = {
-        detail: d,
-        confidenceLevel: d?.confidence_level || "high",
-        confidenceScore: d?.confidence_score ?? 0.9,
-        source: d?.source || "ai",
-        reason: d?.reason,
-      };
+
+    if (appliedFields.uom && hasNonEmptyVal(next.uom) && hasNonEmptyVal(s.uom?.stock_unit)) {
+      const statusInfo = resolveFieldStatus("stock_unit", next.uom);
+      if (statusInfo) newStatuses.uom = statusInfo;
     }
-    if (appliedFields.pricing && s.extracted_business_data?.retail_price) {
-      const d = confDetails["retail_price"];
-      newStatuses.retail_price = {
-        detail: d,
-        confidenceLevel: d?.confidence_level || "medium",
-        confidenceScore: d?.confidence_score ?? 0.7,
-        source: d?.source || "user",
-        reason: d?.reason || "Extracted from explicit user query text",
-      };
+
+    if (appliedFields.pricing && hasNonEmptyVal(next.retail_price) && s.extracted_business_data?.retail_price != null) {
+      const d = confDetails["retail_price"] || confDetails["pricing"];
+      if (s.extracted_business_data?.user_supplied) {
+        newStatuses.retail_price = {
+          detail: d,
+          confidenceLevel: isValidConfLevel(d?.confidence_level) ? d.confidence_level : undefined,
+          confidenceScore: typeof d?.confidence_score === "number" ? d.confidence_score : undefined,
+          source: "user",
+          reason: d?.reason || "Extracted from explicit user query text",
+        };
+      } else if (d && isValidConfLevel(d.confidence_level) && hasNonEmptyVal(d.value)) {
+        newStatuses.retail_price = {
+          detail: d,
+          confidenceLevel: d.confidence_level,
+          confidenceScore: typeof d.confidence_score === "number" ? d.confidence_score : undefined,
+          source: d.source || "ai",
+          reason: d.reason,
+        };
+      }
     }
-    if (appliedFields.pricing && s.extracted_business_data?.purchase_cost) {
-      const d = confDetails["purchase_cost"];
-      newStatuses.purchase_cost = {
-        detail: d,
-        confidenceLevel: d?.confidence_level || "medium",
-        confidenceScore: d?.confidence_score ?? 0.7,
-        source: d?.source || "user",
-        reason: d?.reason || "Extracted from explicit user query text",
-      };
+
+    if (appliedFields.pricing && hasNonEmptyVal(next.purchase_cost) && s.extracted_business_data?.purchase_cost != null) {
+      const d = confDetails["purchase_cost"] || confDetails["pricing"];
+      if (s.extracted_business_data?.user_supplied) {
+        newStatuses.purchase_cost = {
+          detail: d,
+          confidenceLevel: isValidConfLevel(d?.confidence_level) ? d.confidence_level : undefined,
+          confidenceScore: typeof d?.confidence_score === "number" ? d.confidence_score : undefined,
+          source: "user",
+          reason: d?.reason || "Extracted from explicit user query text",
+        };
+      } else if (d && isValidConfLevel(d.confidence_level) && hasNonEmptyVal(d.value)) {
+        newStatuses.purchase_cost = {
+          detail: d,
+          confidenceLevel: d.confidence_level,
+          confidenceScore: typeof d.confidence_score === "number" ? d.confidence_score : undefined,
+          source: d.source || "ai",
+          reason: d.reason,
+        };
+      }
     }
 
     setFieldAIStatuses(newStatuses);
@@ -1299,8 +1358,8 @@ const ProductDialog = ({
 
         {/* Scrollable Form Body */}
         <div className="overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-6 flex-1">
-          {/* SECTION 6 (Optional Top Placement): AI Product Intelligence */}
-          <div className="rounded-xl sm:rounded-2xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-3.5 transition-all">
+          {/* SECTION 6 (Optional Top Placement): AI Product Intelligence (Strict AI Demo freeze) */}
+          <div data-ai-demo="true" className="rounded-xl sm:rounded-2xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
                 <div className="h-6 w-6 sm:h-7 sm:w-7 rounded-lg bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
@@ -1350,7 +1409,7 @@ const ProductDialog = ({
             </div>
 
             {showAIAssistant && (
-              <div className="mt-3 pt-3 border-t border-sky-500/20 animate-in fade-in-50 duration-200">
+              <div className="mt-3 pt-3 border-t border-sky-500/20">
                 <AIProductIntelligenceAssistant
                   ref={aiAssistantRef}
                   categoryContext={categoryContext}
@@ -1381,6 +1440,7 @@ const ProductDialog = ({
                   htmlFor="product-name-input"
                   required
                   aiInfo={fieldAIStatuses.name}
+                  value={form.name}
                   suggestedValue={fieldAIStatuses.name?.suggested}
                   onApplySuggestion={(val) => set("name", String(val))}
                 >
@@ -1425,14 +1485,14 @@ const ProductDialog = ({
               </div>
 
               <div>
-                <div className="flex items-center justify-between gap-1 mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <FieldLabel htmlFor="product-sku-input" className="mb-0">
                     Internal SKU (Auto/Custom)
                   </FieldLabel>
                   <button
                     type="button"
                     onClick={() => generateAutoSku()}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 bg-sky-500/10 hover:bg-sky-500/20 px-2 py-0.5 rounded-md border border-sky-500/20 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 bg-sky-500/10 hover:bg-sky-500/20 px-2 py-0.5 rounded-md border border-sky-500/20 transition cursor-pointer shrink-0"
                   >
                     ⚡ Generate SKU
                   </button>
@@ -1453,6 +1513,7 @@ const ProductDialog = ({
               <FieldLabel
                 htmlFor="product-metadata-input"
                 aiInfo={fieldAIStatuses.description}
+                value={form.description}
                 suggestedValue={fieldAIStatuses.description?.suggested}
                 onApplySuggestion={(val) => set("description", String(val))}
               >
@@ -1484,6 +1545,7 @@ const ProductDialog = ({
                 <FieldLabel
                   required
                   aiInfo={fieldAIStatuses.category_id}
+                  value={form.category_id}
                   suggestedValue={fieldAIStatuses.category_id?.suggested}
                   onApplySuggestion={(val) => set("category_id", String(val))}
                 >
@@ -1532,6 +1594,7 @@ const ProductDialog = ({
               <div>
                 <FieldLabel
                   aiInfo={fieldAIStatuses.subcategory_id}
+                  value={form.subcategory_id}
                   suggestedValue={fieldAIStatuses.subcategory_id?.suggested}
                   onApplySuggestion={(val) => set("subcategory_id", String(val))}
                 >
@@ -1682,6 +1745,7 @@ const ProductDialog = ({
                   <FieldLabel
                     htmlFor="purchase-cost-input"
                     aiInfo={fieldAIStatuses.purchase_cost}
+                    value={form.purchase_cost}
                     suggestedValue={fieldAIStatuses.purchase_cost?.suggested}
                     onApplySuggestion={(val) => set("purchase_cost", String(val))}
                   >
@@ -1717,6 +1781,7 @@ const ProductDialog = ({
                     htmlFor="retail-price-input"
                     required={!(variationsConfig.product_type === "variable" && variationsConfig.variants.length > 0 && variationsConfig.variants.some((v) => Number(v.retail_price) > 0))}
                     aiInfo={fieldAIStatuses.retail_price}
+                    value={form.retail_price}
                     suggestedValue={fieldAIStatuses.retail_price?.suggested}
                     onApplySuggestion={(val) => set("retail_price", String(val))}
                   >
@@ -1790,7 +1855,7 @@ const ProductDialog = ({
             </div>
 
             {/* Packaging, UoM & Stock Conversion Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-muted/40 border border-border/80 space-y-4">
+            <div className="p-4 sm:p-5 glass-card card-glow-sky bg-muted/40 space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <Layers className="w-4 h-4 text-sky-500" />
@@ -1804,7 +1869,12 @@ const ProductDialog = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 {/* 1. Selling Unit (UoM) */}
                 <div>
-                  <FieldLabel htmlFor="uom-scale-type-select" required>
+                  <FieldLabel
+                    htmlFor="uom-scale-type-select"
+                    required
+                    aiInfo={fieldAIStatuses.uom}
+                    value={form.uom}
+                  >
                     Selling Unit (UoM)
                   </FieldLabel>
                   <Select
@@ -2127,12 +2197,12 @@ const ProductDialog = ({
                 {images.map((url, i) => (
                   <div
                     key={i}
-                    className="relative h-16 w-16 sm:h-20 sm:w-20 rounded-xl overflow-hidden border border-border group bg-muted/30"
+                    className="relative h-16 w-16 sm:h-20 sm:w-20 rounded-xl overflow-hidden border border-sky-500/25 shadow-sm shadow-sky-500/15 card-glow-sky group bg-muted/30"
                   >
                     <img
                       src={url}
                       alt={`asset ${i + 1}`}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-cover animate-float-soft"
                     />
                     <button
                       type="button"
@@ -2149,7 +2219,7 @@ const ProductDialog = ({
                     type="button"
                     onClick={() => fileRef.current?.click()}
                     disabled={uploading}
-                    className="h-16 w-16 sm:h-20 sm:w-20 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-1 text-muted-foreground hover:border-sky-400 hover:text-sky-500 transition bg-card/40"
+                    className="cta-btn-outline h-16 w-16 sm:h-20 sm:w-20 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-1 text-muted-foreground hover:border-sky-400 hover:text-sky-500 bg-card/40 cursor-pointer"
                   >
                     {uploading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -2172,7 +2242,7 @@ const ProductDialog = ({
               icon={ShieldCheck}
             />
 
-            <div className="rounded-xl sm:rounded-2xl border border-border bg-card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
+            <div className="premium-card card-glow-emerald p-3 sm:p-4 space-y-2.5 sm:space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 text-xs">
                 <div>
                   <span className="text-[9px] sm:text-[10px] uppercase font-bold text-muted-foreground block">
@@ -2266,7 +2336,7 @@ const ProductDialog = ({
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="h-10 sm:h-11 px-4 sm:px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 flex-1 sm:flex-initial justify-center"
+            className="cta-btn h-10 sm:h-11 px-4 sm:px-6 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 font-bold text-xs sm:text-sm shadow-md flex items-center gap-2 flex-1 sm:flex-initial justify-center"
           >
             {saving ? (
               <>

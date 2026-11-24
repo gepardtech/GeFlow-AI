@@ -603,10 +603,9 @@ export class TeamService {
 
     const matchesFilter = (itemBiz?: string, itemOwner?: string) => {
       if (!businessId && !ownerId) return true;
-      if (businessId && itemBiz && (itemBiz === businessId || itemBiz.includes(businessId) || businessId.includes(itemBiz))) return true;
-      if (ownerId && itemOwner && (itemOwner === ownerId || itemOwner.includes(ownerId) || ownerId.includes(itemOwner))) return true;
-      if (businessId && businessId.startsWith("biz_") && itemOwner && businessId.includes(itemOwner)) return true;
-      if (itemBiz && itemBiz.startsWith("biz_") && ownerId && itemBiz.includes(ownerId)) return true;
+      if (businessId && itemBiz && itemBiz === businessId) return true;
+      if (!businessId && ownerId && itemOwner && itemOwner === ownerId) return true;
+      if (businessId && ownerId && itemOwner === ownerId && !itemBiz) return true;
       return false;
     };
 
@@ -797,12 +796,12 @@ export class TeamService {
     const removedUserId = this.store.memberships.find(m => m.id === memberId || m.userId === memberId)?.userId;
 
     this.store.memberships = this.store.memberships.filter((m) => {
-      const bizMatch = !businessId || m.businessId === businessId || (ownerId && m.ownerId === ownerId) || (businessId && (m.businessId.includes(businessId) || businessId.includes(m.businessId)));
+      const bizMatch = (businessId && m.businessId === businessId) || (!businessId && ownerId && m.ownerId === ownerId);
       const idMatch = m.id === memberId || m.userId === memberId || (cleanMemId && m.userEmail.toLowerCase() === cleanMemId);
       return !(bizMatch && idMatch);
     });
     this.store.invitations = this.store.invitations.filter((i) => {
-      const bizMatch = !businessId || i.businessId === businessId || (ownerId && i.ownerId === ownerId) || (businessId && (i.businessId.includes(businessId) || businessId.includes(i.businessId)));
+      const bizMatch = (businessId && i.businessId === businessId) || (!businessId && ownerId && i.ownerId === ownerId);
       const idMatch = i.id === memberId || i.inviteeUserId === memberId || (cleanMemId && i.inviteeEmail.toLowerCase() === cleanMemId);
       return !(bizMatch && idMatch);
     });
@@ -825,7 +824,7 @@ export class TeamService {
     const cleanMemId = memberId?.trim().toLowerCase();
     const mem = this.store.memberships.find(
       (m) =>
-        (!businessId || m.businessId === businessId || (ownerId && m.ownerId === ownerId) || (businessId && (m.businessId.includes(businessId) || businessId.includes(m.businessId)))) &&
+        ((businessId && m.businessId === businessId) || (!businessId && ownerId && m.ownerId === ownerId)) &&
         (m.id === memberId || m.userId === memberId || (cleanMemId && m.userEmail.toLowerCase() === cleanMemId))
     );
     if (mem) {
@@ -850,7 +849,7 @@ export class TeamService {
     const cleanMemId = memberId?.trim().toLowerCase();
     const mem = this.store.memberships.find(
       (m) =>
-        (!businessId || m.businessId === businessId || (ownerId && m.ownerId === ownerId) || (businessId && (m.businessId.includes(businessId) || businessId.includes(m.businessId)))) &&
+        ((businessId && m.businessId === businessId) || (!businessId && ownerId && m.ownerId === ownerId)) &&
         (m.id === memberId || m.userId === memberId || (cleanMemId && m.userEmail.toLowerCase() === cleanMemId))
     );
     if (mem) {
@@ -868,7 +867,7 @@ export class TeamService {
     }
     const inv = this.store.invitations.find(
       (i) =>
-        (!businessId || i.businessId === businessId || (ownerId && i.ownerId === ownerId) || (businessId && (i.businessId.includes(businessId) || businessId.includes(i.businessId)))) &&
+        ((businessId && i.businessId === businessId) || (!businessId && ownerId && i.ownerId === ownerId)) &&
         (i.id === memberId || i.inviteeUserId === memberId || (cleanMemId && i.inviteeEmail.toLowerCase() === cleanMemId))
     );
     if (inv) {

@@ -19,6 +19,14 @@ export type CanonicalField =
   | "images"
   | "metadata"
   | "status"
+  | "product_type"
+  | "parent_sku"
+  | "parent_name"
+  | "variation_name"
+  | "attributes"
+  | "size"
+  | "color"
+  | "tax"
   | "ignore";
 
 export interface CanonicalFieldDefinition {
@@ -89,6 +97,12 @@ export interface NormalizedProduct {
     status: "active" | "draft" | "archived";
     images: string[];
     metadata_json: Record<string, any>;
+    product_type?: "simple" | "variable" | "variation" | string | null;
+    parent_sku?: string | null;
+    parent_name?: string | null;
+    variation_name?: string | null;
+    attributes?: Record<string, string>;
+    tax?: number | null;
   };
   ai_normalized?: boolean;
   ai_confidence?: number; // 0 to 1

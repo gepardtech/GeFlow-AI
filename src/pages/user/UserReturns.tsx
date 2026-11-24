@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Sparkles,
   ArrowRight,
+  Trash2,
 } from "lucide-react";
 import UserPanelGate from "@/components/UserPanelGate";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
@@ -493,7 +494,7 @@ export default function UserReturns() {
         {tab === "new" && (
           <div className="space-y-6">
             {/* Step 1: Sale Search & Selection Box */}
-            <div className="p-4 sm:p-6 rounded-2xl bg-card border border-border space-y-4">
+            <div className="premium-card card-glow-sky animate-enter p-4 sm:p-6 rounded-2xl space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border">
                 <div>
                   <h2 className="text-base font-extrabold text-foreground flex items-center gap-2">
@@ -588,7 +589,7 @@ export default function UserReturns() {
                     <Button
                       onClick={() => handleSearchSale()}
                       disabled={isSearchingSale || !searchSaleQuery.trim()}
-                      className="h-10 px-5 text-xs font-bold rounded-xl gap-1.5 cursor-pointer shrink-0 bg-sky-500 hover:bg-sky-600 text-white"
+                      className="h-10 px-5 text-xs font-bold rounded-xl gap-1.5 cursor-pointer shrink-0 cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                     >
                       {isSearchingSale ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -631,7 +632,7 @@ export default function UserReturns() {
                             return (
                               <div
                                 key={s.id}
-                                className="p-3.5 rounded-xl bg-card hover:bg-muted/40 border border-border hover:border-sky-500/50 transition flex flex-col justify-between gap-3 group shadow-xs"
+                                className="glass-card card-glow-sky p-3.5 rounded-xl flex flex-col justify-between gap-3 group"
                               >
                                 <div className="space-y-2">
                                   <div className="flex items-center justify-between gap-2">
@@ -695,7 +696,7 @@ export default function UserReturns() {
                                   <Button
                                     size="sm"
                                     onClick={() => handleSelectSale(s)}
-                                    className="h-8 px-4 text-xs font-bold rounded-lg bg-sky-500 hover:bg-sky-600 text-white gap-1.5 cursor-pointer shadow-xs"
+                                    className="h-8 px-4 text-xs font-bold rounded-lg cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 gap-1.5 cursor-pointer"
                                   >
                                     Select for Return
                                     <ArrowRight className="w-3.5 h-3.5" />
@@ -727,7 +728,7 @@ export default function UserReturns() {
                             <div
                               key={s.id}
                               onClick={() => handleSelectSale(s)}
-                              className="p-3.5 rounded-xl bg-muted/30 hover:bg-muted/60 border border-border/80 hover:border-sky-500/50 transition cursor-pointer flex flex-col justify-between gap-2.5 group shadow-xs"
+                              className="glass-card card-glow-sky p-3.5 rounded-xl cursor-pointer flex flex-col justify-between gap-2.5 group"
                             >
                               <div className="space-y-1.5">
                                 <div className="flex items-center justify-between">
@@ -784,7 +785,7 @@ export default function UserReturns() {
                 </div>
               ) : (
                 /* Selected Sale Overview Banner */
-                <div className="p-4 rounded-xl bg-sky-500/10 border border-sky-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                <div className="glass-card card-glow-sky animate-enter p-4 rounded-xl bg-sky-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono font-black text-sm text-foreground flex items-center gap-1">
@@ -820,7 +821,7 @@ export default function UserReturns() {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Left 2 Cols: Products Return List */}
                 <div className="lg:col-span-2 space-y-4">
-                  <div className="p-4 sm:p-6 rounded-2xl bg-card border border-border space-y-4">
+                  <div className="premium-card card-glow-sky animate-enter stagger-1 p-4 sm:p-6 rounded-2xl space-y-4">
                     <div className="flex items-center justify-between pb-2 border-b border-border">
                       <h2 className="text-base font-extrabold text-foreground flex items-center gap-2">
                         <Package className="w-4 h-4 text-sky-500" />
@@ -979,7 +980,7 @@ export default function UserReturns() {
 
                 {/* Right 1 Col: Refund Tender & Confirmation Sidebar */}
                 <div className="space-y-4">
-                  <div className="p-4 sm:p-6 rounded-2xl bg-card border border-border space-y-4 sticky top-6">
+                  <div className="premium-card card-glow-emerald animate-enter stagger-2 p-4 sm:p-6 rounded-2xl space-y-4 sticky top-6">
                     <div className="pb-2 border-b border-border">
                       <h2 className="text-base font-extrabold text-foreground flex items-center gap-2">
                         <DollarSign className="w-4 h-4 text-emerald-500" />
@@ -1059,7 +1060,7 @@ export default function UserReturns() {
                       id="confirm-return-refund-cta"
                       onClick={handleProcessReturn}
                       disabled={isProcessing || totalReturnQty === 0}
-                      className="w-full h-11 text-xs font-extrabold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white gap-2 cursor-pointer shadow-sm transition"
+                      className="w-full h-11 text-xs font-extrabold rounded-xl cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 gap-2 cursor-pointer"
                     >
                       {isProcessing ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1077,7 +1078,7 @@ export default function UserReturns() {
 
         {/* Tab 2: Return History Log */}
         {tab === "history" && (
-          <div className="p-4 sm:p-6 rounded-2xl bg-card border border-border space-y-4">
+          <div className="premium-card card-glow-sky animate-enter p-4 sm:p-6 rounded-2xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border">
               <div>
                 <h2 className="text-base font-extrabold text-foreground flex items-center gap-2">
@@ -1099,7 +1100,7 @@ export default function UserReturns() {
                   size="sm"
                   onClick={() => loadInitialData(false)}
                   disabled={isSyncing}
-                  className="h-8 px-2.5 text-xs rounded-xl text-muted-foreground hover:text-foreground gap-1.5"
+                  className="h-8 px-2.5 text-xs rounded-xl cta-btn-outline text-muted-foreground hover:text-foreground gap-1.5"
                   title="Force re-sync returns history"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin text-sky-500" : ""}`} />
@@ -1147,10 +1148,9 @@ export default function UserReturns() {
                   When customers return merchandise, records will appear here in realtime with full original purchase data and printable vouchers.
                 </p>
                 <Button
-                  variant="outline"
                   size="sm"
                   onClick={() => setTab("new")}
-                  className="mt-2 text-xs rounded-xl cursor-pointer"
+                  className="mt-2 text-xs rounded-xl cursor-pointer cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
                 >
                   Process First Return
                 </Button>

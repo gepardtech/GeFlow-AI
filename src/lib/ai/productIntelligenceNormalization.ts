@@ -102,23 +102,25 @@ export function normalizeToProductSuggestion(
     };
   }
 
-  // 6. Confidence & Review State
-  base.overall_confidence = typeof raw.overall_confidence === "number" ? Math.max(0, Math.min(1, raw.overall_confidence)) : 0.85;
+  // 6. Confidence & Review State (never default missing metadata to high confidence)
+  base.overall_confidence = typeof raw.overall_confidence === "number" && Number.isFinite(raw.overall_confidence)
+    ? Math.max(0, Math.min(1, raw.overall_confidence))
+    : 0;
   base.confidence_level = calculateConfidenceLevel(base.overall_confidence);
   base.field_confidence = typeof raw.field_confidence === "object" && raw.field_confidence !== null ? raw.field_confidence : {};
 
-  // Set all initial field sources to 'ai'
-  base.field_sources = {
-    product_name: "ai",
-    brand: "ai",
-    primary_category: "ai",
-    subcategory: "ai",
-    stock_unit: "ai",
-    pack_size: "ai",
-    strength: "ai",
-    form: "ai",
-    description: "ai",
-  };
+  // Set initial field sources to 'ai' only for populated fields
+  const initialSources: Record<string, FieldSource> = {};
+  if (base.identification.product_name) initialSources.product_name = "ai";
+  if (base.identification.brand) initialSources.brand = "ai";
+  if (base.classification.primary_category_id || base.classification.primary_category_name) initialSources.primary_category = "ai";
+  if (base.classification.subcategory_id || base.classification.subcategory_name) initialSources.subcategory = "ai";
+  if (base.uom.stock_unit) initialSources.stock_unit = "ai";
+  if (base.uom.pack_size != null && base.uom.pack_size > 0) initialSources.pack_size = "ai";
+  if (base.attributes.strength) initialSources.strength = "ai";
+  if (base.attributes.form) initialSources.form = "ai";
+  if (base.identification.description) initialSources.description = "ai";
+  base.field_sources = initialSources;
 
   // Run validation & sanitization
   const validation = validateProductSuggestion(base, context);

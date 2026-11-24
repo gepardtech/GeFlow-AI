@@ -1199,7 +1199,7 @@ export const UserTeam = () => {
                 loadRealTeam();
               }}
               disabled={refreshing}
-              className="h-10 px-3.5 rounded-xl text-xs font-bold border-border/80 hover:bg-muted shadow-xs"
+              className="cta-btn-outline h-10 px-3.5 rounded-xl text-xs font-bold"
             >
               <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${refreshing ? "animate-spin" : ""}`} />
               Sync Realtime
@@ -1207,7 +1207,7 @@ export const UserTeam = () => {
 
             <Button
               onClick={openRegisterModal}
-              className="h-10 px-5 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-sky-500 hover:bg-sky-600 text-white shadow-md border-0 flex items-center gap-2 transition-all active:scale-[0.98]"
+              className="cta-btn h-10 px-5 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center gap-2"
             >
               <UserPlus className="w-4 h-4 stroke-[2.5]" /> Add New Member
             </Button>
@@ -1219,9 +1219,9 @@ export const UserTeam = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* Card 1: TOTAL USERS */}
-          <div className="p-5 rounded-2xl bg-card border border-border/80 shadow-xs relative flex flex-col justify-between">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <Users className="w-5 h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -1237,9 +1237,9 @@ export const UserTeam = () => {
           </div>
 
           {/* Card 2: MANAGERS */}
-          <div className="p-5 rounded-2xl bg-card border border-border/80 shadow-xs relative flex flex-col justify-between">
+          <div className="glass-card card-glow-violet animate-enter stagger-2 p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <Briefcase className="w-5 h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -1255,9 +1255,9 @@ export const UserTeam = () => {
           </div>
 
           {/* Card 3: CASHIERS */}
-          <div className="p-5 rounded-2xl bg-card border border-border/80 shadow-xs relative flex flex-col justify-between">
+          <div className="glass-card card-glow-indigo animate-enter stagger-3 p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <Activity className="w-5 h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -1273,9 +1273,9 @@ export const UserTeam = () => {
           </div>
 
           {/* Card 4: INVENTORY CLERKS */}
-          <div className="p-5 rounded-2xl bg-card border border-border/80 shadow-xs relative flex flex-col justify-between">
+          <div className="glass-card card-glow-emerald animate-enter stagger-4 p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -1294,7 +1294,7 @@ export const UserTeam = () => {
         {/* ========================================================================= */}
         {/* PLATFORM SECURITY & ROLE EXPLAINER BANNER (Professional Bullet List)      */}
         {/* ========================================================================= */}
-        <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3">
+        <div className="glass-card card-glow-sky animate-enter p-5 rounded-2xl space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
@@ -1362,7 +1362,7 @@ export const UserTeam = () => {
             <PopoverTrigger asChild>
               <Button
                 variant="outline"
-                className="h-12 px-5 rounded-2xl bg-card border-border/80 hover:bg-muted/50 text-xs font-bold flex items-center gap-2 text-foreground shrink-0 shadow-xs"
+                className="cta-btn-outline h-12 px-5 rounded-2xl text-xs font-bold flex items-center gap-2 text-foreground shrink-0"
               >
                 <SlidersHorizontal className="w-4 h-4" />
                 Refine Grid
@@ -1442,7 +1442,7 @@ export const UserTeam = () => {
         {/* ========================================================================= */}
         {/* STAFF TEAM TABLE CARD CONTAINER                                          */}
         {/* ========================================================================= */}
-        <div className="p-6 rounded-3xl bg-card border border-border/80 shadow-xs overflow-hidden">
+        <div className="premium-card card-glow-sky animate-enter p-6 rounded-3xl overflow-hidden">
           {/* Table Header Row */}
           <div className="grid grid-cols-12 gap-4 pb-4 border-b border-border/60 text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground px-2">
             <div className="col-span-5 sm:col-span-4">IDENTITY</div>
@@ -1818,7 +1818,7 @@ export const UserTeam = () => {
             <Button
               type="submit"
               disabled={submitting}
-              className="w-full h-12 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm shadow-md transition-all active:scale-[0.99] border-0 flex items-center justify-center gap-2 cursor-pointer mt-2"
+              className="cta-btn w-full h-12 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm border-0 flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
               {submitting ? (
                 <>
@@ -1928,7 +1928,7 @@ export const UserTeam = () => {
                 <Button
                   type="button"
                   onClick={() => setInviteModalOpen(false)}
-                  className="w-full h-11 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs"
+                  className="cta-btn w-full h-11 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0"
                 >
                   Done
                 </Button>
@@ -2018,7 +2018,7 @@ export const UserTeam = () => {
             <Button
               type="submit"
               disabled={submitting}
-              className="w-full h-12 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm shadow-md transition-all active:scale-[0.99] border-0"
+              className="cta-btn w-full h-12 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-sm border-0"
             >
               {submitting ? "Saving Changes..." : "Save Database Permissions"}
             </Button>
@@ -2047,14 +2047,14 @@ export const UserTeam = () => {
             <Button
               variant="outline"
               onClick={() => setDeleteOpen(false)}
-              className="h-11 px-5 rounded-2xl text-xs font-bold"
+              className="cta-btn-outline h-11 px-5 rounded-2xl text-xs font-bold"
             >
               Cancel
             </Button>
             <Button
               variant="destructive"
               onClick={handleDeleteMember}
-              className="h-11 px-5 rounded-2xl text-xs font-bold bg-rose-500 hover:bg-rose-600 text-white"
+              className="cta-btn h-11 px-5 rounded-2xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white border-0"
             >
               Confirm Removal
             </Button>

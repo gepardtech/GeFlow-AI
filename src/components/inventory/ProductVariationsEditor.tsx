@@ -846,6 +846,7 @@ export const ProductVariationsEditor: React.FC<Props> = ({
                       <tr>
                         <th className="py-2.5 px-3">Variant</th>
                         <th className="py-2.5 px-3">SKU</th>
+                        <th className="py-2.5 px-3">Barcode</th>
                         <th className="py-2.5 px-3">Price ({symbol})</th>
                         <th className="py-2.5 px-3">Cost ({symbol})</th>
                         <th className="py-2.5 px-3">Stock</th>
@@ -868,6 +869,14 @@ export const ProductVariationsEditor: React.FC<Props> = ({
                             <Input
                               value={v.sku}
                               onChange={(e) => handleUpdateVariant(v.id, { sku: e.target.value })}
+                              className="font-mono text-xs h-7 w-28"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <Input
+                              value={v.barcode || ""}
+                              placeholder="Barcode"
+                              onChange={(e) => handleUpdateVariant(v.id, { barcode: e.target.value })}
                               className="font-mono text-xs h-7 w-28"
                             />
                           </td>

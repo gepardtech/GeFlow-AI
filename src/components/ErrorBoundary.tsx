@@ -28,7 +28,26 @@ export class ErrorBoundary extends Component<Props, State> {
     this.setState({ errorInfo });
   }
 
+  private isDynamicImportError = (error: Error | null): boolean => {
+    const msg = String(error?.message || "");
+    return (
+      msg.includes("Failed to fetch dynamically imported module") ||
+      msg.includes("Importing a module script failed") ||
+      msg.includes("Loading chunk") ||
+      error?.name === "ChunkLoadError"
+    );
+  };
+
   private handleReset = () => {
+    if (this.isDynamicImportError(this.state.error)) {
+      try {
+        sessionStorage.removeItem("route_reload_flag");
+      } catch {
+        /* ignore */
+      }
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null });
   };
 
@@ -49,8 +68,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
       return (
         <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-card border border-border/80 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6 text-center">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center">
+          <div className="max-w-md w-full glass-card card-glow-sky animate-enter rounded-2xl p-6 sm:p-8 space-y-6 text-center">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-destructive/15 text-destructive flex items-center justify-center">
               <AlertCircle className="w-8 h-8" />
             </div>
 
@@ -71,7 +90,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:opacity-90 transition shadow-sm"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-semibold text-sm cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
                 Retry
@@ -80,7 +99,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <button
                 type="button"
                 onClick={this.handleHardReload}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground font-semibold text-sm hover:bg-secondary/80 transition"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl cta-btn-outline border border-border bg-secondary text-secondary-foreground font-semibold text-sm hover:bg-secondary/80 cursor-pointer"
               >
                 Reload App
               </button>

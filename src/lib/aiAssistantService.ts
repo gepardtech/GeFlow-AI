@@ -22,7 +22,300 @@ export interface AIChatMessage {
     intent?: string;
     language?: string;
     model?: string;
+    agentId?: string;
+    agentName?: string;
+    categoryId?: string;
+    correlationId?: string;
   };
+}
+
+export type AgentAvailabilityStatus =
+  | "available"
+  | "unavailable"
+  | "access_restricted"
+  | "temporarily_unavailable";
+
+export type AgentAvailabilityCode =
+  | "AVAILABLE"
+  | "INVALID_BUSINESS_CONTEXT"
+  | "ORG_ACCESS_DENIED"
+  | "CATEGORY_ACCESS_DENIED"
+  | "MISSING_CATEGORY_MAPPING"
+  | "MISSING_AGENT_MAPPING"
+  | "AGENT_INACTIVE"
+  | "AGENT_DISABLED"
+  | "IMPLEMENTATION_INCOMPLETE"
+  | "CONFIGURATION_ERROR"
+  | "TEMPORARY_RUNTIME_ERROR";
+
+export interface ResolvedAgentContext {
+  success: boolean;
+  httpStatus?: number;
+  availability_status: AgentAvailabilityStatus;
+  availability_code: AgentAvailabilityCode | string;
+  availability_reason: string;
+  business: {
+    id: string;
+    name: string;
+    category_id: string | null;
+    standard_category_id: string | null;
+    category_name: string | null;
+    industry_type: string | null;
+  } | null;
+  actor: {
+    user_id: string;
+    email?: string;
+    role: string;
+    is_owner: boolean;
+  } | null;
+  agent: {
+    agent_id: string;
+    agent_name: string;
+    description: string;
+    registry_status: string;
+    active_version: string;
+    contract_version: string;
+    implementation_complete: boolean;
+    capabilities: string[];
+    allowed_tools: string[];
+  } | null;
+  resolved_at: string;
+}
+
+export interface AgentAssistantExecutionResult {
+  success: boolean;
+  httpStatus?: number;
+  code: string;
+  availability_status: AgentAvailabilityStatus;
+  error?: string;
+  retryable?: boolean;
+  is_idempotent_replay?: boolean;
+  in_progress?: boolean;
+  correlation_id?: string;
+  stages_completed?: string[];
+  reply?: string;
+  agentId?: string;
+  agentName?: string;
+  categoryId?: string;
+  categoryName?: string;
+  taskResponse?: any;
+  context?: ResolvedAgentContext;
+}
+
+async function getAgentAuthHeaders(businessId?: string): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  if (businessId) {
+    headers["x-business-id"] = businessId;
+  }
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    /* Auth session lookup failures will naturally fail closed on backend */
+  }
+  return headers;
+}
+
+async function parseJsonResponseSafely<T>(res: Response): Promise<{
+  ok: boolean;
+  data: T | null;
+  errorMessage?: string;
+}> {
+  const contentType = res.headers?.get?.("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return {
+      ok: false,
+      data: null,
+      errorMessage: `Unexpected non-JSON server response (${res.status || "network"}).`,
+    };
+  }
+  try {
+    const parsed = (await res.json()) as T;
+    if (!parsed || typeof parsed !== "object") {
+      return {
+        ok: false,
+        data: null,
+        errorMessage: "Received malformed JSON payload from GeFlow agent service.",
+      };
+    }
+    return { ok: true, data: parsed };
+  } catch {
+    return {
+      ok: false,
+      data: null,
+      errorMessage: "Failed to parse JSON response from GeFlow agent service.",
+    };
+  }
+}
+
+export async function resolveActiveAgentContext(
+  businessId: string,
+  signal?: AbortSignal
+): Promise<ResolvedAgentContext> {
+  const cleanBizId = (businessId || "").trim();
+  const now = new Date().toISOString();
+
+  if (!cleanBizId) {
+    return {
+      success: false,
+      httpStatus: 400,
+      availability_status: "unavailable",
+      availability_code: "INVALID_BUSINESS_CONTEXT",
+      availability_reason: "Active business ID is required to resolve an AI agent.",
+      business: null,
+      actor: null,
+      agent: null,
+      resolved_at: now,
+    };
+  }
+
+  try {
+    const headers = await getAgentAuthHeaders(cleanBizId);
+    const res = await fetch(`/api/ai/agent-context?businessId=${encodeURIComponent(cleanBizId)}`, {
+      method: "GET",
+      headers,
+      signal,
+    });
+
+    const parsed = await parseJsonResponseSafely<ResolvedAgentContext>(res);
+    if (!parsed.ok || !parsed.data) {
+      const isAuth = res.status === 401 || res.status === 403;
+      return {
+        success: false,
+        httpStatus: res.status || 503,
+        availability_status: isAuth ? "access_restricted" : "temporarily_unavailable",
+        availability_code: isAuth ? "ORG_ACCESS_DENIED" : "TEMPORARY_RUNTIME_ERROR",
+        availability_reason: parsed.errorMessage || "Unable to verify AI agent availability right now.",
+        business: null,
+        actor: null,
+        agent: null,
+        resolved_at: now,
+      };
+    }
+
+    return {
+      ...parsed.data,
+      httpStatus: parsed.data.httpStatus ?? res.status,
+    };
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw err;
+    }
+    return {
+      success: false,
+      httpStatus: 503,
+      availability_status: "temporarily_unavailable",
+      availability_code: "TEMPORARY_RUNTIME_ERROR",
+      availability_reason: err?.message || "Agent service temporarily unreachable. Please retry.",
+      business: null,
+      actor: null,
+      agent: null,
+      resolved_at: now,
+    };
+  }
+}
+
+export async function sendAgentAssistantMessage(params: {
+  businessId: string;
+  messages: { role: string; content: string }[];
+  mode: AIMode;
+  selectedLanguage: string;
+  idempotencyKey: string;
+  requestedAgentId?: string;
+  signal?: AbortSignal;
+}): Promise<AgentAssistantExecutionResult> {
+  const cleanBizId = (params.businessId || "").trim();
+  if (!cleanBizId) {
+    return {
+      success: false,
+      httpStatus: 400,
+      code: "INVALID_BUSINESS_CONTEXT",
+      availability_status: "unavailable",
+      retryable: false,
+      error: "Active business ID is required before sending an agent request.",
+    };
+  }
+
+  try {
+    const headers = await getAgentAuthHeaders(cleanBizId);
+    const res = await fetch("/api/ai/assistant", {
+      method: "POST",
+      headers,
+      signal: params.signal,
+      body: JSON.stringify({
+        businessId: cleanBizId,
+        messages: params.messages,
+        mode: params.mode,
+        selectedLanguage: params.selectedLanguage,
+        idempotencyKey: params.idempotencyKey,
+        requestedAgentId: params.requestedAgentId,
+      }),
+    });
+
+    const parsed = await parseJsonResponseSafely<AgentAssistantExecutionResult>(res);
+    if (!parsed.ok || !parsed.data) {
+      const isAuth = res.status === 401 || res.status === 403;
+      return {
+        success: false,
+        httpStatus: res.status || 503,
+        code: isAuth ? "ORG_ACCESS_DENIED" : "TEMPORARY_RUNTIME_ERROR",
+        availability_status: isAuth ? "access_restricted" : "temporarily_unavailable",
+        retryable: !isAuth,
+        error: parsed.errorMessage || "Unable to reach the GeFlow agent service.",
+      };
+    }
+
+    const payload = parsed.data;
+    if (payload.success && (!payload.reply || typeof payload.reply !== "string" || !payload.reply.trim())) {
+      return {
+        success: false,
+        httpStatus: 503,
+        code: "EMPTY_AGENT_RESPONSE",
+        availability_status: "temporarily_unavailable",
+        retryable: true,
+        error: "The agent completed without returning a response message. Please retry.",
+        context: payload.context,
+      };
+    }
+
+    const derivedAvailability: AgentAvailabilityStatus =
+      payload.availability_status ||
+      (res.status === 401 || res.status === 403
+        ? "access_restricted"
+        : res.status >= 500
+        ? "temporarily_unavailable"
+        : payload.success
+        ? "available"
+        : "unavailable");
+
+    return {
+      ...payload,
+      httpStatus: payload.httpStatus ?? res.status,
+      availability_status: derivedAvailability,
+      retryable:
+        typeof payload.retryable === "boolean"
+          ? payload.retryable
+          : derivedAvailability === "temporarily_unavailable" || res.status === 409 && payload.code === "DUPLICATE_IN_FLIGHT",
+    };
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw err;
+    }
+    return {
+      success: false,
+      httpStatus: 503,
+      code: "TEMPORARY_RUNTIME_ERROR",
+      availability_status: "temporarily_unavailable",
+      retryable: true,
+      error: err?.message || "Network error while contacting the GeFlow AI agent. Please retry.",
+    };
+  }
 }
 
 export type AIMode = "analyst" | "operator" | "knowledge" | "advisor";
@@ -453,105 +746,152 @@ export async function fetchLiveBusinessAnalytics(businessId: string): Promise<Bu
 }
 
 /**
- * Detect language of user query (English, French, Hindi, Urdu, Roman Urdu, Arabic, Spanish, etc.)
+ * Detect language of user query (English, Punjabi Gurmukhi/Shahmukhi/Roman, Urdulish/Roman Urdu,
+ * Hindilish/Hinglish, Farsi/Persian, Arabic, Urdu, Hindi, French, Spanish, German, etc.)
  */
-export function detectQueryLanguage(text: string): string {
+export function detectQueryLanguage(
+  text: string,
+  history?: Array<{ role: string; content: string }>
+): string {
   const t = text.trim().toLowerCase();
 
-  // 1. Devanagari script (Hindi / Marathi / Sanskrit)
+  // 0. Explicit prompt instruction override
+  if (/\b(reply|respond|answer|write|explain|batao|dasso)\s+(?:in|me|mein|vich)\s+(roman\s+punjabi|punjabi|panjabi|gurmukhi|shahmukhi)\b/i.test(t) || /\bpunjabi\s+(?:vich|wich|mein|me)\b/i.test(t)) {
+    return /roman/i.test(t) ? "roman_punjabi" : /[\u0A00-\u0A7F\u0600-\u06FF]/.test(text) ? "punjabi" : "roman_punjabi";
+  }
+  if (/\b(?:reply|respond|answer|write|explain)\s+(?:in|me|mein)\s+(farsi|persian)\b/i.test(t)) return "persian";
+  if (/\b(?:reply|respond|answer|write|explain)\s+(?:in|me|mein)\s+(urdulish|roman\s+urdu)\b/i.test(t)) return "roman_urdu";
+  if (/\b(?:reply|respond|answer|write|explain)\s+(?:in|me|mein)\s+(hindilish|hinglish|roman\s+hindi)\b/i.test(t)) return "hinglish";
+  if (/\b(?:reply|respond|answer|write|explain)\s+(?:in|me|mein)\s+arabic\b/i.test(t)) return "arabic";
+
+  // 1. Gurmukhi script (Punjabi)
+  if (/[\u0A00-\u0A7F]/.test(t)) {
+    return "punjabi";
+  }
+
+  // 2. Devanagari script (Hindi / Marathi / Sanskrit)
   if (/[\u0900-\u097F]/.test(t)) {
     return "hindi";
   }
 
-  // 2. Chinese characters
+  // 3. Chinese characters
   if (/[\u4E00-\u9FFF]/.test(t)) {
     return "chinese";
   }
 
-  // 3. Perso-Arabic / Urdu script
+  // 4. Perso-Arabic / Urdu / Shahmukhi Punjabi / Persian / Arabic script
   if (/[\u0600-\u06FF]/.test(t)) {
-    // Check specific Arabic vocabulary
-    const arabicSpecificWords = ["كيف", "مرحبا", "ارباح", "مبيعات", "متجر", "مخزون", "كم", "شكرا", "فاتورة", "تسجيل"];
+    const shahmukhiPunjabiWords = ["ساڈا", "ساڈی", "ساڈے", "تہاڈا", "تہاڈی", "کنا", "کنی", "دسو", "وچ", "اج دی", "اج دا", "چاہیدا", "مینوں", "سانوں"];
+    if (shahmukhiPunjabiWords.some((w) => text.includes(w))) {
+      return "punjabi";
+    }
+    const persianWords = ["فروش", "چطور", "چگونه", "میخواهم", "امروز", "فروشگاه", "محصول", "موجودی", "سود", "درآمد", "کالا", "گزارش", "سلام", "ممنون", "لطفاً", "چقدر", "این ماه"];
+    const hasUrduOnly = /[\u0679\u0688\u0691\u06BA\u06BE\u06D2\u06D3]/.test(text);
+    if (persianWords.some((w) => text.includes(w)) && !hasUrduOnly) {
+      return "persian";
+    }
+    const arabicSpecificWords = ["كيف", "مرحبا", "ارباح", "أرباح", "مبيعات", "متجر", "مخزون", "كم", "شكرا", "فاتورة", "تسجيل"];
     const isExplicitArabic = arabicSpecificWords.some((w) => t.includes(w));
     if (isExplicitArabic && !/[\u0679\u067E\u0686\u0688\u0691\u06BA\u06BE\u06C1\u06D2]/.test(t)) {
       return "arabic";
     }
-    // Default to Urdu for Perso-Arabic in GeFlow workspace
     return "urdu";
   }
 
-  // 4. French detection (Vocabulary, interrogatives, business terms, accents)
-  const frenchMarkers = [
-    "bonjour", "salut", "merci", "s'il vous plaît", "s'il vous plait", "svp",
-    "comment", "pourquoi", "combien", "quel", "quelle", "quels", "quelles",
-    "est-ce", "aidez", "aider", "aide", "ventes", "vente", "bénéfice", "bénéfices",
-    "profit", "profits", "magasin", "boutique", "produit", "produits", "stock",
-    "stocks", "caisse", "caissier", "facture", "prix", "argent", "chiffre d'affaires",
-    "mon magasin", "mes ventes", "mon profit", "mon bénéfice", "notre magasin",
-    "augmenter", "recette", "dépense", "coût", "trésorerie", "client", "clients"
+  // 5. Roman Punjabi detection (check before Latin European languages so embedded English words like 'stock'/'profit' don't trigger French)
+  const words = t.split(/[\s,?.!;:()'"/-]+/).filter(Boolean);
+  const romanPunjabiMarkers = [
+    "kiddan", "kidan", "kinna", "kinni", "kini", "kinne", "kiven", "kive", "kiwen",
+    "saada", "saadi", "saade", "sada", "sadi", "sade", "tuhada", "tuhadi", "dasso", "daso",
+    "vich", "wich", "mainu", "sanu", "saanu", "chahida", "chahidi",
+    "vadhao", "wadhao", "vadhana", "wadhana", "ajj di", "ajj da", "aj di", "aj da"
   ];
-  const hasFrenchMarker = frenchMarkers.some((m) => t.includes(m));
-  const frenchAccents = /[éèêëàâäôöûüç]/i;
-  const hasFrenchAccent = frenchAccents.test(t);
-  const frenchWords = t.split(/[\s,?.!;:()]+/).filter(Boolean);
-  const commonFrenchSmallWords = ["le", "la", "les", "un", "une", "des", "du", "de", "dans", "en", "pour", "avec", "est", "sont", "mon", "ma", "mes", "ce", "cette"];
-  const matchedSmallFrench = frenchWords.filter((w) => commonFrenchSmallWords.includes(w)).length;
-
-  if (hasFrenchMarker || (hasFrenchAccent && matchedSmallFrench >= 1) || matchedSmallFrench >= 3) {
-    return "french";
+  if (romanPunjabiMarkers.some((m) => (m.includes(" ") ? t.includes(m) : words.includes(m)))) {
+    return "roman_punjabi";
   }
 
-  // 5. Distinctive Roman Urdu markers that NEVER appear in valid English sentences
+  // 6. Hinglish vs Urdulish (Roman Urdu)
+  const hinglishMarkers = [
+    "namaste", "namaskar", "dhanyawad", "dhanyavad", "kripya", "kripa",
+    "vyapar", "dhandha", "grahak", "fayda", "fayeda", "faida", "labh", "nuksan",
+    "badhaye", "badhayein", "badhao", "bataiye", "samjhao", "samjhaiye",
+    "meri bikri", "mera munafa", "aaj ki sale", "aaj ka munafa", "kitna hua", "kitna hai",
+    "bechna", "kharidna", "samaan", "madad karein", "madad karo"
+  ];
   const strongRomanUrduMarkers = [
-    "mujhy", "mujhe", "mujy",
+    "mujhy", "mujhe", "mujy", "mjhy",
     "btao", "batao", "bataen", "batayein",
     "kesy", "kese", "kaise", "kaisay",
     "apni", "apna", "apne",
     "karobar", "karobaar",
     "bikri", "munafa", "munafah",
-    "kamai", "bachat", "grahak",
+    "kamai", "bachat",
     "barhana", "barhao", "barhaoon",
-    "sale barha", "bikri barha", "apni sale", "kesy apni", "kese apni", "kaise apni",
-    "udhar", "khata", "dukan", "dukaan"
+    "sale barha", "bikri barha", "apni sale",
+    "udhar", "khata", "dukan", "dukaan", "shukriya", "meherbani", "qimat", "farokht"
   ];
 
-  if (strongRomanUrduMarkers.some((marker) => t.includes(marker))) {
+  const hinglishHits = hinglishMarkers.filter((m) => t.includes(m)).length;
+  const urduHits = strongRomanUrduMarkers.filter((m) => t.includes(m)).length;
+
+  if (hinglishHits > urduHits && hinglishHits >= 1) {
+    return "hinglish";
+  }
+  if (urduHits >= 1) {
     return "roman_urdu";
   }
-
-  // 6. Roman Hindi / Hinglish indicators
-  const romanHindiMarkers = [
-    "namaste", "namaskar", "dhanyawad", "dhanyavad", "shukriya",
-    "meri bikri", "mera munafa", "mera profit", "kaise badhaye", "kaise badhayein",
-    "aaj ki sale", "aaj ka munafa", "aaj kitna", "kitna hai", "kripya", "kripa",
-    "madad karein", "madad karo", "paisa", "kamai", "dukaan me", "dukan me"
-  ];
-  if (romanHindiMarkers.some((m) => t.includes(m))) {
-    return "hindi";
+  if (hinglishHits >= 1) {
+    return "hinglish";
   }
 
-  // 7. Broader Roman Urdu / Hindi shared words
-  const broaderRomanUrduWords = [
+  const broaderRomanWords = [
     "kya", "kyun", "kyon", "kab", "kahan", "kidhar", "konsa", "konsi", "konse",
     "karna", "karein", "karo", "skta", "sakti", "sakte", "sakta",
-    "hoon", "hain", "shukriya", "meherbani", "theek", "acha", "achi"
+    "hoon", "hain", "hai", "mera", "meri", "aaj", "mahine", "kitna", "kitni", "theek", "acha", "achi"
   ];
-  const words = t.split(/[\s,?.!;:()]+/).filter(Boolean);
-  const matchedUrduWords = words.filter((w) => broaderRomanUrduWords.includes(w)).length;
-  if (matchedUrduWords >= 2) {
-    return "roman_urdu";
+  if (words.filter((w) => broaderRomanWords.includes(w)).length >= 2) {
+    return words.some((w) => ["mera", "meri", "kitna", "kitni", "fayda"].includes(w))
+      ? "hinglish"
+      : "roman_urdu";
   }
 
-  // 8. Spanish heuristics
+  // 7. French detection (avoid English loanwords like 'stock'/'profit'/'client' triggering French alone)
+  const frenchMarkers = [
+    "bonjour", "salut", "merci", "s'il vous plaît", "s'il vous plait", "svp",
+    "comment", "pourquoi", "combien", "quel", "quelle", "quels", "quelles",
+    "est-ce", "aidez", "aider", "aide", "ventes", "vente", "bénéfice", "bénéfices",
+    "magasin", "boutique", "produits", "caisse", "caissier", "facture", "prix",
+    "argent", "chiffre d'affaires", "mon magasin", "mes ventes", "mon profit",
+    "mon bénéfice", "notre magasin", "augmenter", "recette", "dépense", "coût", "trésorerie"
+  ];
+  const hasFrenchMarker = frenchMarkers.some((m) => (m.includes(" ") ? t.includes(m) : words.includes(m)));
+  const frenchAccents = /[éèêëàâäôöûüç]/i;
+  const hasFrenchAccent = frenchAccents.test(t);
+  const commonFrenchSmallWords = ["le", "la", "les", "un", "une", "des", "du", "de", "dans", "en", "pour", "avec", "est", "sont", "mon", "ma", "mes", "ce", "cette"];
+  const matchedSmallFrench = words.filter((w) => commonFrenchSmallWords.includes(w)).length;
+
+  if (hasFrenchMarker || (hasFrenchAccent && matchedSmallFrench >= 1) || matchedSmallFrench >= 3) {
+    return "french";
+  }
+
+  // 8. Spanish & German heuristics
   const spanishMarkers = ["cómo", "como aumentar", "ventas", "ganancia", "beneficio", "tienda", "hola", "inventario", "cuanto", "cuánto", "ayuda", "por favor", "gracias"];
   if (spanishMarkers.some((m) => t.includes(m))) {
     return "spanish";
   }
-
-  // 9. German heuristics
   const germanMarkers = ["wie", "umsatz", "gewinn", "geschäft", "hallo", "wieviel", "bitte", "danke"];
-  if (germanMarkers.some((m) => t.includes(m))) {
+  if (germanMarkers.some((m) => words.includes(m))) {
     return "german";
+  }
+
+  // 9. History continuity for short follow-ups
+  if (words.length <= 6 && Array.isArray(history) && history.length > 0) {
+    for (let i = history.length - 1; i >= 0; i--) {
+      const m = history[i];
+      if (m?.role !== "user" || !m.content || m.content.trim() === text.trim()) continue;
+      const prevLang = detectQueryLanguage(m.content);
+      if (prevLang !== "english") return prevLang;
+    }
   }
 
   return "english";
@@ -1534,7 +1874,12 @@ export function loadStoredAISessions(businessId?: string | null, userId?: string
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        const scoped = businessId
+          ? parsed.filter((s: any) => !s?.businessId || s.businessId === businessId)
+          : parsed;
+        if (scoped.length > 0) {
+          return scoped;
+        }
       }
     }
   } catch (e) {

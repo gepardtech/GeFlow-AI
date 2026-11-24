@@ -30,7 +30,7 @@ export default defineConfig(({ mode }) => ({
       process.env.VITE_SUPABASE_PROJECT_ID || "gvkvljxhufsrgyfsqrkc"
     ),
     "import.meta.env.VITE_APP_URL": JSON.stringify(
-      process.env.VITE_APP_URL || "https://geflow-415950067555.us-west1.run.app"
+      process.env.VITE_APP_URL || ""
     ),
   },
   resolve: {

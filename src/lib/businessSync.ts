@@ -278,6 +278,14 @@ export async function recordSyncedSale(
       receipt_no?: string;
       customer_name?: string;
       customer_phone?: string;
+      subtotal?: number;
+      discount?: number;
+      tax?: number;
+      secondary_tax?: number;
+      tax_rate?: number;
+      tax_pricing_mode?: "exclusive" | "inclusive";
+      currency?: string;
+      payment_method?: string;
       total: number;
       profit?: number;
       status?: string;

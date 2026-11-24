@@ -208,18 +208,18 @@ const AdminBillingCoupons = () => {
           <h2 className="text-2xl font-bold flex items-center gap-2"><Ticket className="h-5 w-5 text-sky-500" /> Coupon Codes</h2>
           <p className="text-sm text-muted-foreground">Create discount codes that sync instantly to the checkout page.</p>
         </div>
-        <Button onClick={openCreate} className="h-11 px-5 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold">
+        <Button onClick={openCreate} className="cta-btn h-11 px-5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-md shadow-sky-500/25">
           <Plus className="h-4 w-4 mr-2" /> New Coupon
         </Button>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <Stat label="TOTAL COUPONS" value={stats.total} />
-        <Stat label="ACTIVE" value={stats.active} />
-        <Stat label="REDEMPTIONS" value={stats.redemptions} />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <Stat label="TOTAL COUPONS" value={stats.total} icon={Ticket} glow="card-glow-sky stagger-1" accent="bg-sky-500/15 text-sky-500" />
+        <Stat label="ACTIVE" value={stats.active} icon={CheckCircle2} glow="card-glow-emerald stagger-2" accent="bg-emerald-500/15 text-emerald-500" />
+        <Stat label="REDEMPTIONS" value={stats.redemptions} icon={Percent} glow="card-glow-violet stagger-3" accent="bg-violet-500/15 text-violet-500" />
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-sky rounded-2xl overflow-hidden">
         {loading ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -370,8 +370,8 @@ const AdminBillingCoupons = () => {
               <Field label="Expiry Date"><Input type="date" value={form.expires_at} onChange={(e) => set("expires_at", e.target.value)} /></Field>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={submit} disabled={saving} className="bg-sky-400 hover:bg-sky-500 text-white font-bold">
+            <Button variant="outline" onClick={() => setOpen(false)} className="cta-btn-outline">Cancel</Button>
+            <Button onClick={submit} disabled={saving} className="cta-btn bg-sky-500 hover:bg-sky-600 text-white font-bold">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? "Save changes" : "Create coupon"}
             </Button>
           </DialogFooter>
@@ -394,10 +394,15 @@ const AdminBillingCoupons = () => {
   );
 };
 
-const Stat = ({ label, value }: { label: string; value: number }) => (
-  <div className="bg-card border border-border rounded-2xl p-5">
-    <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{label}</p>
-    <p className="text-3xl font-bold mt-1">{value}</p>
+const Stat = ({ label, value, icon: Icon, glow = "card-glow-sky", accent = "bg-sky-500/15 text-sky-500" }: { label: string; value: number; icon: any; glow?: string; accent?: string }) => (
+  <div className={`glass-card ${glow} animate-enter group rounded-2xl p-5 flex items-start justify-between gap-3`}>
+    <div>
+      <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{label}</p>
+      <p className="text-3xl font-bold mt-1">{value}</p>
+    </div>
+    <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${accent}`}>
+      <Icon className="h-5 w-5" />
+    </div>
   </div>
 );
 

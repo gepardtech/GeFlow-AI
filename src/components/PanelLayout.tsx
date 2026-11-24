@@ -6,7 +6,7 @@ import {
   Bell, ChevronLeft, ChevronDown, ChevronRight, LogOut, RefreshCw, Search, Sun, Moon,
   Settings, LifeBuoy, LogIn, Lock, Menu, Sparkles, LucideIcon,
   Building2, Briefcase, Check, ChevronsUpDown, Store, UserCheck, Plus,
-  UserPlus, CheckCircle2, X, Megaphone, User
+  UserPlus, CheckCircle2, X, Megaphone, User, AlertTriangle
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useToast } from "@/hooks/use-toast";
@@ -21,6 +21,13 @@ import AIAssistant from "@/components/ai/AIAssistant";
 import { usePlatformSettings } from "@/components/PlatformSettingsProvider";
 import { TopBusinessEmployeeDropdown } from "@/components/TopBusinessEmployeeDropdown";
 import { getPendingInvitationsForUser, acceptInvitation, declineInvitation } from "@/lib/teamInviteService";
+import {
+  getResolvedStockAlertSettings,
+  getStoredStockAlerts,
+  markStockAlertsSeen,
+  playAlarmSound,
+  syncStockAlertSettingsFromServer,
+} from "@/lib/stockAlertService";
 
 export interface NavChild { label: string; to: string; }
 export interface NavItem { label: string; to: string; icon: LucideIcon; children?: NavChild[]; }
@@ -31,13 +38,15 @@ interface Notification {
   description: string;
   createdAt: string;
   unread: boolean;
-  type?: "team_invite" | "invite_accepted" | "general" | "announcement" | "contact";
+  type?: "team_invite" | "invite_accepted" | "general" | "announcement" | "contact" | "stock_alert";
   inviteId?: string;
   businessId?: string;
   businessName?: string;
   role?: string;
   ownerName?: string;
   link?: string;
+  alertType?: string;
+  productId?: string;
 }
 
 interface Props {
@@ -64,6 +73,11 @@ const routeModuleMap: Record<string, () => Promise<any>> = {
   "/dashboard/analytics": () => import("@/pages/user/UserAnalytics"),
   "/dashboard/team": () => import("@/pages/user/UserTeam"),
   "/dashboard/customer-credits": () => import("@/pages/user/UserCustomerCredits"),
+  "/dashboard/referrals": () => import("@/pages/user/UserReferrals"),
+  "/dashboard/referrals/program": () => import("@/pages/user/referrals/UserReferralProgramPage"),
+  "/dashboard/referrals/dashboard": () => import("@/pages/user/referrals/UserReferralDashboard"),
+  "/dashboard/referrals/referrals-commissions": () => import("@/pages/user/referrals/UserReferralsAndCommissionsPage"),
+  "/dashboard/referrals/wallet-withdrawals": () => import("@/pages/user/referrals/UserWalletAndWithdrawalsPage"),
   "/dashboard/subscription": () => import("@/pages/user/UserSubscription"),
   "/dashboard/businesses": () => import("@/pages/user/UserBusinesses"),
   "/dashboard/workspace": () => import("@/pages/user/UserWorkspace"),
@@ -75,6 +89,12 @@ const routeModuleMap: Record<string, () => Promise<any>> = {
   "/admin": () => import("@/pages/Admin"),
   "/admin/users": () => import("@/pages/admin/AdminUsers"),
   "/admin/businesses": () => import("@/pages/admin/AdminBusinesses"),
+  "/admin/referrals": () => import("@/pages/admin/AdminReferrals"),
+  "/admin/referrals/overview": () => import("@/pages/admin/referrals/AdminReferralOverview"),
+  "/admin/referrals/applications-users": () => import("@/pages/admin/referrals/AdminApplicationsAndUsersPage"),
+  "/admin/referrals/referrals-commissions": () => import("@/pages/admin/referrals/AdminReferralsAndCommissionsPage"),
+  "/admin/referrals/wallets-withdrawals": () => import("@/pages/admin/referrals/AdminWalletsAndWithdrawalsPage"),
+  "/admin/referrals/settings-automation": () => import("@/pages/admin/referrals/AdminSettingsAndAutomationPage"),
   "/admin/billing": () => import("@/pages/admin/AdminBilling"),
   "/admin/analytics": () => import("@/pages/admin/AdminAnalytics"),
   "/admin/support": () => import("@/pages/admin/AdminSupport"),
@@ -107,6 +127,113 @@ if (typeof window !== "undefined") {
   }
 }
 
+const ROUTE_PATH_ALIASES: Record<string, string> = {
+  "/admin/dashboard": "/admin",
+  "/admin/uom": "/admin/business-categories/uom",
+  "/dashboard/my-businesses": "/dashboard/businesses",
+  "/businesses": "/dashboard/businesses",
+  "/dashboard/udhar": "/dashboard/customer-credits",
+  "/customer-credits": "/dashboard/customer-credits",
+  "/returns": "/dashboard/returns",
+  "/dashboard/purchase": "/dashboard/purchases",
+  "/dashboard/report": "/dashboard/reports",
+  "/reports": "/dashboard/reports",
+  "/report": "/dashboard/reports",
+  "/dashboard/team-hub": "/dashboard/team",
+  "/dashboard/referral": "/dashboard/referrals",
+  "/referrals": "/dashboard/referrals",
+  "/dashboard/workspace": "/dashboard/settings",
+  "/profile": "/dashboard/profile",
+  "/app/profile": "/dashboard/profile",
+};
+
+export function normalizeNavPath(path: string): string {
+  const withoutQueryOrHash = (path || "/").split(/[?#]/)[0].trim().replace(/\/{2,}/g, "/").toLowerCase();
+  const stripped =
+    withoutQueryOrHash.length > 1 && withoutQueryOrHash.endsWith("/")
+      ? withoutQueryOrHash.slice(0, -1)
+      : withoutQueryOrHash || "/";
+  return ROUTE_PATH_ALIASES[stripped] ?? stripped;
+}
+
+function isSegmentPrefixMatch(currentPath: string, targetPath: string): boolean {
+  const cur = normalizeNavPath(currentPath);
+  const tgt = normalizeNavPath(targetPath);
+  return cur === tgt || cur.startsWith(tgt + "/");
+}
+
+function isRootOverviewItem(item: NavItem): boolean {
+  const tgt = normalizeNavPath(item.to);
+  return !item.children?.length && (tgt === "/" || tgt === "/dashboard" || tgt === "/admin");
+}
+
+export function getActiveNavChildTo(
+  children: NavChild[] | undefined,
+  pathname: string
+): string | null {
+  if (!children || children.length === 0) return null;
+  const normalized = normalizeNavPath(pathname);
+  let bestTo: string | null = null;
+  let bestLen = -1;
+  for (const child of children) {
+    const childPath = normalizeNavPath(child.to);
+    if (isSegmentPrefixMatch(normalized, childPath) && childPath.length > bestLen) {
+      bestTo = child.to;
+      bestLen = childPath.length;
+    }
+  }
+  return bestTo;
+}
+
+/**
+ * Resolves at most ONE top-level NavItem as active for a given pathname.
+ * Guarantees two sibling top-level items (e.g., Dashboard and Inventory) can never
+ * be highlighted simultaneously.
+ */
+export function getActiveNavItemTo(
+  navItems: NavItem[],
+  pathname: string
+): string | null {
+  const normalized = normalizeNavPath(pathname);
+
+  // 1. Exact match for root overview routes (/dashboard, /admin, /)
+  for (const item of navItems) {
+    if (isRootOverviewItem(item) && normalized === normalizeNavPath(item.to)) {
+      return item.to;
+    }
+  }
+
+  // 2. Longest segment-prefix match across non-root items and their children
+  let winningTo: string | null = null;
+  let winningLen = -1;
+  for (const item of navItems) {
+    if (isRootOverviewItem(item)) continue;
+    const itemTo = normalizeNavPath(item.to);
+    const directMatch = isSegmentPrefixMatch(normalized, itemTo);
+    const activeChildTo = getActiveNavChildTo(item.children, normalized);
+    const candidateLen = Math.max(
+      directMatch ? itemTo.length : -1,
+      activeChildTo ? normalizeNavPath(activeChildTo).length : -1
+    );
+    if (candidateLen > winningLen) {
+      winningLen = candidateLen;
+      winningTo = item.to;
+    }
+  }
+
+  return winningTo;
+}
+
+export function isNavItemActive(
+  item: NavItem,
+  navItems: NavItem[],
+  pathname: string
+): boolean {
+  const activeTo = getActiveNavItemTo(navItems, pathname);
+  if (!activeTo) return false;
+  return activeTo === item.to;
+}
+
 interface NavListProps {
   navItems: NavItem[];
   pathname: string;
@@ -124,15 +251,15 @@ const NavList = ({
   isLocked,
   mini = false,
 }: NavListProps) => {
+  const activeTopTo = getActiveNavItemTo(navItems, pathname);
   return (
     <ul className="space-y-1">
       {navItems.map((item) => {
         const Icon = item.icon;
         const isGroup = !!item.children?.length;
         const groupOpen = openGroups[item.to] ?? false;
-        const active =
-          pathname === item.to ||
-          (isGroup && item.children!.some((c) => pathname === c.to));
+        const active = activeTopTo === item.to;
+        const activeChildTo = isGroup && active ? getActiveNavChildTo(item.children, pathname) : null;
 
         if (isGroup && !mini) {
           return (
@@ -141,10 +268,12 @@ const NavList = ({
                 type="button"
                 onClick={() => onToggleGroup(item.to)}
                 onMouseEnter={() => prefetchRoute(item.to)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 cursor-pointer ${
+                aria-expanded={groupOpen}
+                aria-current={active ? "page" : undefined}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer ${
                   active
-                    ? "bg-sky-400 text-white shadow-sm dark:bg-sky-500/90"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                    ? "bg-sky-500 text-white shadow-md shadow-sky-500/25 dark:bg-sky-500/95"
+                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                 }`}
               >
                 <Icon className="h-4 w-4 flex-shrink-0" />
@@ -158,16 +287,17 @@ const NavList = ({
               {groupOpen && (
                 <ul className="mt-1 ml-7 space-y-0.5 border-l border-border pl-2">
                   {item.children!.map((c) => {
-                    const cActive = pathname === c.to;
+                    const cActive = activeChildTo === c.to;
                     return (
                       <li key={c.to}>
                         <Link
                           to={c.to}
                           onMouseEnter={() => prefetchRoute(c.to)}
                           onFocus={() => prefetchRoute(c.to)}
-                          className={`block px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                          aria-current={cActive ? "page" : undefined}
+                          className={`block px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 cursor-pointer ${
                             cActive
-                              ? "bg-sky-400/15 text-sky-600 dark:text-sky-300"
+                              ? "bg-sky-500/15 text-sky-600 dark:text-sky-300 font-semibold"
                               : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                           }`}
                         >
@@ -189,10 +319,11 @@ const NavList = ({
               to={item.to}
               onMouseEnter={() => prefetchRoute(item.to)}
               onFocus={() => prefetchRoute(item.to)}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 cursor-pointer ${
+              aria-current={active ? "page" : undefined}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 cursor-pointer ${
                 active
-                  ? "bg-sky-400 text-white shadow-sm dark:bg-sky-500/90"
-                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  ? "bg-sky-500 text-white shadow-md shadow-sky-500/25 dark:bg-sky-500/95"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
               } ${locked ? "opacity-70" : ""}`}
               title={locked ? `${item.label} — Upgrade required` : item.label}
             >
@@ -269,10 +400,15 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
   // Auto-open groups containing the active route with memoized keys to prevent re-render flickers
   const navKey = useMemo(() => navItems.map((n) => `${n.to}:${n.label}`).join("|"), [navItems]);
   useEffect(() => {
+    const normalizedPath = normalizeNavPath(location.pathname);
     const initialGroups: Record<string, boolean> = {};
     navItems.forEach((item) => {
-      if (item.children?.some((c) => location.pathname.startsWith(c.to)) || location.pathname === item.to) {
-        if (item.children) initialGroups[item.to] = true;
+      if (
+        item.children &&
+        (isSegmentPrefixMatch(normalizedPath, item.to) ||
+          item.children.some((c) => isSegmentPrefixMatch(normalizedPath, c.to)))
+      ) {
+        initialGroups[item.to] = true;
       }
     });
     setOpenGroups((prev) => {
@@ -293,7 +429,11 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
   const fetchNotifications = useCallback(async () => {
     if (isPathAdmin) {
       try {
-        const res = await fetch("/api/admin/notifications");
+        const { data: sessData } = await supabase.auth.getSession();
+        const token = sessData?.session?.access_token;
+        const res = await fetch("/api/admin/notifications", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
         if (res.ok) {
           const json = await res.json();
           if (json.success && Array.isArray(json.notifications) && json.notifications.length > 0) {
@@ -312,18 +452,61 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           description: d.message?.slice(0, 80) ?? "",
           createdAt: d.created_at,
           unread: !d.is_read,
+          link: "/admin/support",
         }))
       );
     } else {
       const { data } = await supabase.auth.getUser();
       const user = data.user;
       if (user) {
+        const currentBizId = activeBusiness?.id || activeId || "";
+        const alertSettings = currentBizId
+          ? await syncStockAlertSettingsFromServer(currentBizId).catch(() => getResolvedStockAlertSettings(currentBizId))
+          : getResolvedStockAlertSettings(null);
+        const allowStockBell = alertSettings.inAppAlerts !== false;
+        const localStockNotifs: Notification[] =
+          allowStockBell && currentBizId
+            ? getStoredStockAlerts(currentBizId).map((a) => ({
+                id: a.id,
+                title: a.title,
+                description: a.description,
+                createdAt: a.createdAt,
+                unread: a.unread,
+                type: "stock_alert" as const,
+                businessId: a.businessId,
+                productId: a.productId,
+                alertType: a.alertType,
+                link: a.link || "/dashboard/out-of-stock",
+              }))
+            : [];
+
         try {
-          const res = await fetch(`/api/user/notifications?email=${encodeURIComponent(user.email || "")}&userId=${user.id}`);
+          const { data: sessData } = await supabase.auth.getSession();
+          const headers: Record<string, string> = {};
+          if (sessData?.session?.access_token) {
+            headers.Authorization = `Bearer ${sessData.session.access_token}`;
+          }
+          const bizParam = currentBizId ? `&businessId=${encodeURIComponent(currentBizId)}` : "";
+          const res = await fetch(
+            `/api/user/notifications?email=${encodeURIComponent(user.email || "")}&userId=${user.id}${bizParam}`,
+            { headers }
+          );
           if (res.ok) {
             const json = await res.json();
-            if (json.success && Array.isArray(json.notifications) && json.notifications.length > 0) {
-              setNotifications(json.notifications);
+            if (json.success && Array.isArray(json.notifications) && (json.notifications.length > 0 || localStockNotifs.length > 0)) {
+              const serverList: Notification[] = json.notifications.filter((n: Notification) => {
+                if (n.type === "stock_alert" && !allowStockBell) return false;
+                if (n.type === "stock_alert" && currentBizId && n.businessId && n.businessId !== currentBizId) return false;
+                return true;
+              });
+              const merged = [...serverList];
+              for (const localAlert of localStockNotifs) {
+                if (!merged.some((m) => m.id === localAlert.id)) {
+                  merged.push(localAlert);
+                }
+              }
+              merged.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+              setNotifications(merged);
               return;
             }
           }
@@ -331,7 +514,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           /* fallback */
         }
 
-        const notifList: Notification[] = [];
+        const notifList: Notification[] = [...localStockNotifs];
 
         // 1. Fetch pending invitations with real business names
         try {
@@ -417,10 +600,11 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           });
         }
 
+        notifList.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
         setNotifications(notifList);
       }
     }
-  }, [isPathAdmin]);
+  }, [isPathAdmin, activeBusiness?.id, activeId]);
 
   const handleAcceptInvite = async (inviteId: string, bizName?: string, role?: string) => {
     setActionLoadingId(inviteId);
@@ -472,31 +656,58 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
 
   useEffect(() => { fetchNotifications(); }, [fetchNotifications]);
 
-  // Realtime updates for all notifications & team invites
+  // Realtime updates for all notifications, team invites & stock alerts
   useEffect(() => {
     const onNotifEvent = () => fetchNotifications();
+    const onStockAlert = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.shouldPlaySound && !detail?.soundPlayed) {
+        playAlarmSound(detail.ringtone || "single_bell");
+      }
+      fetchNotifications();
+    };
+    const onNotificationsSeen = () => {
+      const bizId = activeBusiness?.id || activeId;
+      if (bizId) markStockAlertsSeen(bizId);
+      fetchNotifications();
+    };
+
     window.addEventListener("geflow:invitation-sent", onNotifEvent);
     window.addEventListener("geflow:invitation-resent", onNotifEvent);
     window.addEventListener("geflow:team-invite-accepted", onNotifEvent);
+    window.addEventListener("geflow:stock-alert", onStockAlert as EventListener);
+    window.addEventListener("geflow:settings-changed", onNotifEvent);
+    window.addEventListener("geflow:notifications-seen", onNotificationsSeen);
     window.addEventListener("panel:refresh", onNotifEvent);
 
     return () => {
       window.removeEventListener("geflow:invitation-sent", onNotifEvent);
       window.removeEventListener("geflow:invitation-resent", onNotifEvent);
       window.removeEventListener("geflow:team-invite-accepted", onNotifEvent);
+      window.removeEventListener("geflow:stock-alert", onStockAlert as EventListener);
+      window.removeEventListener("geflow:settings-changed", onNotifEvent);
+      window.removeEventListener("geflow:notifications-seen", onNotificationsSeen);
       window.removeEventListener("panel:refresh", onNotifEvent);
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, activeBusiness?.id, activeId]);
 
   // Realtime updates for admin
   useEffect(() => {
     if (!isPathAdmin) return;
     const onSubmissionChange = () => fetchNotifications();
+    const onAdminNotifsRead = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {};
+      const readIds = new Set<string>(Array.isArray(detail.ids) ? detail.ids : []);
+      setNotifications((prev) =>
+        prev.map((n) => (detail.markAll || readIds.has(n.id) ? { ...n, unread: false } : n))
+      );
+    };
     window.addEventListener("geflow:contact-submission-added", onSubmissionChange);
     window.addEventListener("geflow:contact-submission-updated", onSubmissionChange);
     window.addEventListener("geflow:contact-submission-deleted", onSubmissionChange);
     window.addEventListener("geflow:ai-report-created", onSubmissionChange);
     window.addEventListener("geflow:ai-restock-created", onSubmissionChange);
+    window.addEventListener("geflow:admin-notifications-read", onAdminNotifsRead as EventListener);
     const channelId = `contact_notifications_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     let channel: any = null;
     try {
@@ -513,6 +724,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
       window.removeEventListener("geflow:contact-submission-deleted", onSubmissionChange);
       window.removeEventListener("geflow:ai-report-created", onSubmissionChange);
       window.removeEventListener("geflow:ai-restock-created", onSubmissionChange);
+      window.removeEventListener("geflow:admin-notifications-read", onAdminNotifsRead as EventListener);
       if (channel) {
         try {
           supabase.removeChannel(channel);
@@ -666,15 +878,15 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
     <div className="p-3 border-t border-border flex-shrink-0 bg-background">
       <Link
         to={profilePath}
-        className="block bg-muted/40 hover:bg-muted/70 rounded-xl p-3 mb-2 transition-colors cursor-pointer group"
+        className="block glass-card card-glow-sky rounded-xl p-3 mb-2 cursor-pointer group"
         title="View Profile"
       >
         <div className="flex items-center justify-between">
-          <p className="text-[10px] font-bold tracking-widest text-muted-foreground group-hover:text-primary transition-colors">
+          <p className="text-[10px] font-bold tracking-widest text-muted-foreground group-hover:text-sky-500 transition-colors">
             IDENTITY
           </p>
           <span className="text-[10px] text-muted-foreground group-hover:text-foreground flex items-center font-medium">
-            Profile <ChevronRight className="w-3 h-3 ml-0.5" />
+            Profile <ChevronRight className="w-3 h-3 ml-0.5 transition-transform group-hover:translate-x-0.5" />
           </span>
         </div>
         <p className="font-bold text-sm mt-1 text-foreground truncate">{identityName}</p>
@@ -682,7 +894,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           {identityRole}
         </span>
       </Link>
-      <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-all">
+      <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-all cursor-pointer">
         <LogOut className="h-4 w-4" /> Logout
       </button>
     </div>
@@ -869,7 +1081,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
             {!isPathAdmin && (
               <button
                 onClick={() => setAiOpen(true)}
-                className="h-9 sm:h-10 px-2 sm:pl-2.5 sm:pr-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 text-white flex items-center justify-center gap-1.5 text-xs font-extrabold transition-all hover:opacity-90 hover:scale-105 shadow-sm active:scale-95 shrink-0"
+                className="cta-btn h-9 sm:h-10 px-2 sm:pl-2.5 sm:pr-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white flex items-center justify-center gap-1.5 text-xs font-extrabold shadow-md shadow-violet-500/25 hover:shadow-lg hover:shadow-sky-500/30 shrink-0 cursor-pointer"
                 aria-label="Open Maryam AI"
                 title="Maryam AI Copilot"
               >
@@ -895,7 +1107,30 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
               {mounted && (isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-foreground" />)}
             </button>
 
-            <Popover open={notifPopoverOpen} onOpenChange={setNotifPopoverOpen}>
+            <Popover
+              open={notifPopoverOpen}
+              onOpenChange={(open) => {
+                setNotifPopoverOpen(open);
+                if (open && isPathAdmin) {
+                  const unreadIds = notifications.filter((n) => n.unread).map((n) => n.id);
+                  if (unreadIds.length > 0) {
+                    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+                    supabase.auth.getSession().then(({ data }) => {
+                      const token = data?.session?.access_token;
+                      fetch("/api/admin/notifications/read", {
+                        method: "POST",
+                        headers: {
+                          "Content-Type": "application/json",
+                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({ ids: unreadIds }),
+                      }).catch(() => {});
+                    });
+                    window.dispatchEvent(new CustomEvent("geflow:admin-notifications-read", { detail: { ids: unreadIds } }));
+                  }
+                }
+              }}
+            >
               <PopoverTrigger asChild>
                 <button
                   className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl hover:bg-muted/80 border border-border/50 hover:border-border flex items-center justify-center relative transition-all duration-200 cursor-pointer text-muted-foreground hover:text-foreground active:scale-95 shadow-2xs shrink-0"
@@ -969,7 +1204,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                                 type="button"
                                 disabled={actionLoadingId === n.inviteId}
                                 onClick={() => handleAcceptInvite(n.inviteId!, n.businessName, n.role)}
-                                className="flex-1 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs active:scale-95 disabled:opacity-50 cursor-pointer"
+                                className="cta-btn flex-1 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-500/25 hover:shadow-md hover:shadow-emerald-500/35 disabled:opacity-50 cursor-pointer"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 {actionLoadingId === n.inviteId ? "Accepting..." : "Accept Invitation"}
@@ -978,7 +1213,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                                 type="button"
                                 disabled={actionLoadingId === n.inviteId}
                                 onClick={() => handleDeclineInvite(n.inviteId!)}
-                                className="h-8 px-3 rounded-lg border border-border hover:bg-muted text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                                className="cta-btn-outline h-8 px-3 rounded-lg border border-border bg-card text-foreground text-xs font-semibold disabled:opacity-50 cursor-pointer"
                               >
                                 Decline
                               </button>
@@ -987,10 +1222,51 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                         );
                       }
 
+                      if (n.type === "stock_alert") {
+                        const isZero = n.alertType === "zero_stock" || n.alertType === "test_alert";
+                        return (
+                          <Link
+                            key={n.id}
+                            to={n.link || "/dashboard/out-of-stock"}
+                            onClick={() => {
+                              setNotifPopoverOpen(false);
+                              const bizId = n.businessId || activeBusiness?.id || activeId;
+                              if (bizId) {
+                                markStockAlertsSeen(bizId);
+                                setNotifications((prev) =>
+                                  prev.map((item) => (item.id === n.id ? { ...item, unread: false } : item))
+                                );
+                              }
+                            }}
+                            className={`block p-3.5 hover:bg-muted/40 transition-colors border-l-4 ${
+                              isZero ? "border-l-rose-500 bg-rose-500/5" : "border-l-amber-500 bg-amber-500/5"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${isZero ? "bg-rose-500/20 text-rose-500" : "bg-amber-500/20 text-amber-500"}`}>
+                                  <AlertTriangle className="w-3.5 h-3.5" />
+                                </div>
+                                <p className="text-xs font-bold text-foreground truncate">{n.title}</p>
+                              </div>
+                              {n.unread && (
+                                <span className={`w-2 h-2 rounded-full shrink-0 mt-1 ${isZero ? "bg-rose-500" : "bg-amber-500"}`} />
+                              )}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground line-clamp-2 mt-1">
+                              {n.description}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground/70 mt-1 font-mono">
+                              {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            </p>
+                          </Link>
+                        );
+                      }
+
                       return (
                         <Link
                           key={n.id}
-                          to={n.link || (isAdmin ? "/admin/notifications" : "/dashboard/announcements/notifications")}
+                          to={n.link || (isPathAdmin ? "/admin/notifications" : "/dashboard/announcements/notifications")}
                           onClick={() => setNotifPopoverOpen(false)}
                           className={`block p-3.5 hover:bg-muted/40 transition-colors ${
                             n.unread ? "bg-primary/5" : ""
@@ -1015,9 +1291,9 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                 </div>
                 <div className="p-3 border-t border-border space-y-2 bg-muted/20">
                   <Link
-                    to={isAdmin ? "/admin/notifications" : "/dashboard/announcements/notifications"}
+                    to={isPathAdmin ? "/admin/notifications" : "/dashboard/announcements/notifications"}
                     onClick={() => setNotifPopoverOpen(false)}
-                    className="w-full h-10 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold tracking-wide transition-all flex items-center justify-center gap-2 shadow-xs hover:shadow-sm active:scale-[0.98] cursor-pointer"
+                    className="cta-btn w-full h-10 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold tracking-wide flex items-center justify-center gap-2 shadow-md shadow-sky-500/25 hover:shadow-lg hover:shadow-sky-500/35 cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5" />
                     <span>View All Notifications &amp; Invites</span>
@@ -1026,7 +1302,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                     <Link
                       to="/dashboard/announcements"
                       onClick={() => setNotifPopoverOpen(false)}
-                      className="w-full h-9 rounded-xl border border-border bg-background hover:bg-muted text-xs font-medium text-foreground transition-all flex items-center justify-center gap-2 hover:border-foreground/20 cursor-pointer"
+                      className="cta-btn-outline w-full h-9 rounded-xl border border-border bg-background text-xs font-medium text-foreground flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Megaphone className="w-3.5 h-3.5 text-muted-foreground" />
                       <span>Company Announcements</span>

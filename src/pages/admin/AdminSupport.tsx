@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllContactSubmissions, markLocalContactSubmissionRead, deleteLocalContactSubmission, ContactSubmissionRecord } from "@/lib/contactService";
 import PanelLayout from "@/components/PanelLayout";
 import { ADMIN_NAV, ADMIN_IDENTITY } from "@/lib/panelNav";
+import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
 import { SupportNewsletterTab } from "@/components/admin/SupportNewsletterTab";
 import {
   Search, MessageSquareReply, Megaphone, BookOpen, Users, Bot,
@@ -246,10 +247,10 @@ const AdminSupport = () => {
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Kpi icon={LifeBuoy} iconClass="text-emerald-500 bg-emerald-400/15" label="OPEN TICKETS" value={kpis.open} chip={`+${Math.min(kpis.open, 9)}`} chipClass="bg-muted text-muted-foreground" />
-        <Kpi icon={Activity} iconClass="text-sky-500 bg-sky-400/15" label="IN PROGRESS" value={kpis.inProgress} chip="STABLE" chipClass="bg-muted text-muted-foreground" />
-        <Kpi icon={Shield} iconClass="text-rose-500 bg-rose-400/15" label="HIGH PRIORITY" value={kpis.high} chip={`-${Math.max(1, Math.floor(kpis.high / 2))}`} chipClass="bg-muted text-muted-foreground" />
-        <Kpi icon={Clock} iconClass="text-violet-500 bg-violet-400/15" label="AVG RESOLUTION" value={`${kpis.avg}h`} chip="OPTIMIZED" chipClass="bg-muted text-muted-foreground" />
+        <Kpi icon={LifeBuoy} iconClass="text-emerald-500 bg-emerald-400/15" glowClass="card-glow-emerald" delayClass="stagger-1" label="OPEN TICKETS" value={kpis.open} chip={`+${Math.min(kpis.open, 9)}`} chipClass="bg-muted text-muted-foreground" />
+        <Kpi icon={Activity} iconClass="text-sky-500 bg-sky-400/15" glowClass="card-glow-sky" delayClass="stagger-2" label="IN PROGRESS" value={kpis.inProgress} chip="STABLE" chipClass="bg-muted text-muted-foreground" />
+        <Kpi icon={Shield} iconClass="text-rose-500 bg-rose-400/15" glowClass="card-glow-rose" delayClass="stagger-3" label="HIGH PRIORITY" value={kpis.high} chip={`-${Math.max(1, Math.floor(kpis.high / 2))}`} chipClass="bg-muted text-muted-foreground" />
+        <Kpi icon={Clock} iconClass="text-violet-500 bg-violet-400/15" glowClass="card-glow-violet" delayClass="stagger-4" label="AVG RESOLUTION" value={`${kpis.avg}h`} chip="OPTIMIZED" chipClass="bg-muted text-muted-foreground" />
       </div>
 
       {/* Top CTA */}
@@ -259,10 +260,10 @@ const AdminSupport = () => {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by ID, User, or Subject..."
             className="h-12 w-full pl-11 pr-4 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
         </div>
-        <button onClick={() => setTplOpen(true)} className="h-12 px-5 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted">
+        <button onClick={() => setTplOpen(true)} className="cta-btn-outline h-12 px-5 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2">
           <MessageSquareReply className="h-4 w-4" /> Reply Templates
         </button>
-        <button onClick={() => setAnnOpen(true)} className="h-12 px-5 rounded-xl bg-sky-400 text-white text-sm font-bold inline-flex items-center gap-2 hover:bg-sky-500">
+        <button onClick={() => setAnnOpen(true)} className="cta-btn h-12 px-5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-sm font-bold inline-flex items-center gap-2 shadow-md shadow-sky-500/20">
           <Megaphone className="h-4 w-4" /> Announcement
         </button>
       </div>
@@ -304,7 +305,7 @@ const AdminSupport = () => {
               </SelectContent>
             </Select>
           </div>
-          <div className="bg-card border border-border rounded-2xl overflow-hidden">
+          <div className="premium-card card-glow-sky overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -318,7 +319,7 @@ const AdminSupport = () => {
                 </thead>
                 <tbody>
                   {loadingTickets ? (
-                    <tr><td colSpan={5} className="p-12 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" /></td></tr>
+                    <TableRowSkeletons rows={5} columns={5} />
                   ) : filteredTickets.length === 0 ? (
                     <tr><td colSpan={5} className="p-12 text-center text-muted-foreground">No support tickets yet.</td></tr>
                   ) : filteredTickets.map((t) => (
@@ -366,7 +367,7 @@ const AdminSupport = () => {
 
         {/* CONTACT MESSAGES */}
         <TabsContent value="contacts" className="mt-6">
-          <div className="bg-card border border-border rounded-2xl overflow-hidden">
+          <div className="premium-card card-glow-indigo overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -477,7 +478,7 @@ const AdminSupport = () => {
         {/* INSIGHTS */}
         <TabsContent value="insights" className="mt-6">
           <div className="grid lg:grid-cols-2 gap-6">
-            <div className="bg-card border border-border rounded-2xl p-6">
+            <div className="premium-card card-glow-sky p-6">
               <p className="font-bold">Volume Velocity</p>
               <p className="text-sm text-muted-foreground mb-4">Daily support ticket influx.</p>
               <div className="h-72">
@@ -492,7 +493,7 @@ const AdminSupport = () => {
                 </ResponsiveContainer>
               </div>
             </div>
-            <div className="bg-card border border-border rounded-2xl p-6">
+            <div className="premium-card card-glow-violet p-6">
               <p className="font-bold">Issue Categorization</p>
               <p className="text-sm text-muted-foreground mb-4">Frequent architectural problems.</p>
               <div className="h-72">
@@ -579,10 +580,10 @@ const AdminSupport = () => {
 };
 
 // ---------- KPI ----------
-const Kpi = ({ icon: Icon, iconClass, label, value, chip, chipClass }: any) => (
-  <div className="bg-card border border-border rounded-2xl p-5 relative">
+const Kpi = ({ icon: Icon, iconClass, glowClass = "card-glow-sky", delayClass = "stagger-1", label, value, chip, chipClass }: any) => (
+  <div className={`glass-card ${glowClass} animate-enter ${delayClass} p-5 relative group`}>
     <div className="flex items-start justify-between">
-      <div className={`h-9 w-9 rounded-xl flex items-center justify-center ${iconClass}`}><Icon className="h-4 w-4" /></div>
+      <div className={`h-9 w-9 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform ${iconClass}`}><Icon className="h-4 w-4" /></div>
       <span className={`text-[10px] font-bold tracking-widest px-2 py-1 rounded-md ${chipClass}`}>{chip}</span>
     </div>
     <p className="text-[10px] font-bold tracking-widest text-muted-foreground mt-4">{label}</p>

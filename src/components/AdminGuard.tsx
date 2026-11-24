@@ -18,23 +18,7 @@ let cachedIsAdmin = false;
  */
 const AdminGuard = ({ children }: Props) => {
   const [allowed, setAllowed] = useState<boolean | null>(() => {
-    if (cachedIsAdmin) return true;
-    try {
-      if (localStorage.getItem("geflow_is_admin") === "true" || localStorage.getItem("geflow_admin_auth") === "true") {
-        cachedIsAdmin = true;
-        return true;
-      }
-      const raw =
-        localStorage.getItem("sb-jwdztevnodxoeyhcmrnf-auth-token") ||
-        localStorage.getItem("sb-gvkvljxhufsrgyfsqrkc-auth-token") ||
-        localStorage.getItem("supabase.auth.token");
-      if (raw && (raw.includes("gepardwebs@gmail.com") || raw.includes('"role":"admin"'))) {
-        cachedIsAdmin = true;
-        return true;
-      }
-    } catch {
-      /* ignore */
-    }
+    if (cachedIsAdmin && cachedAdminUserId) return true;
     return null;
   });
   const navigate = useNavigate();
@@ -42,7 +26,7 @@ const AdminGuard = ({ children }: Props) => {
   useEffect(() => {
     let active = true;
 
-    // Fast-path: if already verified admin in memory, retain access
+    // Fast-path: if already verified admin in memory for this session, retain access
     if (cachedAdminUserId && cachedIsAdmin) {
       setAllowed(true);
       return;
@@ -53,7 +37,6 @@ const AdminGuard = ({ children }: Props) => {
         const session = (await supabase.auth.getSession()).data?.session;
         let user = session?.user;
         if (!user) {
-          // Wait briefly in case session is being initialized from local storage
           await new Promise((r) => setTimeout(r, 400));
           user = (await supabase.auth.getSession()).data?.session?.user;
         }
@@ -62,12 +45,7 @@ const AdminGuard = ({ children }: Props) => {
           user = res.data?.user;
         }
 
-        const isSuperAdminEmail =
-          user?.email?.toLowerCase() === "gepardwebs@gmail.com" ||
-          localStorage.getItem("geflow.user_email") === "gepardwebs@gmail.com" ||
-          localStorage.getItem("geflow_is_admin") === "true";
-
-        if (!user && !isSuperAdminEmail) {
+        if (!user) {
           cachedAdminUserId = null;
           cachedIsAdmin = false;
           if (active) {
@@ -83,13 +61,12 @@ const AdminGuard = ({ children }: Props) => {
         }
 
         const userEmail = user.email?.toLowerCase() || "";
-        const isAdminEmail =
+        const isAdminClaim =
           userEmail === "gepardwebs@gmail.com" ||
-          userEmail.includes("admin") ||
           user.user_metadata?.role === "admin" ||
           user.app_metadata?.role === "admin" ||
-          user.user_metadata?.is_admin === true;
-        let hasAdmin = isAdminEmail || cachedIsAdmin;
+          user.app_metadata?.is_admin === true;
+        let hasAdmin = isAdminClaim;
 
         if (!hasAdmin) {
           const [{ data: roles }, { data: profile }] = await Promise.all([
@@ -100,7 +77,7 @@ const AdminGuard = ({ children }: Props) => {
               .eq("role", "admin"),
             supabase
               .from("profiles")
-              .select("role, plan")
+              .select("role")
               .eq("user_id", user.id)
               .maybeSingle()
               .catch(() => ({ data: null })),
@@ -108,7 +85,7 @@ const AdminGuard = ({ children }: Props) => {
 
           if (roles && roles.length > 0) {
             hasAdmin = true;
-          } else if ((profile as any)?.role === "admin" || (profile as any)?.plan === "lifetime") {
+          } else if ((profile as any)?.role === "admin") {
             hasAdmin = true;
           }
         }

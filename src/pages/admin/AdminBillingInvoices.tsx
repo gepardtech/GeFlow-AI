@@ -14,8 +14,16 @@ import { useToast } from "@/hooks/use-toast";
 import jsPDF from "jspdf";
 import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
 
-interface BrandOpts { logo?: string | null; appName?: string; tagline?: string | null; }
-
+interface BrandOpts {
+  logo?: string | null;
+  appName?: string;
+  tagline?: string | null;
+  invoicePrefix?: string | null;
+  companyAddress?: string | null;
+  taxId?: string | null;
+  invoiceFooter?: string | null;
+  includeBranding?: boolean;
+}
 
 interface Inv {
   id: string; invoice_number: string; client_name: string; billing_email: string;
@@ -31,33 +39,81 @@ const statusBadge = (s: string) => ({
 
 const blank = () => ({ client_name: "", billing_email: "", plan: "standard", payment_method: "Stripe", amount: 0, status: "paid", issue_date: new Date().toISOString().slice(0,10), notes: "" });
 
-const downloadInvoicePdf = (inv: Inv & { notes?: string | null }, brand: BrandOpts = {}) => {
+const loadImageAsPngDataUrl = (src?: string | null): Promise<{ dataUrl: string; width: number; height: number } | null> => {
+  if (!src) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    if (!src.startsWith("data:") && !src.startsWith("/")) {
+      img.crossOrigin = "anonymous";
+    }
+    const timer = setTimeout(() => resolve(null), 4000);
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || 200;
+        canvas.height = img.naturalHeight || 80;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(null);
+        ctx.drawImage(img, 0, 0);
+        resolve({ dataUrl: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height });
+      } catch {
+        resolve(src.startsWith("data:image/png") ? { dataUrl: src, width: 200, height: 80 } : null);
+      }
+    };
+    img.onerror = () => { clearTimeout(timer); resolve(null); };
+    img.src = src;
+  });
+};
+
+const formatInvNum = (raw: string, prefix?: string | null) => {
+  const cleanRaw = String(raw || "").trim();
+  const cleanPrefix = String(prefix || "").trim().replace(/-+$/, "");
+  if (cleanPrefix && /^INV-/i.test(cleanRaw) && cleanPrefix.toUpperCase() !== "INV") {
+    return `${cleanPrefix}-${cleanRaw.replace(/^INV-/i, "")}`;
+  }
+  return cleanRaw;
+};
+
+const downloadInvoicePdf = async (inv: Inv & { notes?: string | null }, brand: BrandOpts = {}) => {
   const doc = new jsPDF();
   const appName = brand.appName || "GeFlow";
-  let headerY = 22;
-  if (brand.logo) {
+  const includeBranding = brand.includeBranding !== false;
+  const displayNumber = formatInvNum(inv.invoice_number, brand.invoicePrefix);
+  let headerY = 28;
+  const logoImg = includeBranding ? await loadImageAsPngDataUrl(brand.logo) : null;
+  if (logoImg?.dataUrl) {
     try {
-      const fmt = brand.logo.startsWith("data:image/png") ? "PNG"
-        : brand.logo.startsWith("data:image/jpeg") || brand.logo.startsWith("data:image/jpg") ? "JPEG"
-        : brand.logo.startsWith("data:image/webp") ? "WEBP" : "PNG";
-      doc.addImage(brand.logo, fmt, 20, 12, 40, 16);
-      headerY = 36;
+      const aspect = logoImg.width && logoImg.height ? logoImg.width / logoImg.height : 2.5;
+      const drawH = Math.min(16, 42 / aspect);
+      const drawW = drawH * aspect;
+      doc.addImage(logoImg.dataUrl, "PNG", 20, 12, drawW, drawH);
+      headerY = 14 + drawH + 5;
     } catch { /* fall back to text below */ }
   }
-  if (!brand.logo) {
+  if (!logoImg?.dataUrl) {
     doc.setFontSize(22); doc.setFont("helvetica","bold"); doc.text(appName, 20, 22);
-    doc.setFontSize(9); doc.setFont("helvetica","normal"); doc.text(brand.tagline || "by Gepard Tech", 20, 28);
+    headerY = 28;
+  }
+  doc.setFontSize(9); doc.setFont("helvetica","normal"); doc.text(brand.tagline || "by Gepard Tech", 20, headerY);
+  if (includeBranding && brand.companyAddress) {
+    headerY += 5;
+    doc.text(String(brand.companyAddress).slice(0, 75), 20, headerY);
+  }
+  if (includeBranding && brand.taxId) {
+    headerY += 5;
+    doc.text(`Tax ID: ${brand.taxId}`, 20, headerY);
   }
   doc.setFontSize(18); doc.setFont("helvetica","bold"); doc.text("INVOICE", 190, 22, { align: "right" });
   doc.setFontSize(10); doc.setFont("helvetica","normal");
-  doc.text(`#${inv.invoice_number}`, 190, 28, { align: "right" });
+  doc.text(`#${displayNumber}`, 190, 28, { align: "right" });
   doc.text(inv.issue_date, 190, 34, { align: "right" });
-  doc.line(20, 42, 190, 42);
-  doc.setFontSize(9); doc.setFont("helvetica","bold"); doc.text("BILL TO", 20, 52);
+  doc.line(20, Math.max(42, headerY + 6), 190, Math.max(42, headerY + 6));
+  doc.setFontSize(9); doc.setFont("helvetica","bold"); doc.text("BILL TO", 20, 54);
   doc.setFont("helvetica","normal"); doc.setFontSize(11);
-  doc.text(inv.client_name, 20, 59); doc.setFontSize(9); doc.text(inv.billing_email, 20, 65);
-  doc.setFont("helvetica","bold"); doc.text("PAYMENT METHOD", 190, 52, { align: "right" });
-  doc.setFont("helvetica","normal"); doc.setFontSize(11); doc.text(inv.payment_method, 190, 59, { align: "right" });
+  doc.text(inv.client_name, 20, 61); doc.setFontSize(9); doc.text(inv.billing_email, 20, 67);
+  doc.setFont("helvetica","bold"); doc.text("PAYMENT METHOD", 190, 54, { align: "right" });
+  doc.setFont("helvetica","normal"); doc.setFontSize(11); doc.text(inv.payment_method, 190, 61, { align: "right" });
   doc.setFillColor(245,245,250); doc.rect(20, 80, 170, 10, "F");
   doc.setFont("helvetica","bold"); doc.setFontSize(9);
   doc.text("PLAN", 23, 87); doc.text("STATUS", 130, 87); doc.text("AMOUNT", 187, 87, { align: "right" });
@@ -67,14 +123,24 @@ const downloadInvoicePdf = (inv: Inv & { notes?: string | null }, brand: BrandOp
   doc.setFont("helvetica","bold"); doc.setFontSize(13);
   doc.text("TOTAL", 130, 122); doc.text(`$${Number(inv.amount).toFixed(2)}`, 187, 122, { align: "right" });
   doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(120);
-  doc.text(`Thank you for choosing ${appName}. For support, contact gepardwebs@gmail.com`, 105, 270, { align: "center" });
-  doc.save(`${appName}-${inv.invoice_number}.pdf`);
+  const footerText = brand.invoiceFooter || `Thank you for choosing ${appName}. For support, contact gepardwebs@gmail.com`;
+  doc.text(footerText, 105, 270, { align: "center" });
+  doc.save(`${appName}-${displayNumber}.pdf`);
 };
 
 const AdminBillingInvoices = () => {
   const { toast } = useToast();
   const { settings } = usePlatformSettings();
-  const brand: BrandOpts = { logo: settings?.logo_url, appName: settings?.app_name, tagline: settings?.tagline };
+  const brand: BrandOpts = {
+    logo: settings?.logo_url,
+    appName: settings?.app_name,
+    tagline: settings?.tagline,
+    invoicePrefix: settings?.invoice_prefix,
+    companyAddress: settings?.invoice_branding?.company_address,
+    taxId: settings?.invoice_branding?.tax_id,
+    invoiceFooter: settings?.invoice_branding?.invoice_footer,
+    includeBranding: settings?.invoice_branding?.include_branding !== false,
+  };
   const [rows, setRows] = useState<Inv[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -271,12 +337,12 @@ const AdminBillingInvoices = () => {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search business, ID or email..."
             className="h-12 w-full pl-11 pr-4 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
         </div>
-        <Button onClick={() => setOpen(true)} className="h-12 px-5 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold">
+        <Button onClick={() => setOpen(true)} className="cta-btn h-12 px-5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-md shadow-sky-500/25">
           <Plus className="h-4 w-4 mr-2" /> New Manual Invoice
         </Button>
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-sky rounded-2xl overflow-hidden">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
@@ -369,17 +435,17 @@ const AdminBillingInvoices = () => {
                 </Field>
               </div>
               <Field label="ISSUE DATE"><input type="date" value={form.issue_date} onChange={(e) => setForm((f) => ({ ...f, issue_date: e.target.value }))} className="h-10 w-full px-3 bg-muted/40 rounded-lg text-sm" /></Field>
-              <Button onClick={submit} disabled={busy} className="w-full h-11 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold mt-2">
+              <Button onClick={submit} disabled={busy} className="cta-btn w-full h-11 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold mt-2">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Download className="h-4 w-4 mr-2" /> Create &amp; Download PDF</>}
               </Button>
             </div>
 
             {/* RIGHT: preview */}
-            <div className="bg-muted/30 border border-border rounded-2xl p-6">
+            <div className="glass-card card-glow-indigo rounded-2xl p-6">
               <div className="flex items-start justify-between mb-4">
                 <div>
                   {brand.logo ? (
-                    <img src={brand.logo} alt={brand.appName || "Logo"} className="h-8 max-w-[150px] object-contain mb-1" />
+                    <img src={brand.logo} alt={brand.appName || "Logo"} className="animate-float-soft h-8 max-w-[150px] object-contain mb-1" />
                   ) : (
                     <div className="flex items-center gap-2 mb-1">
                       <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-violet-500 to-sky-400 flex items-center justify-center text-white font-extrabold text-xs shadow-xs">

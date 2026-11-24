@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { submitContactMessage } from "@/lib/contactService";
 import { useToast } from "@/hooks/use-toast";
-import { Mail, Clock, Building2, CheckCircle2 } from "lucide-react";
+import { Mail, Clock, Building2, CheckCircle2, Send } from "lucide-react";
 
 const Contact = () => {
   const [name, setName] = useState("");
@@ -63,16 +63,16 @@ const Contact = () => {
     <Layout>
       <section className="section-padding">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <p className="text-primary font-semibold text-sm mb-2">Contact Us</p>
+          <div className="text-center mb-16 animate-enter">
+            <p className="text-sky-600 dark:text-sky-400 font-semibold text-sm mb-2">Contact Us</p>
             <h1 className="text-4xl md:text-5xl font-bold mb-4">Get in touch</h1>
             <p className="text-muted-foreground max-w-xl mx-auto">Have questions? We'd love to hear from you.</p>
           </div>
 
           <div className="grid md:grid-cols-2 gap-12 max-w-4xl mx-auto">
             {submitted ? (
-              <div className="rounded-3xl border border-border bg-card p-8 sm:p-10 text-center space-y-4 shadow-xl shadow-primary/5 flex flex-col items-center justify-center min-h-[340px]">
-                <div className="h-16 w-16 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center border border-emerald-500/20 shadow-lg shadow-emerald-500/10">
+              <div className="premium-card card-glow-emerald rounded-3xl border border-border bg-card p-8 sm:p-10 text-center space-y-4 shadow-xl flex flex-col items-center justify-center min-h-[340px] animate-enter">
+                <div className="h-16 w-16 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center border border-emerald-500/20 shadow-lg shadow-emerald-500/15">
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
                 <h3 className="text-xl font-bold text-foreground">Message Received</h3>
@@ -82,13 +82,13 @@ const Contact = () => {
                 <Button
                   onClick={() => setSubmitted(false)}
                   variant="outline"
-                  className="mt-4 rounded-xl font-semibold"
+                  className="cta-btn-outline mt-4 rounded-xl font-semibold"
                 >
                   Send another inquiry
                 </Button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-4 rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xl shadow-primary/5">
+              <form onSubmit={handleSubmit} className="premium-card card-glow-sky space-y-4 rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xl animate-enter">
                 <div>
                   <label className="text-xs font-bold text-foreground mb-1.5 block">Your Name *</label>
                   <Input
@@ -123,17 +123,18 @@ const Contact = () => {
                 </div>
                 <Button
                   type="submit"
-                  className="w-full h-11 rounded-xl font-bold bg-hero-gradient text-primary-foreground shadow-md shadow-primary/20 hover:opacity-95"
+                  className="cta-btn w-full h-11 rounded-xl font-bold bg-gradient-to-r from-sky-500 to-violet-600 hover:from-sky-400 hover:to-violet-500 text-white shadow-lg shadow-sky-500/25 hover:shadow-xl hover:shadow-sky-500/35 gap-2"
                   disabled={loading}
                 >
+                  <Send className="w-4 h-4" />
                   {loading ? "Transmitting..." : "Send Message to Support"}
                 </Button>
               </form>
             )}
 
             <div className="space-y-4 flex flex-col justify-center">
-              <div className="flex gap-4 p-5 rounded-2xl border border-border bg-card/60">
-                <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+              <div className="group glass-card card-glow-sky flex gap-4 p-5 rounded-2xl animate-enter stagger-1">
+                <div className="h-11 w-11 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-110">
                   <Mail className="h-5 w-5" />
                 </div>
                 <div>
@@ -143,8 +144,8 @@ const Contact = () => {
                 </div>
               </div>
 
-              <div className="flex gap-4 p-5 rounded-2xl border border-border bg-card/60">
-                <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+              <div className="group glass-card card-glow-emerald flex gap-4 p-5 rounded-2xl animate-enter stagger-2">
+                <div className="h-11 w-11 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-110">
                   <Clock className="h-5 w-5" />
                 </div>
                 <div>
@@ -154,12 +155,12 @@ const Contact = () => {
                 </div>
               </div>
 
-              <div className="flex gap-4 p-5 rounded-2xl border border-border bg-card/60">
-                <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+              <div className="group glass-card card-glow-indigo flex gap-4 p-5 rounded-2xl animate-enter stagger-3">
+                <div className="h-11 w-11 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-110">
                   <Building2 className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-foreground mb-0.5">Enterprise & Partnerships</h3>
+                  <h3 className="text-sm font-bold text-foreground mb-0.5">Enterprise &amp; Partnerships</h3>
                   <p className="text-xs text-muted-foreground">partners@geflow.app</p>
                   <p className="text-[11px] text-muted-foreground/80 mt-1">Custom multi-branch deployments, ERP bridges, and supplier onboarding.</p>
                 </div>

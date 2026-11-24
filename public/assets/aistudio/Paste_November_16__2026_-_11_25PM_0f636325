@@ -1,0 +1,1396 @@
+# GeFlow AI — Referral Management
+# Admin Page 05: Settings & AI Automation
+## Complete UI/UX, Backend, Database & AI Automation Implementation
+
+## Clear Goal
+
+Implement the final Admin Referral Management page:
+
+**Page Name:** Settings & AI Automation
+
+**Route:** `/admin/referrals/settings-automation`
+
+This is the fifth and final page in the existing Admin Referral Management sidebar.
+
+The complete Admin Referral Management sidebar must contain exactly these five pages:
+
+1. Overview
+2. Applications & Users
+3. Referrals & Commissions
+4. Wallets & Withdrawals
+5. Settings & AI Automation
+
+This task is limited strictly to Page 05.
+
+Create four internal tabs within this page:
+
+1. Program Settings
+2. AI Agents
+3. Risk & Fraud
+4. Reports & Audit
+
+Do not create additional sidebar entries, independent pages or duplicate modules.
+
+### Main objective
+
+Build a professional administrative control center that allows authorized administrators to:
+
+- Configure referral program rules.
+- Manage referral eligibility and operational settings.
+- Control referral automation.
+- Monitor and manage three dedicated referral AI agents.
+- Monitor risk and fraud indicators.
+- Investigate suspicious referral activity.
+- Review referral performance reports.
+- Access complete administrative and AI audit history.
+
+All settings must be connected to actual backend configuration. All AI agents must use the existing GeFlow AI infrastructure where available. All risk events, financial operations and sensitive administrative changes must be auditable.
+
+This must be a fully functional implementation, not a static dashboard or mockup.
+
+---
+
+# Tech stack
+
+Before making any changes, inspect the actual current GeFlow AI project.
+
+Identify:
+
+- Frontend framework and version.
+- Existing UI component library.
+- Existing design system.
+- Routing architecture.
+- Authentication system.
+- Admin RBAC and permission architecture.
+- Actual database engine and schema.
+- Existing referral settings and configuration records.
+- Existing subscription and payment models.
+- Existing commission and wallet services.
+- Existing withdrawal and payout services.
+- Existing referral risk and audit functionality.
+- Existing AI agent registry.
+- Agent execution/runtime infrastructure.
+- Shared tool gateway.
+- Existing AI provider and model configuration.
+- Existing notification infrastructure.
+- Existing reporting and export services.
+- Existing test framework and build configuration.
+
+Do not assume a framework, database, cloud provider, agent runtime or API architecture.
+
+Follow the actual existing application conventions.
+
+Reuse working infrastructure rather than creating alternatives.
+
+Do not introduce unnecessary packages, dependency upgrades, new authentication systems, new databases or duplicate agent runtimes.
+
+## Baseline protection
+
+Before implementation:
+
+1. Inspect the current stable application.
+2. Verify the existing five Admin Referral routes.
+3. Inspect the previously completed Overview, Applications & Users, Referrals & Commissions and Wallets & Withdrawals pages.
+4. Record current build and test status.
+5. Identify existing settings, agent, risk, reporting and audit services.
+6. Map existing database relationships.
+7. Prepare a minimal implementation plan.
+8. Identify the exact files that require modification.
+
+Do not modify the other four referral pages unless a direct dependency requires a strictly necessary shared change.
+
+Preserve existing functionality.
+
+---
+
+# Page-by-page layout
+
+# PAGE 05 — Settings & AI Automation
+
+Route: `/admin/referrals/settings-automation`
+
+## A. Page header
+
+Title: Settings & AI Automation
+
+Description: Configure referral program rules, manage intelligent automation, monitor risk and review operational reports.
+
+Header actions:
+
+- Refresh.
+- Last updated.
+- Configuration status.
+- Save status where applicable.
+
+Display the four internal tabs:
+
+1. Program Settings
+2. AI Agents
+3. Risk & Fraud
+4. Reports & Audit
+
+The selected tab must work correctly without creating new sidebar pages.
+
+Keep the layout responsive and consistent with the existing GeFlow AI admin design system.
+
+---
+
+# TAB 1 — Program Settings
+
+## A. Global program configuration
+
+Build a central program settings interface.
+
+Settings:
+
+- Referral Program Status: Enabled / Disabled.
+- New Applications: Enabled / Paused.
+- New Referral Attribution: Enabled / Paused.
+- Program Maintenance Mode, if supported.
+- Effective Date and Time.
+- Business Timezone.
+- Configuration Last Updated.
+- Last Updated By.
+
+Global program controls must be protected by appropriate permissions and confirmation dialogs.
+
+Disabling new referral applications or attribution must not delete historical records or automatically invalidate existing referral accounts.
+
+Clearly define the behavior of already approved accounts before implementing any global pause or disable action.
+
+## B. Eligibility configuration
+
+Display eligibility for each subscription plan:
+
+| Plan | Can Apply | Can Earn Commission |
+|---|---|---|
+| Free | No | No |
+| Monthly | Yes | Yes |
+| Yearly | Yes | Yes |
+| Lifetime | Yes | Yes |
+
+Requirements:
+
+- Monthly subscribers are eligible.
+- Yearly subscribers are eligible.
+- Lifetime subscribers are eligible.
+- Free subscribers are ineligible.
+- Admin approval is mandatory before referral account activation.
+- Current subscription eligibility must be verified server-side.
+- Suspended referral accounts must not earn new commission while suspended, according to the approved system rules.
+
+Allow configuration only if supported by the existing business policy and authorization.
+
+Do not accidentally allow Free users to participate by changing a frontend-only setting.
+
+## C. Attribution configuration
+
+Display and manage:
+
+- First valid attribution wins.
+- Attribution lock after successful referred account creation.
+- Admin reassignment availability.
+- Reassignment reason requirement.
+- Default username-based referral code.
+- Custom referral code support.
+- Unique code validation.
+- Referral code change history.
+- Attribution preservation.
+
+The default attribution policy must remain first valid attribution wins.
+
+Do not permit an administrator or automation agent to silently overwrite locked attribution.
+
+Any authorized reassignment must preserve original records, require a reason and create an audit event.
+
+## D. Referral discount configuration
+
+Display separate discount configurations:
+
+- Monthly discount: existing subscription discount configuration.
+- Yearly discount: 20%.
+- Lifetime discount: 30%.
+
+Include:
+
+- Discount activation status.
+- Discount percentage.
+- Effective date.
+- Applicable subscription plans.
+- Eligibility rules.
+- Discount stacking rules, if supported.
+- Configuration history.
+
+Do not mix referral customer discounts with referrer commission percentages.
+
+The subscription billing system remains the authority for the final discount applied to a payment.
+
+## E. Withdrawal configuration
+
+Provide a configuration section with:
+
+| Setting | Default Value |
+|---|---:|
+| Minimum withdrawal | $100 |
+| Maximum withdrawal | $500 |
+| Requests per calendar month | 1 |
+| Processing target | 3 working days |
+
+Additional controls:
+
+- Business timezone.
+- Working days.
+- Public holidays, if supported.
+- Supported currencies.
+- Supported payout regions.
+- Manual processing availability.
+- Automatic processing availability.
+- Payout verification requirements.
+
+Do not implement automatic payouts without a real supported provider.
+
+Withdrawal limits must be validated by the backend.
+
+The monthly limit means one request per calendar month, not a rolling 30-day period.
+
+Use the configured business timezone to determine the calendar month.
+
+## F. Commission lifecycle configuration
+
+Configure or display:
+
+- Commission holding period.
+- Pending-to-Available release conditions.
+- Refund handling.
+- Chargeback handling.
+- Fraud-related commission holds.
+- Commission reversal policy.
+- Rule version.
+- Effective date.
+
+Historical commission records must retain their original rate, level, calculation base and rule version.
+
+Changing a commission rule must not recalculate or overwrite previously generated commissions.
+
+All financial settings changes require:
+
+- Permission validation.
+- Input validation.
+- Confirmation.
+- Server-side persistence.
+- Audit event.
+- Clear success or failure feedback.
+
+## G. Settings UX
+
+Use structured sections, not one giant form.
+
+Recommended grouping:
+
+1. General Program
+2. Eligibility
+3. Attribution
+4. Discounts
+5. Withdrawals
+6. Commission Lifecycle
+
+Use save controls for logical settings groups.
+
+Support:
+
+- Unsaved change detection.
+- Save.
+- Cancel.
+- Reset to saved configuration, if permitted.
+- Validation messages.
+- Loading states.
+- Error states.
+- Last modified information.
+- Configuration history.
+
+Never show a saved state before the backend confirms the update.
+
+---
+
+# TAB 2 — AI Agents
+
+## A. Exactly three dedicated operational agents
+
+Implement administrative controls for these three agents:
+
+### 1. Referral Management Agent
+
+Responsibilities:
+
+- Monitor referral registrations.
+- Monitor referral application events.
+- Review attribution activity.
+- Detect suspicious registration patterns.
+- Identify possible self-referrals.
+- Monitor unusual referral spikes.
+- Prepare referral risk summaries.
+- Recommend investigation.
+- Invoke authorized referral management tools.
+
+### 2. Commission Management Agent
+
+Responsibilities:
+
+- Monitor verified eligible payment events.
+- Monitor commission creation.
+- Identify missing commission records.
+- Detect duplicate commission attempts.
+- Monitor pending commission aging.
+- Review commission calculation exceptions.
+- Identify reconciliation discrepancies.
+- Prepare commission performance summaries.
+- Invoke authorized deterministic commission services.
+
+### 3. Withdrawal Management Agent
+
+Responsibilities:
+
+- Monitor withdrawal requests.
+- Monitor processing deadlines.
+- Identify incomplete requests.
+- Monitor payout failures.
+- Detect duplicate payout attempts.
+- Monitor reserved withdrawal funds.
+- Identify unresolved payout statuses.
+- Prepare withdrawal operational summaries.
+- Invoke authorized withdrawal workflow tools.
+
+Do not create any additional referral operational agent.
+
+These three agents are separate from the 29 GeFlow business-category agents.
+
+## B. Existing agent infrastructure integration
+
+Inspect the actual GeFlow AI agent infrastructure before implementation.
+
+If the existing system already provides:
+
+- Agent registry.
+- Agent versioning.
+- Agent configuration.
+- Execution engine.
+- Shared tool gateway.
+- Organization-level authorization.
+- Execution logging.
+- Model routing.
+- Provider configuration.
+
+Reuse it.
+
+Do not create another independent AI runtime or duplicate agent registry.
+
+Register these three agents in the existing architecture using the existing conventions.
+
+If the infrastructure is incomplete, document the exact missing dependency and implement only the approved, minimal supporting integration.
+
+## C. AI Agents dashboard
+
+Display three agent cards or rows.
+
+Each must show:
+
+- Agent name.
+- Agent ID, if defined in the registry.
+- Description.
+- Enable/Disable status.
+- Runtime health.
+- Current version.
+- Configured model/provider.
+- Last execution timestamp.
+- Next scheduled execution, if applicable.
+- Total executions.
+- Successful executions.
+- Failed executions.
+- Pending tasks.
+- Last error.
+- Usage metrics, if supported.
+
+Use actual agent execution records.
+
+Do not invent agent activity or display fake successful executions.
+
+If an agent has not been configured, show Not Configured or Not Started.
+
+## D. Agent detail drawer
+
+Opening an agent must display:
+
+### Overview
+- Agent identity.
+- Description.
+- Version.
+- Runtime state.
+- Last execution.
+- Health status.
+
+### Responsibilities
+- Defined responsibilities.
+- Supported tasks.
+- Explicitly prohibited tasks.
+
+### Permissions & Tools
+- Authorized tools.
+- Read permissions.
+- Write permissions.
+- Financial operation restrictions.
+- Current permission configuration.
+
+### Automation
+- Enabled automation rules.
+- Event triggers.
+- Scheduled triggers.
+- Execution frequency.
+- Escalation settings.
+- Notification configuration.
+
+### Execution History
+- Execution ID.
+- Trigger source.
+- Start time.
+- Completion time.
+- Status.
+- Result summary.
+- Error details.
+- Correlation ID.
+
+### Usage & Performance
+- Execution counts.
+- Success/failure rates.
+- Token usage, if available.
+- Provider/model usage.
+- Runtime metrics, if available.
+
+### Version History
+- Current version.
+- Previous versions.
+- Version change timestamp.
+- Version change actor.
+- Configuration changes.
+
+## E. Agent controls
+
+Provide only supported controls:
+
+- Enable agent.
+- Disable agent.
+- Enable/disable individual automation.
+- Configure supported event triggers.
+- Configure supported schedules.
+- Configure monitoring frequency.
+- Configure notification recipients.
+- Configure escalation rules.
+- View logs.
+- Run a safe diagnostic/test execution.
+- View configuration history.
+
+Destructive or sensitive actions require confirmation.
+
+Do not expose unrestricted code execution or arbitrary tool invocation through the UI.
+
+## F. Automation configuration
+
+For each agent, provide a structured automation list.
+
+Potential automations:
+
+Referral Management Agent:
+- New application monitoring.
+- Referral attribution monitoring.
+- Suspicious registration detection.
+- Referral growth anomaly detection.
+
+Commission Management Agent:
+- Verified payment monitoring.
+- Commission creation exception monitoring.
+- Pending commission aging.
+- Duplicate commission detection.
+- Wallet reconciliation monitoring.
+
+Withdrawal Management Agent:
+- New withdrawal monitoring.
+- Processing deadline monitoring.
+- Failed payout monitoring.
+- Duplicate transfer detection.
+- Reserved balance reconciliation.
+
+Only enable automations whose backend triggers and services actually exist.
+
+Clearly distinguish:
+
+- Event-driven automations.
+- Scheduled automations.
+- Manual diagnostic runs.
+
+Do not invent a scheduled execution mechanism if the application has none.
+
+## G. Critical AI financial restrictions
+
+AI agents must never become the source of financial truth.
+
+AI may:
+
+- Monitor.
+- Analyze.
+- Recommend.
+- Classify.
+- Summarize.
+- Escalate.
+- Invoke authorized typed backend tools.
+
+AI must never independently:
+
+- Calculate authoritative commission amounts.
+- Change wallet balances.
+- Create arbitrary financial ledger entries.
+- Bypass subscription eligibility.
+- Approve applications without the required authorization.
+- Rewrite locked referral attribution.
+- Mark a payout as successful without verified provider evidence.
+- Bypass withdrawal validation.
+- Modify historical financial transactions.
+
+All calculations and financial state transitions must be handled by deterministic backend services.
+
+All AI actions must be authorized, logged, traceable and idempotent.
+
+---
+
+# TAB 3 — Risk & Fraud
+
+## A. Risk overview dashboard
+
+Display:
+
+- Open Risk Cases.
+- High-Severity Cases.
+- Accounts Under Review.
+- Suspicious Referral Patterns.
+- Commission Anomalies.
+- Withdrawal Risk Alerts.
+- Pending Investigations.
+- Resolved Cases.
+
+All values must be derived from actual risk records.
+
+If the risk detection system is not configured, show an accurate Not Configured state rather than fabricated alerts.
+
+## B. Risk detection categories
+
+Support monitoring for:
+
+1. Possible self-referral.
+2. Multiple suspicious accounts.
+3. Repeated registration patterns.
+4. Referral code manipulation.
+5. Unusual referral growth.
+6. Unusual commission growth.
+7. Repeated refund or chargeback patterns.
+8. Suspicious withdrawal behavior.
+9. Duplicate payout attempts.
+10. Unusual referral account activity.
+
+Use actual available evidence.
+
+Do not assume that shared IP addresses or device identifiers alone prove fraud.
+
+Treat risk signals as investigation indicators, not automatic proof.
+
+## C. Risk configuration
+
+If the existing risk system supports configurable rules, provide:
+
+- Rule name.
+- Rule description.
+- Risk category.
+- Detection condition.
+- Severity.
+- Threshold.
+- Enabled/Disabled.
+- Last triggered.
+- Configuration history.
+
+Support configuration for actual detection mechanisms only.
+
+Do not create fake machine-learning scores or claim predictive accuracy without a validated implementation.
+
+## D. Risk cases table
+
+Columns:
+
+- Case ID.
+- User.
+- Referral Account.
+- Risk Category.
+- Severity.
+- Detection Source.
+- Detection Date.
+- Assigned Administrator.
+- Case Status.
+- Actions.
+
+Filters:
+
+- Search by case ID, user or email.
+- Severity.
+- Risk category.
+- Case status.
+- Assigned administrator.
+- Date range.
+
+Supported case states:
+
+- New.
+- Under Review.
+- Escalated.
+- Resolved.
+- False Positive.
+
+Use the actual existing state model where one exists.
+
+## E. Risk detail drawer
+
+Display:
+
+1. Case information.
+2. Affected account.
+3. Referral relationships.
+4. Related commission transactions.
+5. Related withdrawal records.
+6. Risk signals.
+7. Evidence.
+8. AI-generated assessment.
+9. Risk score and explanation, only if supported by a validated scoring system.
+10. Assigned administrator.
+11. Admin notes.
+12. Investigation history.
+13. Resolution details.
+14. Audit history.
+
+Clearly label AI-generated summaries as assessments, not verified facts.
+
+## F. Risk investigation actions
+
+Authorized administrators may:
+
+- Open an investigation.
+- Assign a case.
+- Add investigation notes.
+- Escalate a case.
+- Apply an authorized temporary risk hold.
+- Release a risk hold.
+- Suspend a referral account.
+- Reactivate an account, if permitted.
+- Resolve a case.
+- Mark a false positive with a mandatory reason.
+
+All sensitive actions must require permission validation.
+
+Risk holds must not silently delete or reverse historical commissions.
+
+Suspension must preserve referral attribution, transaction history and wallet ledger records.
+
+If an account has available funds, pending withdrawals or unresolved financial activity, the system must follow the approved financial hold and withdrawal policies.
+
+Every case action must create an audit event.
+
+---
+
+# TAB 4 — Reports & Audit
+
+## A. Reports dashboard
+
+Provide a professional reporting interface with these report categories:
+
+### Referral reports
+- Referral registrations.
+- Qualified referrals.
+- Referral conversion.
+- Referral code performance.
+- Referrer subscription performance.
+
+### Commission reports
+- Commission generated.
+- Pending commissions.
+- Available commissions.
+- Reversed commissions.
+- Commission by subscription plan.
+- Commission by level.
+- Commission lifecycle.
+
+### Wallet reports
+- Available wallet liability.
+- Pending commission liability.
+- Reserved withdrawal funds.
+- Lifetime earnings.
+- Ledger adjustments.
+- Wallet reconciliation.
+
+### Withdrawal reports
+- Withdrawal requests.
+- Pending withdrawals.
+- Paid withdrawals.
+- Failed withdrawals.
+- Rejected withdrawals, if supported.
+- Processing time.
+- Provider performance.
+
+### Risk reports
+- Risk cases.
+- High-risk accounts.
+- Referral anomalies.
+- Commission anomalies.
+- Withdrawal risk.
+- Resolved and false-positive cases.
+
+### AI performance reports
+- Agent execution counts.
+- Successful executions.
+- Failed executions.
+- Automation activity.
+- Usage metrics.
+- Provider/model metrics, where available.
+
+## B. Report filters
+
+Support:
+
+- Date range.
+- Subscription plan.
+- Referral status.
+- Commission level.
+- Transaction status.
+- Account status.
+- Currency.
+- Risk category.
+- Agent.
+- Execution status.
+
+## C. Reporting interface
+
+Each report should include:
+
+- Report title.
+- Description.
+- Relevant summary metrics.
+- Charts where meaningful.
+- Detailed data table.
+- Filter controls.
+- Last updated timestamp.
+- Data source information.
+
+Support CSV/PDF export only where actual export infrastructure exists or can be implemented safely within the existing project.
+
+Exports must respect permissions and must not expose sensitive payout credentials or unnecessary personal information.
+
+Keep currencies separate. Do not add amounts from different currencies into one total.
+
+Clearly distinguish generated, pending, available, reserved, paid and reversed financial amounts.
+
+## D. Report generation history
+
+If report generation is asynchronous, maintain a report job history:
+
+- Report ID.
+- Report type.
+- Requested by.
+- Request timestamp.
+- Status.
+- Completion timestamp.
+- Export format.
+- Expiration, if applicable.
+- Error details.
+
+Do not create permanent report files without a valid retention policy.
+
+## E. Audit log
+
+Build a comprehensive audit log viewer.
+
+Table columns:
+
+- Audit ID.
+- Actor.
+- Actor Type.
+- Action.
+- Entity Type.
+- Entity ID.
+- Before Value.
+- After Value.
+- Reason.
+- Timestamp.
+- Request/Correlation ID.
+- Actions.
+
+Actor types may include:
+
+- Admin.
+- System.
+- AI Agent.
+- Payment Provider/Webhook, where applicable.
+
+Filters:
+
+- Administrator.
+- Actor type.
+- Action category.
+- Entity type.
+- Entity ID.
+- User ID.
+- Date range.
+- Request ID.
+
+Audit detail drawer:
+
+- Complete event information.
+- Actor details.
+- Action.
+- Target entity.
+- Before state.
+- After state.
+- Reason.
+- Timestamp.
+- Correlation ID.
+- Related events.
+
+Do not expose secret credentials, passwords, payment tokens or sensitive provider payloads.
+
+Audit records must be immutable for normal administrators.
+
+Any exceptional correction must use a separately authorized and audited process.
+
+---
+
+# User plans
+
+Use the existing approved referral eligibility and commission business rules.
+
+### Free
+- Cannot apply.
+- Cannot activate a referral account.
+- Cannot earn referral commission.
+
+### Monthly
+- Can apply.
+- Requires admin approval.
+- Can earn commission.
+- Uses Monthly commission rates.
+
+### Yearly
+- Can apply.
+- Requires admin approval.
+- Can earn commission.
+- Uses Yearly commission rates.
+
+### Lifetime
+- Can apply.
+- Requires admin approval.
+- Can earn commission.
+- Uses Lifetime commission rates.
+
+The referrer's own subscription determines the commission structure.
+
+The referred customer's verified eligible subscription payment determines the commission base.
+
+The program settings page must not create a conflicting alternative eligibility or commission calculation engine.
+
+---
+
+# Database collections and relationships
+
+Treat these as logical entities, not blind instructions to create new tables.
+
+Inspect the actual schema and reuse equivalent existing structures.
+
+Potential logical entities:
+
+- `referral_program_settings`
+- `referral_eligibility_rules`
+- `referral_discount_rules`
+- `referral_attribution_settings`
+- `referral_commission_rules`
+- `referral_withdrawal_rules`
+- `referral_agent_configs`
+- `referral_agent_automations`
+- `referral_agent_execution_logs`
+- `referral_risk_cases`
+- `referral_risk_signals`
+- `referral_report_jobs`
+- `referral_audit_logs`
+
+Reuse existing:
+
+- Users/profiles.
+- Subscriptions.
+- Referral applications.
+- Referral accounts.
+- Referral codes.
+- Referral attributions.
+- Commission records.
+- Wallets.
+- Wallet ledger.
+- Withdrawal records.
+- Payment records.
+- Agent registry.
+- Agent execution logs.
+- Existing system audit logs.
+
+### Relationships
+
+- Program settings → configuration versions.
+- Eligibility settings → subscription plans.
+- Commission rules → commission transactions and rule versions.
+- Agent configurations → existing agent registry.
+- Agent automations → existing agent execution framework.
+- Agent execution logs → agent registry and execution IDs.
+- Risk cases → users, referral accounts, commissions and withdrawals.
+- Risk signals → risk cases and source records.
+- Report jobs → report definitions and requesting administrators.
+- Audit events → actors and affected entities.
+
+Use proper foreign keys, unique constraints, indexes and access policies.
+
+Do not store sensitive secrets in ordinary configuration tables.
+
+Use the existing secure secrets infrastructure.
+
+---
+
+# Backend services and API requirements
+
+Use the actual project service conventions.
+
+The following are logical service responsibilities, not mandatory function names.
+
+## Program settings
+
+- Retrieve program configuration.
+- Update global program configuration.
+- Retrieve eligibility rules.
+- Update authorized eligibility settings.
+- Retrieve attribution settings.
+- Update attribution settings.
+- Retrieve discount configuration.
+- Update discount configuration.
+- Retrieve withdrawal rules.
+- Update withdrawal rules.
+- Retrieve commission lifecycle configuration.
+- Update lifecycle configuration.
+- Retrieve configuration history.
+
+## AI agents
+
+- Retrieve registered referral agents.
+- Retrieve agent health.
+- Retrieve agent configuration.
+- Update agent configuration.
+- Enable/disable agent.
+- Update automation rules.
+- Retrieve automation history.
+- Retrieve execution logs.
+- Run authorized diagnostic execution.
+- Retrieve usage metrics.
+
+## Risk
+
+- Retrieve risk metrics.
+- List risk cases.
+- Retrieve risk case details.
+- Assign risk case.
+- Add investigation note.
+- Escalate risk case.
+- Apply authorized risk hold.
+- Release authorized risk hold.
+- Resolve risk case.
+- Mark false positive.
+
+## Reports and audit
+
+- Retrieve report metrics.
+- Retrieve report data.
+- Create report job, if supported.
+- Retrieve report job history.
+- Export authorized report.
+- Retrieve audit events.
+- Retrieve audit event details.
+
+All APIs must enforce authorization server-side.
+
+Use server-side pagination, filtering and sorting.
+
+Avoid N+1 database queries.
+
+Validate all user inputs.
+
+Use consistent error handling.
+
+Never trust frontend-supplied financial values or permissions.
+
+---
+
+# AI workflow
+
+The three referral agents must work within the existing GeFlow AI agent architecture.
+
+### Referral Management Agent
+
+Monitors referral registration, attribution and account activity.
+
+Can identify suspicious patterns and prepare investigation recommendations.
+
+Cannot independently rewrite locked attribution or bypass approval.
+
+### Commission Management Agent
+
+Monitors eligible payments, commission creation, pending releases and reconciliation exceptions.
+
+Can identify missing or duplicate records and invoke authorized deterministic services.
+
+Cannot generate or modify authoritative financial amounts itself.
+
+### Withdrawal Management Agent
+
+Monitors withdrawal requests, deadlines, payout events and reconciliation.
+
+Can identify processing problems and invoke authorized payout workflow tools.
+
+Cannot confirm payout without verified provider evidence.
+
+### AI safety
+
+- Use typed backend tools.
+- Enforce tool-level permissions.
+- Validate every input.
+- Log every execution.
+- Use idempotency.
+- Protect organization boundaries.
+- Escalate uncertain decisions.
+- Keep financial calculations deterministic.
+- Never expose provider secrets to AI prompts.
+- Do not send unnecessary personal data to external AI providers.
+- Use existing model routing and provider configuration.
+- Do not invent provider capabilities.
+
+---
+
+# Permissions and access control
+
+Use the existing GeFlow AI admin authentication and permission architecture.
+
+Logical permissions may include:
+
+### Program settings
+- `referral.settings.view`
+- `referral.settings.manage`
+- `referral.settings.eligibility.manage`
+- `referral.settings.commission.manage`
+- `referral.settings.withdrawal.manage`
+
+### AI agents
+- `referral.agents.view`
+- `referral.agents.manage`
+- `referral.agents.configure`
+- `referral.agents.execute`
+- `referral.agents.logs.view`
+
+### Risk
+- `referral.risk.view`
+- `referral.risk.investigate`
+- `referral.risk.assign`
+- `referral.risk.hold`
+- `referral.risk.release`
+- `referral.risk.resolve`
+
+### Reports and audit
+- `referral.reports.view`
+- `referral.reports.export`
+- `referral.audit.view`
+- `referral.audit.export`, if supported.
+
+These are logical examples. Reuse the current RBAC naming and permission model.
+
+Do not create a second permission system.
+
+Enforce authorization in backend services and database policies where applicable.
+
+Prevent IDOR, privilege escalation and unauthorized access to sensitive data.
+
+---
+
+# Audit requirements
+
+Audit every sensitive action, including:
+
+- Global program enable/disable.
+- Eligibility changes.
+- Attribution configuration changes.
+- Discount changes.
+- Withdrawal rule changes.
+- Commission lifecycle changes.
+- Agent enable/disable.
+- Agent configuration changes.
+- Automation changes.
+- Manual agent execution.
+- Risk case assignment.
+- Risk hold and release.
+- Account suspension/reactivation.
+- Risk case resolution.
+- Report exports.
+- Audit access where policy requires it.
+
+Each audit record should include:
+
+- Actor ID.
+- Actor type.
+- Action.
+- Entity type.
+- Entity ID.
+- Before state.
+- After state.
+- Reason.
+- Timestamp.
+- Request/correlation ID.
+
+Do not log credentials, passwords, secrets or sensitive provider tokens.
+
+---
+
+# Deliverables
+
+Implement:
+
+1. Complete Settings & AI Automation page.
+2. Four functional internal tabs.
+3. Global referral program configuration.
+4. Eligibility and attribution settings.
+5. Referral discount settings.
+6. Withdrawal settings.
+7. Commission lifecycle configuration.
+8. Three referral AI agent administration interfaces.
+9. Agent automation configuration.
+10. Agent execution and health monitoring.
+11. Risk and fraud monitoring dashboard.
+12. Risk case investigation workflow.
+13. Referral reports interface.
+14. Complete audit log viewer.
+15. Backend integration.
+16. Database migrations only where required.
+17. Permission enforcement.
+18. Responsive UI.
+19. Loading, empty, error and success states.
+20. Automated tests and verification report.
+
+---
+
+# Instructions
+
+## 1. Strict scope
+
+Only implement:
+
+`/admin/referrals/settings-automation`
+
+Do not modify:
+
+- Referral Overview.
+- Applications & Users.
+- Referrals & Commissions.
+- Wallets & Withdrawals.
+- User Referral pages.
+- Other GeFlow AI modules.
+- POS.
+- Inventory.
+- Products.
+- Purchases.
+- Suppliers.
+- Customers.
+- Reports outside the referral scope.
+
+Do not create new sidebar entries.
+
+Do not begin the User Panel pages in this task.
+
+## 2. Preserve current application
+
+Keep existing routing, authentication, design system, database and services.
+
+Use additive, non-destructive migrations.
+
+Do not duplicate existing settings, agent, risk or audit infrastructure.
+
+Do not remove existing data.
+
+## 3. Secure configuration
+
+Validate settings on the backend.
+
+Use permission checks for every sensitive action.
+
+Maintain configuration version history.
+
+Use explicit confirmation for high-impact changes.
+
+Never expose API keys or secrets in the frontend.
+
+## 4. AI infrastructure
+
+Use the existing GeFlow AI agent registry and shared execution infrastructure.
+
+Do not create another agent runtime.
+
+Do not add agents beyond the three named referral operational agents.
+
+Keep AI agents separate from the 29 business-category agents.
+
+## 5. Financial safety
+
+AI must not become the source of financial truth.
+
+Use deterministic backend services for commission calculation, wallet updates and payout verification.
+
+Do not modify historical transactions when rules change.
+
+Never fabricate balances, payouts or successful operations.
+
+## 6. Build and runtime safeguards
+
+Follow the actual project's module system.
+
+Avoid incompatible CommonJS/ESM imports.
+
+Do not introduce unnecessary dependencies.
+
+Do not blindly parse HTML responses as JSON.
+
+Handle failed requests, invalid responses, permission errors and backend validation errors.
+
+Do not suppress errors to make the interface appear successful.
+
+If a build or runtime error occurs:
+
+1. Stop.
+2. Identify the root cause.
+3. Fix it.
+4. Run relevant tests.
+5. Verify the build.
+6. Continue only after the issue is resolved.
+
+## 7. UI/UX
+
+Use the current GeFlow AI admin design system.
+
+Build a professional, clean, modern SaaS admin experience.
+
+Use consistent tabs, cards, tables, drawers, modals, charts and status indicators.
+
+Make every visible control functional.
+
+Provide responsive desktop, tablet and mobile layouts.
+
+Include:
+
+- Loading skeletons.
+- Empty states.
+- Error states.
+- Permission-denied states.
+- Confirmation dialogs.
+- Clear success and failure feedback.
+- Unsaved changes protection.
+
+Do not use fake records or fabricated activity.
+
+## 8. QA and testing
+
+### Program Settings
+- Load existing configuration.
+- Update each settings group.
+- Validate eligibility.
+- Validate attribution behavior.
+- Validate discount configuration.
+- Validate withdrawal limits.
+- Validate commission lifecycle settings.
+- Verify version history.
+- Verify unauthorized changes are blocked.
+
+### AI Agents
+- Verify exactly three agents.
+- Verify existing registry integration.
+- Verify agent status.
+- Verify configuration updates.
+- Verify automation controls.
+- Verify execution history.
+- Verify failure handling.
+- Verify unauthorized tool execution is blocked.
+- Verify AI financial restrictions.
+
+### Risk & Fraud
+- Verify risk metrics.
+- Verify case filtering.
+- Verify detail drawer.
+- Verify case assignment.
+- Verify investigation notes.
+- Verify risk hold and release.
+- Verify escalation and resolution.
+- Verify audit history.
+- Verify false-positive handling.
+
+### Reports & Audit
+- Verify report filters.
+- Verify report calculations.
+- Verify currency separation.
+- Verify report permissions.
+- Verify exports.
+- Verify audit filtering.
+- Verify audit detail records.
+- Verify sensitive data redaction.
+
+### Security
+- Test admin authorization.
+- Test backend permissions.
+- Test IDOR prevention.
+- Test unauthorized configuration updates.
+- Test unauthorized agent tool calls.
+- Test sensitive data protection.
+- Test audit completeness.
+
+### Build
+- Run existing automated tests.
+- Run lint/type checks if configured.
+- Run the production build.
+- Verify the new route.
+- Verify all four internal tabs.
+- Confirm the previous four Admin Referral pages still work.
+
+## 9. Final delivery report
+
+After implementation, provide:
+
+- Files created.
+- Files modified.
+- Existing database entities reused.
+- New migrations.
+- APIs and services implemented.
+- Four tabs completed.
+- Three agents registered or integrated.
+- Automation functionality verified.
+- Risk workflows verified.
+- Reports and audit functionality verified.
+- Permissions implemented.
+- Tests executed and results.
+- Build result.
+- Missing integrations or configuration dependencies.
+- Unresolved issues.
+
+Clearly distinguish between implemented, tested, configured and blocked functionality.
+
+Do not claim that an AI agent, automation, risk detector, report export or provider integration works unless it has actually been implemented and verified.
+
+Do not deploy to production without explicit authorization.
+
+After completing this page and providing the verification report, STOP.
+
+The next phase will be the four User Panel Referral pages, but do not begin them as part of this task.

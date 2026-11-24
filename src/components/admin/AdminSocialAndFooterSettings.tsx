@@ -650,7 +650,7 @@ export const AdminSocialAndFooterSettings = () => {
   return (
     <div className="space-y-8">
       {/* SECTION 1: Social Media Links */}
-      <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
+      <div className="premium-card card-glow-sky bg-card border border-border rounded-2xl p-6 animate-enter">
         <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
           <div>
             <h2 className="text-xl font-bold flex items-center gap-2">
@@ -664,7 +664,7 @@ export const AdminSocialAndFooterSettings = () => {
           <Button
             onClick={() => handleSaveAll()}
             disabled={saving}
-            className="bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl h-10 px-5 gap-2"
+            className="cta-btn bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold rounded-xl h-10 px-5 gap-2 border-0"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save Social Links
@@ -773,7 +773,7 @@ export const AdminSocialAndFooterSettings = () => {
             variant="outline"
             size="sm"
             onClick={handleAddSocialLink}
-            className="h-9 text-xs rounded-lg gap-1.5 font-semibold"
+            className="cta-btn-outline h-9 text-xs rounded-lg gap-1.5 font-semibold"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Social Media Link
@@ -782,7 +782,7 @@ export const AdminSocialAndFooterSettings = () => {
       </div>
 
       {/* SECTION 2: Footer Copyright Text & Specific Word URLs */}
-      <div className="bg-card border border-border rounded-2xl p-6 shadow-sm">
+      <div className="premium-card card-glow-indigo bg-card border border-border rounded-2xl p-6 animate-enter stagger-1">
         <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
           <div>
             <h2 className="text-xl font-bold flex items-center gap-2">
@@ -796,7 +796,7 @@ export const AdminSocialAndFooterSettings = () => {
           <Button
             onClick={() => handleSaveAll()}
             disabled={saving}
-            className="bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl h-10 px-5 gap-2"
+            className="cta-btn bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold rounded-xl h-10 px-5 gap-2 border-0"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save Copyright &amp; Links
@@ -926,7 +926,7 @@ export const AdminSocialAndFooterSettings = () => {
                 type="button"
                 onClick={handleAddWordUrl}
                 size="sm"
-                className="h-9 text-xs rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-1.5"
+                className="cta-btn h-9 text-xs rounded-lg bg-sky-500 hover:bg-sky-600 text-white font-semibold gap-1.5 border-0"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Apply URL to Word
@@ -950,7 +950,7 @@ export const AdminSocialAndFooterSettings = () => {
       {/* ========================================================= */}
       {/* SECTION 3: ABOUT PAGE MEMBERS MANAGEMENT                  */}
       {/* ========================================================= */}
-      <div className="bg-card border border-border rounded-2xl p-6 shadow-xs">
+      <div className="premium-card card-glow-violet bg-card border border-border rounded-2xl p-6 animate-enter stagger-2">
         <div className="flex items-start justify-between gap-4 flex-wrap pb-4 border-b border-border">
           <div>
             <div className="flex items-center gap-2">
@@ -972,7 +972,7 @@ export const AdminSocialAndFooterSettings = () => {
               type="button"
               onClick={handleOpenAddMember}
               size="sm"
-              className="rounded-xl h-10 text-xs bg-sky-500 hover:bg-sky-600 text-white font-bold gap-1.5"
+              className="cta-btn rounded-xl h-10 text-xs bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold gap-1.5 border-0"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Add Member
@@ -990,10 +990,10 @@ export const AdminSocialAndFooterSettings = () => {
             return (
               <div
                 key={member.id}
-                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
+                className={`premium-card card-glow-sky p-4 rounded-2xl border transition-all flex flex-col justify-between group ${
                   isVisible
-                    ? "bg-card border-border shadow-xs"
-                    : "bg-muted/30 border-dashed border-border opacity-70"
+                    ? "bg-card border-border"
+                    : "bg-muted/30 border-dashed border-border opacity-75"
                 }`}
               >
                 <div>
@@ -1001,7 +1001,7 @@ export const AdminSocialAndFooterSettings = () => {
                     <img
                       src={member.image_url || member.imageUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&h=400&fit=crop&crop=faces"}
                       alt={member.name}
-                      className="w-12 h-12 rounded-xl object-cover border border-border shrink-0 bg-muted"
+                      className="animate-float-soft w-12 h-12 rounded-xl object-cover border border-sky-500/30 shadow-md shadow-sky-500/15 shrink-0 bg-muted"
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&h=400&fit=crop&crop=faces";
                       }}
@@ -1077,7 +1077,7 @@ export const AdminSocialAndFooterSettings = () => {
       {/* ========================================================= */}
       {/* SECTION 4: PLATFORM CACHE & STORAGE MANAGEMENT            */}
       {/* ========================================================= */}
-      <div className="bg-card border border-border rounded-2xl p-6 shadow-xs">
+      <div className="premium-card card-glow-amber bg-card border border-border rounded-2xl p-6 animate-enter stagger-3">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <div className="flex items-center gap-2">
@@ -1098,7 +1098,7 @@ export const AdminSocialAndFooterSettings = () => {
             type="button"
             variant="outline"
             onClick={handlePurgePlatformCache}
-            className="rounded-xl h-10 text-xs font-bold text-amber-600 hover:bg-amber-500/10 border-amber-500/30 gap-2"
+            className="cta-btn-outline rounded-xl h-10 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 border-amber-500/35 gap-2"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Purge Platform Cache
@@ -1172,7 +1172,7 @@ export const AdminSocialAndFooterSettings = () => {
                     <img
                       src={editingMember.image_url || editingMember.imageUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&h=400&fit=crop&crop=faces"}
                       alt="Preview"
-                      className="w-16 h-16 rounded-2xl object-cover border-2 border-border shadow-xs bg-muted"
+                      className="animate-float-soft w-16 h-16 rounded-2xl object-cover border-2 border-sky-500/30 shadow-md shadow-sky-500/15 bg-muted"
                     />
                     <button
                       type="button"
@@ -1194,7 +1194,7 @@ export const AdminSocialAndFooterSettings = () => {
                         variant="outline"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={uploadingImage}
-                        className="h-8 text-xs font-semibold rounded-lg border-primary/30 hover:bg-primary/5 hover:border-primary text-primary"
+                        className="cta-btn-outline h-8 text-xs font-semibold rounded-lg"
                       >
                         {uploadingImage ? (
                           <>
@@ -1393,14 +1393,14 @@ export const AdminSocialAndFooterSettings = () => {
               type="button"
               variant="outline"
               onClick={() => setMemberModalOpen(false)}
-              className="rounded-xl h-10 text-xs"
+              className="cta-btn-outline rounded-xl h-10 text-xs"
             >
               Cancel
             </Button>
             <Button
               type="button"
               onClick={handleSaveMemberModal}
-              className="rounded-xl h-10 text-xs bg-sky-500 hover:bg-sky-600 text-white font-bold gap-2"
+              className="cta-btn rounded-xl h-10 text-xs bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold gap-2 border-0"
             >
               <Save className="h-3.5 w-3.5" />
               Save Member

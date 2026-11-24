@@ -131,8 +131,158 @@ const useRates = () => {
  * `baseCurrency` is the currency the business data was recorded in;
  * `currency` is what the owner/admin wants to see it in today.
  * ------------------------------------------------------------------ */
-type BizMoney = { currency: string | null; baseCurrency: string | null; taxRate: number | null };
-let cache: BizMoney = { currency: null, baseCurrency: null, taxRate: null };
+export type BizMoney = { currency: string | null; baseCurrency: string | null; taxRate: number | null };
+
+const LS_MODE_KEYS = ["geflow.workspaceMode", "geflow_workspace_mode"];
+const LS_ACTIVE_KEYS = [LS_KEY, "geflow_active_business_id"];
+const LS_OWNED_KEY = "geflow_cached_owned_businesses";
+const LS_STAFF_KEY = "geflow_cached_staff_businesses";
+
+function readFirstLS(keys: string[]): string | null {
+  if (typeof window === "undefined") return null;
+  for (const k of keys) {
+    try {
+      const v = localStorage.getItem(k);
+      if (v) return v;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
+function readCachedBizList(key: string): any[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+function readPerBusinessTaxOverride(businessId?: string | null): { enabled?: boolean; rate?: number } | null {
+  if (typeof window === "undefined" || !businessId) return null;
+  try {
+    const raw = localStorage.getItem(`geflow_settings_${businessId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const enabled = parsed.enableTaxCalculation !== undefined ? Boolean(parsed.enableTaxCalculation) : undefined;
+    const rate = parsed.defaultTaxRate !== undefined && parsed.defaultTaxRate !== null ? Number(parsed.defaultTaxRate) : undefined;
+    return { enabled, rate };
+  } catch {
+    return null;
+  }
+}
+
+export function resolveActiveBusinessMoneyFromLists(params: {
+  owned?: any[];
+  staff?: any[];
+  activeId?: string | null;
+  mode?: string | null;
+  userMeta?: Record<string, any> | null;
+  catCurrency?: string | null;
+  catTax?: number | null;
+  settingsOverride?: { enabled?: boolean; rate?: number } | null;
+}): { money: BizMoney; matchedRow: any | null } {
+  const {
+    owned = [],
+    staff = [],
+    activeId = null,
+    mode = "business",
+    userMeta = {},
+    catCurrency = null,
+    catTax = null,
+    settingsOverride = null,
+  } = params;
+
+  const userCurrency = userMeta?.user_currency ? String(userMeta.user_currency).toUpperCase() : null;
+  const userTax =
+    userMeta?.user_default_tax !== undefined && userMeta?.user_default_tax !== null
+      ? Number(userMeta.user_default_tax)
+      : null;
+
+  const primaryList = mode === "employee" ? staff : owned;
+  const secondaryList = mode === "employee" ? owned : staff;
+
+  let row = activeId ? primaryList.find((r) => r && r.id === activeId) : undefined;
+  if (!row && activeId) {
+    row = secondaryList.find((r) => r && r.id === activeId);
+  }
+  if (!row) {
+    row = primaryList[0] ?? (mode === "employee" ? undefined : secondaryList[0]) ?? null;
+  }
+
+  if (!row) {
+    return {
+      matchedRow: null,
+      money: {
+        currency: userCurrency || "USD",
+        baseCurrency: userCurrency || "USD",
+        taxRate: userTax ?? 0,
+      },
+    };
+  }
+
+  // Strictly prioritize explicit business currency over global user metadata so multi-business & employee stores never bleed
+  const effectiveCurrency = String(
+    row.currency || row.base_currency || catCurrency || userCurrency || "USD"
+  ).toUpperCase();
+
+  let effectiveTax =
+    row.default_tax !== undefined && row.default_tax !== null
+      ? Number(row.default_tax)
+      : catTax !== null
+      ? catTax
+      : userTax !== null
+      ? userTax
+      : 0;
+
+  const override = settingsOverride ?? readPerBusinessTaxOverride(row.id);
+  if (override) {
+    if (override.enabled === false) {
+      effectiveTax = 0;
+    } else if (override.enabled === true && override.rate !== undefined && Number.isFinite(override.rate)) {
+      effectiveTax = override.rate;
+    }
+  }
+
+  return {
+    matchedRow: row,
+    money: {
+      currency: effectiveCurrency,
+      baseCurrency: effectiveCurrency,
+      taxRate: Number.isFinite(effectiveTax) ? effectiveTax : 0,
+    },
+  };
+}
+
+export function readCachedBusinessMoney(): BizMoney {
+  if (typeof window === "undefined") {
+    return { currency: null, baseCurrency: null, taxRate: null };
+  }
+  const owned = readCachedBizList(LS_OWNED_KEY);
+  const staff = readCachedBizList(LS_STAFF_KEY);
+  if (owned.length === 0 && staff.length === 0) {
+    return { currency: null, baseCurrency: null, taxRate: null };
+  }
+  const activeId = readFirstLS(LS_ACTIVE_KEYS);
+  const mode = readFirstLS(LS_MODE_KEYS) || "business";
+  const { matchedRow, money } = resolveActiveBusinessMoneyFromLists({
+    owned,
+    staff,
+    activeId,
+    mode,
+  });
+  return matchedRow ? money : { currency: null, baseCurrency: null, taxRate: null };
+}
+
+let cache: BizMoney = readCachedBusinessMoney();
 let started = false;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((fn) => fn());
@@ -148,56 +298,118 @@ const loadBusinessMoney = async () => {
       }
       return;
     }
-    
+
     const userMeta = user.user_metadata || {};
-    const userCurrency = userMeta.user_currency || null;
-    const userTax = userMeta.user_default_tax !== undefined && userMeta.user_default_tax !== null ? Number(userMeta.user_default_tax) : null;
+    const savedActiveId = readFirstLS(LS_ACTIVE_KEYS);
+    const mode = readFirstLS(LS_MODE_KEYS) || "business";
 
-    const { data } = await supabase
-      .from("businesses")
-      .select("id, currency, base_currency, default_tax, category_id, created_at")
-      .eq("owner_user_id", user.id)
-      .order("created_at", { ascending: true });
-    const rows = data ?? [];
-    const saved = localStorage.getItem(LS_KEY);
-    const row = rows.find((r: any) => r.id === saved) ?? rows[0];
+    let ownedRows: any[] = [];
+    let staffRows: any[] = [];
 
-    let nextCache: BizMoney;
+    try {
+      const { data } = await supabase
+        .from("businesses")
+        .select("id, currency, base_currency, default_tax, category_id, created_at")
+        .eq("owner_user_id", user.id)
+        .order("created_at", { ascending: true });
+      if (Array.isArray(data)) ownedRows = data;
+    } catch {
+      /* ignore */
+    }
 
-    if (row) {
-      let catCurrency: string | null = null;
-      let catTax: number | null = null;
-      if ((row as any).category_id) {
+    const needsStaffOrFallback =
+      mode === "employee" ||
+      ownedRows.length === 0 ||
+      (savedActiveId && !ownedRows.some((r) => r.id === savedActiveId));
+
+    if (needsStaffOrFallback) {
+      try {
+        const token = session?.access_token;
+        const apiRes = await fetch("/api/user/businesses", {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (apiRes.ok) {
+          const apiJson = await apiRes.json();
+          if (apiJson?.success) {
+            if (ownedRows.length === 0 && Array.isArray(apiJson.owned)) {
+              ownedRows = apiJson.owned;
+            }
+            if (Array.isArray(apiJson.staff)) {
+              staffRows = apiJson.staff;
+            }
+          }
+        }
+      } catch {
+        /* ignore network error */
+      }
+
+      // Direct Supabase fallback for staff memberships
+      if (staffRows.length === 0) {
+        try {
+          const [{ data: s1 }, { data: s2 }] = await Promise.all([
+            supabase.from("business_staff").select("business_id").eq("user_id", user.id).eq("status", "active"),
+            supabase.from("business_members").select("business_id").eq("user_id", user.id).eq("status", "active"),
+          ]);
+          const bizIds = Array.from(
+            new Set([...(s1 || []).map((x: any) => x.business_id), ...(s2 || []).map((x: any) => x.business_id)].filter(Boolean))
+          );
+          if (bizIds.length > 0) {
+            const { data: staffBiz } = await supabase
+              .from("businesses")
+              .select("id, currency, base_currency, default_tax, category_id, created_at")
+              .in("id", bizIds);
+            if (Array.isArray(staffBiz)) staffRows = staffBiz;
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    // Final localStorage cache fallback if RLS/offline returned empty
+    if (ownedRows.length === 0) {
+      ownedRows = readCachedBizList(LS_OWNED_KEY).filter((b: any) => !b.owner_user_id || b.owner_user_id === user.id);
+    }
+    if (staffRows.length === 0) {
+      staffRows = readCachedBizList(LS_STAFF_KEY);
+    }
+
+    const preliminary = resolveActiveBusinessMoneyFromLists({
+      owned: ownedRows,
+      staff: staffRows,
+      activeId: savedActiveId,
+      mode,
+      userMeta,
+    });
+
+    let catCurrency: string | null = null;
+    let catTax: number | null = null;
+    if (preliminary.matchedRow?.category_id) {
+      try {
         const { data: cat } = await supabase
           .from("business_categories")
           .select("currency, default_tax")
-          .eq("id", (row as any).category_id)
+          .eq("id", preliminary.matchedRow.category_id)
           .maybeSingle();
         if (cat) {
           catCurrency = cat.currency ?? null;
           catTax = cat.default_tax !== undefined && cat.default_tax !== null ? Number(cat.default_tax) : null;
         }
+      } catch {
+        /* ignore */
       }
-
-      const effectiveCurrency = (row as any).currency || userCurrency || catCurrency || (row as any).base_currency || "USD";
-      const effectiveBaseCurrency = effectiveCurrency;
-      const effectiveTax = (row as any).default_tax !== undefined && (row as any).default_tax !== null
-        ? Number((row as any).default_tax)
-        : (userTax !== null ? userTax : (catTax !== null ? catTax : 0));
-
-      nextCache = {
-        currency: effectiveCurrency,
-        baseCurrency: effectiveBaseCurrency,
-        taxRate: effectiveTax,
-      };
-    } else {
-      const fallbackCur = userCurrency || "USD";
-      nextCache = {
-        currency: fallbackCur,
-        baseCurrency: fallbackCur,
-        taxRate: userTax ?? 0,
-      };
     }
+
+    const finalResolution = resolveActiveBusinessMoneyFromLists({
+      owned: ownedRows,
+      staff: staffRows,
+      activeId: savedActiveId,
+      mode,
+      userMeta,
+      catCurrency,
+      catTax,
+    });
+    const nextCache = finalResolution.money;
 
     if (
       cache.currency !== nextCache.currency ||
@@ -216,10 +428,25 @@ const startBusinessMoney = () => {
   if (started) return;
   started = true;
   loadBusinessMoney();
-  window.addEventListener("geflow:business-changed", loadBusinessMoney);
-  window.addEventListener("geflow:business-updated", loadBusinessMoney);
-  window.addEventListener("geflow:currency-changed", loadBusinessMoney);
-  window.addEventListener("panel:refresh", loadBusinessMoney);
+  if (typeof window !== "undefined") {
+    window.addEventListener("geflow:business-changed", loadBusinessMoney);
+    window.addEventListener("geflow:business-updated", loadBusinessMoney);
+    window.addEventListener("geflow:currency-changed", loadBusinessMoney);
+    window.addEventListener("geflow:mode-changed", loadBusinessMoney);
+    window.addEventListener("geflow:settings-changed", loadBusinessMoney);
+    window.addEventListener("panel:refresh", loadBusinessMoney);
+    window.addEventListener("focus", loadBusinessMoney);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        loadBusinessMoney();
+      }
+    });
+    window.addEventListener("storage", (e: StorageEvent) => {
+      if (!e.key || e.key.startsWith("geflow.") || e.key.startsWith("geflow_")) {
+        loadBusinessMoney();
+      }
+    });
+  }
   supabase.auth.onAuthStateChange(() => loadBusinessMoney());
   supabase
     .channel(`business_currency_rt_${Math.random().toString(36).slice(2)}`)
@@ -237,6 +464,7 @@ export const useBusinessMoney = (): BizMoney => {
   const [state, setState] = useState<BizMoney>(cache);
   useEffect(() => {
     startBusinessMoney();
+    setState(cache);
     const fn = () => setState(cache);
     subs.add(fn);
     return () => { subs.delete(fn); };

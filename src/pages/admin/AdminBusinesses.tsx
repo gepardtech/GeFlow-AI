@@ -400,11 +400,11 @@ const AdminBusinesses = () => {
     }
   };
 
-  const StatCard = ({ label, value, icon: Icon, accent }: any) => (
-    <div className="bg-card border border-border rounded-2xl p-5 hover:-translate-y-1 hover:shadow-xl transition-all">
+  const StatCard = ({ label, value, icon: Icon, accent, glowClass = "card-glow-sky", delayClass = "stagger-1" }: any) => (
+    <div className={`glass-card ${glowClass} animate-enter ${delayClass} p-5 group`}>
       <div className="flex items-start justify-between mb-3">
         <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-        <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${accent}`}><Icon className="h-4 w-4" /></div>
+        <div className={`h-9 w-9 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform ${accent}`}><Icon className="h-4 w-4" /></div>
       </div>
       <p className="text-3xl font-bold">{value}</p>
     </div>
@@ -429,7 +429,7 @@ const AdminBusinesses = () => {
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="h-10 px-4 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted transition">
+              <button className="cta-btn-outline h-10 px-4 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2">
                 <Filter className="h-4 w-4" /> Filter
                 {(planFilter !== "all" || statusFilter !== "all") && <span className="h-2 w-2 rounded-full bg-sky-500" />}
               </button>
@@ -482,13 +482,13 @@ const AdminBusinesses = () => {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Total Businesses" value={totalBusinesses} icon={Building2} accent="bg-sky-400/15 text-sky-500" />
-        <StatCard label="Platform MRR" value={`$${platformMRR.toLocaleString()}`} icon={TrendingUp} accent="bg-emerald-400/15 text-emerald-500" />
-        <StatCard label="Premium Hubs" value={premiumHubs} icon={Zap} accent="bg-violet-400/15 text-violet-500" />
-        <StatCard label="Suspended Org" value={suspendedOrg} icon={Ban} accent="bg-rose-400/15 text-rose-500" />
+        <StatCard label="Total Businesses" value={totalBusinesses} icon={Building2} accent="bg-sky-400/15 text-sky-500" glowClass="card-glow-sky" delayClass="stagger-1" />
+        <StatCard label="Platform MRR" value={`$${platformMRR.toLocaleString()}`} icon={TrendingUp} accent="bg-emerald-400/15 text-emerald-500" glowClass="card-glow-emerald" delayClass="stagger-2" />
+        <StatCard label="Premium Hubs" value={premiumHubs} icon={Zap} accent="bg-violet-400/15 text-violet-500" glowClass="card-glow-violet" delayClass="stagger-3" />
+        <StatCard label="Suspended Org" value={suspendedOrg} icon={Ban} accent="bg-rose-400/15 text-rose-500" glowClass="card-glow-rose" delayClass="stagger-4" />
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-sky overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -512,7 +512,7 @@ const AdminBusinesses = () => {
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
                       {getBizLogo(r.id) ? (
-                        <img src={getBizLogo(r.id)!} alt="" className="h-10 w-10 rounded-lg object-cover border border-border" />
+                        <img src={getBizLogo(r.id)!} alt="" className="h-10 w-10 rounded-lg object-cover border border-sky-500/25 shadow-sm shadow-sky-500/15 animate-float-soft" />
                       ) : (
                         <div className="h-10 w-10 rounded-lg bg-sky-400/15 text-sky-500 flex items-center justify-center"><Building2 className="h-5 w-5" /></div>
                       )}
@@ -575,7 +575,7 @@ const AdminBusinesses = () => {
           <DialogHeader>
             <div className="flex items-center gap-3 mb-2">
               {view && getBizLogo(view.id) ? (
-                <img src={getBizLogo(view.id)!} alt="" className="h-12 w-12 rounded-xl object-cover border border-border" />
+                <img src={getBizLogo(view.id)!} alt="" className="h-12 w-12 rounded-xl object-cover border border-sky-500/30 shadow-md shadow-sky-500/20 animate-float-soft" />
               ) : (
                 <div className="h-12 w-12 rounded-xl bg-sky-400/15 text-sky-500 flex items-center justify-center"><Building2 className="h-6 w-6" /></div>
               )}
@@ -629,7 +629,7 @@ const AdminBusinesses = () => {
               </div>
             )
           )}
-          <DialogFooter><button onClick={() => setAnalytics(null)} className="h-10 px-5 rounded-xl bg-primary text-primary-foreground text-sm font-bold">Close</button></DialogFooter>
+          <DialogFooter><button onClick={() => setAnalytics(null)} className="cta-btn h-10 px-5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-sm font-bold">Close</button></DialogFooter>
         </DialogContent>
       </Dialog>
 

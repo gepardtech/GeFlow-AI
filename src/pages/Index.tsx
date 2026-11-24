@@ -148,7 +148,7 @@ const Index = () => {
               </div>
             </div>
             <div className="flex justify-center min-w-0">
-              <div className="w-full max-w-md md:max-w-none rounded-2xl overflow-hidden shadow-2xl border border-border/60 animate-float cursor-pointer transition-transform duration-300 hover:shadow-3xl">
+              <div className="w-full max-w-md md:max-w-none rounded-2xl overflow-hidden shadow-2xl border border-sky-500/30 animate-float cursor-pointer transition-all duration-300 hover:shadow-[0_24px_48px_-12px_rgba(14,165,233,0.35),0_10px_24px_-8px_rgba(168,85,247,0.25)]">
                 <LazyImage
                   src={heroLaptop}
                   srcSet={`${heroLaptop} 800w, ${heroLaptop} 1200w`}
@@ -182,14 +182,16 @@ const Index = () => {
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5 min-w-0">
-              {workflowSteps.map((step) => (
+              {workflowSteps.map((step, idx) => {
+                const glows = ["card-glow-sky", "card-glow-emerald", "card-glow-violet", "card-glow-amber", "card-glow-indigo"];
+                return (
                 <div
                   key={step.title}
-                  className="text-center group cursor-pointer p-4 sm:p-5 rounded-2xl border border-border/40 hover:border-border/80 bg-card/40 hover:bg-card hover:shadow-md transition-all duration-300 min-w-0"
+                  className={`text-center group cursor-pointer p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-sm min-w-0 animate-enter stagger-${(idx % 5) + 1} ${glows[idx % glows.length]}`}
                 >
-                  <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-3 group-hover:bg-primary group-hover:shadow-lg group-hover:shadow-primary/20 transition-all duration-300 shrink-0">
-                    <step.icon className="h-5 w-5 sm:h-6 sm:w-6 text-primary group-hover:text-primary-foreground transition-colors duration-300" />
-                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-secondary text-secondary-foreground text-[10px] font-bold flex items-center justify-center">
+                  <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-sky-500/10 flex items-center justify-center mx-auto mb-3 group-hover:bg-sky-500 group-hover:shadow-lg group-hover:shadow-sky-500/30 transition-all duration-300 shrink-0">
+                    <step.icon className="h-5 w-5 sm:h-6 sm:w-6 text-sky-600 dark:text-sky-400 group-hover:text-white transition-colors duration-300" />
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-violet-600 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
                       {step.num}
                     </span>
                   </div>
@@ -200,7 +202,8 @@ const Index = () => {
                     {step.desc}
                   </p>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </section>
@@ -219,13 +222,15 @@ const Index = () => {
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 max-w-5xl mx-auto min-w-0">
-              {features.map((f) => (
+              {features.map((f, idx) => {
+                const glows = ["card-glow-sky", "card-glow-violet", "card-glow-emerald", "card-glow-amber", "card-glow-indigo"];
+                return (
                 <div
                   key={f.title}
-                  className="glass-card p-5 sm:p-6 hover:shadow-lg hover:-translate-y-1 transition-all duration-300 group cursor-pointer min-w-0"
+                  className={`glass-card p-5 sm:p-6 group cursor-pointer min-w-0 animate-enter stagger-${(idx % 5) + 1} ${glows[idx % glows.length]}`}
                 >
-                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-primary/10 flex items-center justify-center mb-3 sm:mb-4 group-hover:bg-primary group-hover:shadow-md transition-all duration-300 shrink-0">
-                    <f.icon className="h-5 w-5 text-primary group-hover:text-primary-foreground transition-colors duration-300" />
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-sky-500/10 flex items-center justify-center mb-3 sm:mb-4 group-hover:bg-sky-500 group-hover:scale-110 group-hover:shadow-md group-hover:shadow-sky-500/30 transition-all duration-300 shrink-0">
+                    <f.icon className="h-5 w-5 text-sky-600 dark:text-sky-400 group-hover:text-white transition-colors duration-300" />
                   </div>
                   <h3 className="font-semibold text-sm sm:text-base mb-1 truncate text-foreground">
                     {f.title}
@@ -234,7 +239,8 @@ const Index = () => {
                     {f.desc}
                   </p>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </section>
@@ -245,7 +251,7 @@ const Index = () => {
         <section className="py-12 sm:py-16 md:py-20">
           <div className="container mx-auto px-4 sm:px-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center max-w-5xl mx-auto min-w-0">
-              <div className="rounded-2xl overflow-hidden shadow-lg border border-border/50 animate-float cursor-pointer transition-transform duration-300 hover:shadow-2xl min-w-0">
+              <div className="rounded-2xl overflow-hidden shadow-xl border border-sky-500/25 animate-float cursor-pointer transition-all duration-300 hover:shadow-[0_24px_48px_-12px_rgba(14,165,233,0.35),0_10px_24px_-8px_rgba(168,85,247,0.25)] min-w-0">
                 <LazyImage
                   src={aboutOffice}
                   srcSet={`${aboutOffice} 800w, ${aboutOffice} 1200w`}
@@ -305,9 +311,9 @@ const Index = () => {
                 type="button"
                 aria-pressed={billingPeriod === "monthly"}
                 onClick={() => setBillingPeriod("monthly")}
-                className={`px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-primary ${
+                className={`px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer ${
                   billingPeriod === "monthly"
-                    ? "bg-primary text-primary-foreground shadow-sm"
+                    ? "bg-sky-500 text-white shadow-md shadow-sky-500/25"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -317,9 +323,9 @@ const Index = () => {
                 type="button"
                 aria-pressed={billingPeriod === "yearly"}
                 onClick={() => setBillingPeriod("yearly")}
-                className={`px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-primary ${
+                className={`px-4 sm:px-5 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer ${
                   billingPeriod === "yearly"
-                    ? "bg-primary text-primary-foreground shadow-sm"
+                    ? "bg-sky-500 text-white shadow-md shadow-sky-500/25"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -336,12 +342,12 @@ const Index = () => {
               const pop = isPopular("free");
               return (
                 <div
-                  className={`glass-card p-5 sm:p-7 flex flex-col hover:shadow-lg hover:-translate-y-1 transition-all duration-300 min-w-0 overflow-hidden ${
-                    pop ? "border-primary/40 shadow-lg ring-1 ring-primary/30" : ""
+                  className={`premium-card card-glow-sky p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-1 ${
+                    pop ? "border-sky-500/40 shadow-lg ring-1 ring-sky-500/30" : ""
                   }`}
                 >
                   {badge && pos === "top" ? (
-                    <span className="inline-block text-xs font-semibold text-primary bg-primary/10 px-3 py-1 rounded-full self-start mb-3">
+                    <span className="inline-block text-xs font-semibold text-sky-600 dark:text-sky-400 bg-sky-500/10 px-3 py-1 rounded-full self-start mb-3">
                       {badge}
                     </span>
                   ) : (
@@ -363,18 +369,18 @@ const Index = () => {
                         key={f}
                         className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground"
                       >
-                        <Check className="h-4 w-4 text-primary shrink-0" /> {f}
+                        <Check className="h-4 w-4 text-sky-500 shrink-0" /> {f}
                       </li>
                     ))}
                   </ul>
                   {badge && pos === "bottom" && (
-                    <span className="inline-block text-xs font-semibold text-primary bg-primary/10 px-3 py-1 rounded-full text-center mb-3">
+                    <span className="inline-block text-xs font-semibold text-sky-600 dark:text-sky-400 bg-sky-500/10 px-3 py-1 rounded-full text-center mb-3">
                       {badge}
                     </span>
                   )}
                   <Button
                     variant="outline"
-                    className="w-full cta-btn-outline"
+                    className="w-full cta-btn-outline rounded-full"
                     asChild
                   >
                     <Link to="/signup">{ctaTextOf("free", "Get Started Free", billingPeriod)}</Link>
@@ -390,12 +396,12 @@ const Index = () => {
               const pop = isPopular("standard");
               return (
                 <div
-                  className={`glass-card p-5 sm:p-7 flex flex-col hover:shadow-lg hover:-translate-y-1 transition-all duration-300 min-w-0 overflow-hidden ${
-                    pop || billingPeriod === "monthly" ? "border-primary/40 shadow-lg ring-1 ring-primary/30" : ""
+                  className={`premium-card card-glow-indigo p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-2 ${
+                    pop || billingPeriod === "monthly" ? "border-sky-500/40 shadow-lg ring-1 ring-sky-500/30" : ""
                   }`}
                 >
                   {badge && pos === "top" ? (
-                    <span className="inline-block text-xs font-semibold text-primary-foreground bg-primary px-3 py-1 rounded-full self-start mb-3">
+                    <span className="inline-block text-xs font-semibold text-white bg-sky-500 px-3 py-1 rounded-full self-start mb-3 shadow-xs">
                       {badge}
                     </span>
                   ) : (
@@ -407,7 +413,7 @@ const Index = () => {
                   <p className="text-sm text-muted-foreground mb-4 truncate">
                     {taglineOf("standard", "For growing retailers")}
                   </p>
-                  <p className="text-3xl sm:text-4xl font-bold text-primary mb-1">
+                  <p className="text-3xl sm:text-4xl font-bold text-sky-600 dark:text-sky-400 mb-1">
                     {price(priceOf("standard", billingPeriod))}
                   </p>
                   <p className="text-xs text-muted-foreground mb-6">
@@ -419,16 +425,16 @@ const Index = () => {
                         key={f}
                         className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground"
                       >
-                        <Check className="h-4 w-4 text-primary shrink-0" /> {f}
+                        <Check className="h-4 w-4 text-sky-500 shrink-0" /> {f}
                       </li>
                     ))}
                   </ul>
                   {badge && pos === "bottom" && (
-                    <span className="inline-block text-xs font-semibold text-primary-foreground bg-primary px-3 py-1 rounded-full text-center mb-3">
+                    <span className="inline-block text-xs font-semibold text-white bg-sky-500 px-3 py-1 rounded-full text-center mb-3 shadow-xs">
                       {badge}
                     </span>
                   )}
-                  <Button className="w-full cta-btn" asChild>
+                  <Button className="w-full cta-btn rounded-full" asChild>
                     <Link to={`/checkout?plan=standard&period=${billingPeriod}`}>
                       {ctaTextOf("standard", "Choose Plan", billingPeriod)}
                     </Link>
@@ -444,12 +450,12 @@ const Index = () => {
               const pop = isPopular("premium");
               return (
                 <div
-                  className={`glass-card p-5 sm:p-7 flex flex-col hover:shadow-lg hover:-translate-y-1 transition-all duration-300 min-w-0 overflow-hidden ${
-                    pop || billingPeriod === "yearly" ? "border-primary/40 shadow-lg ring-1 ring-primary/30" : ""
+                  className={`premium-card card-glow-violet p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-3 ${
+                    pop || billingPeriod === "yearly" ? "border-violet-500/40 shadow-lg ring-1 ring-violet-500/30" : ""
                   }`}
                 >
                   {badge && pos === "top" ? (
-                    <span className="inline-block text-xs font-semibold text-secondary-foreground bg-secondary px-3 py-1 rounded-full self-start mb-3">
+                    <span className="inline-block text-xs font-semibold text-white bg-violet-600 px-3 py-1 rounded-full self-start mb-3 shadow-xs">
                       {badge}
                     </span>
                   ) : (
@@ -488,7 +494,7 @@ const Index = () => {
                   )}
                   <Button
                     variant={billingPeriod === "yearly" ? "default" : "outline"}
-                    className={`w-full ${
+                    className={`w-full rounded-full ${
                       billingPeriod === "yearly" ? "cta-btn" : "cta-btn-outline"
                     }`}
                     asChild
@@ -503,7 +509,7 @@ const Index = () => {
           </div>
 
           {/* Lifetime Deal Callout with Direct CTA */}
-          <div className="mt-8 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-sky-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-5xl mx-auto shadow-xs">
+          <div className="premium-card card-glow-amber mt-8 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-sky-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-5xl mx-auto shadow-sm animate-enter stagger-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                 <Crown className="w-5 h-5 stroke-[2.2]" />
@@ -522,7 +528,7 @@ const Index = () => {
               <Button size="sm" className="cta-btn rounded-full text-xs font-bold px-4" asChild>
                 <Link to="/pricing">{ctaTextOf("standard", "UNLOCK LIFETIME", "lifetime")}</Link>
               </Button>
-              <Button size="sm" variant="outline" className="rounded-full text-xs font-bold px-4 hover:bg-muted" asChild>
+              <Button size="sm" variant="outline" className="cta-btn-outline rounded-full text-xs font-bold px-4" asChild>
                 <Link to="/pricing">Compare Lifetime Deals →</Link>
               </Button>
             </div>

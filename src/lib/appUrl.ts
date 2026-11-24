@@ -53,6 +53,16 @@ export function getAuthRedirectUrl(path: string = "/auth/callback"): string {
 }
 
 /**
+ * Generates an absolute canonical URL for SEO tags (strips query tokens such as ?ref=).
+ */
+export function getCanonicalUrl(pathname: string = "/"): string {
+  const baseUrl = getAppUrl();
+  const cleanPath = (pathname || "/").split("?")[0].split("#")[0];
+  const normalizedPath = cleanPath.startsWith("/") ? cleanPath : `/${cleanPath}`;
+  return normalizedPath === "/" ? `${baseUrl}/` : `${baseUrl}${normalizedPath}`;
+}
+
+/**
  * Convenience helper for the Supabase Auth Callback endpoint
  */
 export function getAuthCallbackUrl(extraParams?: Record<string, string>): string {

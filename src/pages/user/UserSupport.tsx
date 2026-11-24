@@ -332,14 +332,15 @@ const UserSupport = () => {
 
           <div className="flex items-center gap-2.5">
             <Button
+              data-ai-demo="true"
               onClick={() => setSupportAiOpen(true)}
-              className="h-11 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs gap-2"
+              className="h-11 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs gap-2 border-0"
             >
               <LifeBuoy className="w-4 h-4" /> Ask Support AI
             </Button>
             <Button
               onClick={() => setOpen(true)}
-              className="h-11 px-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-xs gap-1.5"
+              className="cta-btn h-11 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs gap-1.5 border-0"
             >
               <Plus className="w-4 h-4" /> New Ticket
             </Button>
@@ -348,9 +349,9 @@ const UserSupport = () => {
 
         {/* Stats Metrics (3 Cards) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between shadow-xs">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-4 rounded-2xl flex items-center justify-between group">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <AlertCircle className="w-5 h-5" />
               </div>
               <div>
@@ -363,9 +364,9 @@ const UserSupport = () => {
             <span className="text-[11px] font-bold text-muted-foreground">{stats.total} Total</span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between shadow-xs">
+          <div className="glass-card card-glow-amber animate-enter stagger-2 p-4 rounded-2xl flex items-center justify-between group">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <Clock className="w-5 h-5" />
               </div>
               <div>
@@ -378,9 +379,9 @@ const UserSupport = () => {
             <span className="text-[11px] font-bold text-amber-500">In Progress</span>
           </div>
 
-          <div className="p-4 rounded-2xl bg-card border border-border flex items-center justify-between shadow-xs">
+          <div className="glass-card card-glow-emerald animate-enter stagger-3 p-4 rounded-2xl flex items-center justify-between group">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <CheckCircle className="w-5 h-5" />
               </div>
               <div>
@@ -395,7 +396,7 @@ const UserSupport = () => {
         </div>
 
         {/* Support AI Instant Self-Service Hub */}
-        <div className="p-5 rounded-3xl bg-card border border-border shadow-xs space-y-4">
+        <div data-ai-demo="true" className="p-5 rounded-3xl bg-card border border-border shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 shadow-xs">
@@ -496,8 +497,8 @@ const UserSupport = () => {
               <p className="text-xs text-muted-foreground mt-2">Loading support tickets...</p>
             </div>
           ) : filteredTickets.length === 0 ? (
-            <div className="bg-card border border-border rounded-3xl p-12 text-center">
-              <div className="w-12 h-12 rounded-2xl bg-muted/60 flex items-center justify-center mx-auto text-muted-foreground mb-3">
+            <div className="glass-card card-glow-sky animate-enter rounded-3xl p-12 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-sky-500/10 flex items-center justify-center mx-auto text-sky-500 mb-3">
                 <LifeBuoy className="w-6 h-6" />
               </div>
               <p className="font-bold text-foreground">No Support Tickets Found</p>
@@ -508,21 +509,21 @@ const UserSupport = () => {
               </p>
               <Button
                 onClick={() => setOpen(true)}
-                className="mt-4 h-10 px-5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs"
+                className="cta-btn mt-4 h-10 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0"
               >
                 <Plus className="w-3.5 h-3.5 mr-1.5" /> Create Ticket
               </Button>
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredTickets.map((t) => (
+              {filteredTickets.map((t, idx) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setActive(t)}
-                  className="w-full text-left bg-card border border-border rounded-2xl p-4 sm:p-5 hover:bg-muted/30 transition flex items-center gap-4 shadow-2xs group"
+                  className={`premium-card card-glow-sky animate-enter stagger-${(idx % 6) + 1} w-full text-left rounded-2xl p-4 sm:p-5 flex items-center gap-4 group`}
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <div className="w-11 h-11 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
                     <MessageSquare className="w-5 h-5" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -657,7 +658,7 @@ const UserSupport = () => {
 
               {/* Instant AI Solution Preview */}
               {aiSolution && (
-                <div className="p-4 rounded-2xl bg-violet-500/10 border border-violet-500/20 text-xs text-foreground space-y-2 animate-in fade-in">
+                <div data-ai-demo="true" className="p-4 rounded-2xl bg-violet-500/10 border border-violet-500/20 text-xs text-foreground space-y-2">
                   <div className="flex items-center justify-between font-bold text-violet-700 dark:text-violet-300">
                     <span className="flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4 text-violet-500" /> Maryam AI Live Recommendation
@@ -679,7 +680,7 @@ const UserSupport = () => {
               <Button
                 onClick={createTicket}
                 disabled={submitting}
-                className="w-full h-11 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-xs"
+                className="cta-btn w-full h-11 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                 {submitting ? "Submitting..." : "Submit Ticket to Support Team"}
@@ -771,7 +772,7 @@ const UserSupport = () => {
                   <Button
                     onClick={sendReply}
                     disabled={!reply.trim()}
-                    className="h-11 px-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold"
+                    className="cta-btn h-11 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold border-0"
                   >
                     <Send className="w-4 h-4" />
                   </Button>
@@ -782,12 +783,13 @@ const UserSupport = () => {
         </Dialog>
 
         {/* Persistent Floating Support AI Assistant Quick-Launch Button */}
-        <div className="fixed bottom-6 right-6 z-40">
+        <div data-ai-demo="true" className="fixed bottom-6 right-6 z-40">
           <Button
+            data-ai-demo="true"
             onClick={() => setSupportAiOpen(true)}
-            className="h-12 px-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-lg hover:shadow-xl hover:scale-105 transition-all flex items-center gap-2.5 border border-emerald-400/30"
+            className="h-12 px-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-lg flex items-center gap-2.5 border border-emerald-400/30"
           >
-            <LifeBuoy className="w-4 h-4 animate-spin-slow text-emerald-200" />
+            <LifeBuoy className="w-4 h-4 text-emerald-200" />
             <span className="text-xs">Ask Support AI</span>
           </Button>
         </div>

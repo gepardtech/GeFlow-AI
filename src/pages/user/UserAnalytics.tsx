@@ -130,7 +130,7 @@ export const UserAnalytics = () => {
           .order("created_at", { ascending: false }),
         supabase
           .from("purchases")
-          .select("id, total_amount, status, created_at")
+          .select("id, total, status, created_at")
           .eq("business_id", active.id)
           .order("created_at", { ascending: false }),
         supabase
@@ -303,7 +303,7 @@ export const UserAnalytics = () => {
             bestIdx = idx;
           }
         });
-        hourSlots[bestIdx].costs += Number(p.total_amount || 0);
+        hourSlots[bestIdx].costs += Number(p.total ?? p.total_amount ?? 0);
       });
 
       velocityData = hourSlots.map((slot) => ({
@@ -332,7 +332,7 @@ export const UserAnalytics = () => {
         const d = new Date(p.created_at);
         const pKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         const slot = daysList.find((x) => x.dateKey === pKey);
-        if (slot) slot.costs += Number(p.total_amount || 0);
+        if (slot) slot.costs += Number(p.total ?? p.total_amount ?? 0);
       });
 
       velocityData = daysList.map((d) => ({
@@ -361,7 +361,7 @@ export const UserAnalytics = () => {
       filteredPurchases.forEach((p) => {
         const t = new Date(p.created_at).getTime();
         const slot = weekSlots.find((w) => t >= w.start.getTime() && t <= w.end.getTime() + 86400000);
-        if (slot) slot.costs += Number(p.total_amount || 0);
+        if (slot) slot.costs += Number(p.total ?? p.total_amount ?? 0);
       });
 
       velocityData = weekSlots.map((w) => ({
@@ -391,7 +391,7 @@ export const UserAnalytics = () => {
         const d = new Date(p.created_at);
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         const slot = monthSlots.find((m) => m.key === key);
-        if (slot) slot.costs += Number(p.total_amount || 0);
+        if (slot) slot.costs += Number(p.total ?? p.total_amount ?? 0);
       });
 
       velocityData = monthSlots.map((m) => ({
@@ -623,7 +623,7 @@ export const UserAnalytics = () => {
             {/* Export Intelligence CTA */}
             <Button
               onClick={handleExportIntelligence}
-              className="h-10 px-4 rounded-xl text-xs font-bold bg-card hover:bg-muted text-foreground border border-border shadow-xs"
+              className="cta-btn-outline h-10 px-4 rounded-xl text-xs font-bold bg-card text-foreground border border-border shadow-xs"
             >
               <Download className="w-4 h-4 mr-2" /> Export Store Report
             </Button>
@@ -635,10 +635,10 @@ export const UserAnalytics = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {/* Card 1: TOTAL REVENUE */}
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3 relative overflow-hidden">
+          <div className="p-5 glass-card card-glow-sky animate-enter stagger-1 group space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-sky-500/10 dark:bg-sky-500/15 text-sky-500 flex items-center justify-center font-bold text-sm">
-                $
+              <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center font-bold text-sm transition-transform duration-300 group-hover:scale-110">
+                <DollarSign className="w-4 h-4" />
               </div>
               <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400">
                 {dateRange}
@@ -655,9 +655,9 @@ export const UserAnalytics = () => {
           </div>
 
           {/* Card 2: NET PROFIT */}
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3 relative overflow-hidden">
+          <div className="p-5 glass-card card-glow-emerald animate-enter stagger-2 group space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                 <TrendingUp className="w-4 h-4" />
               </div>
               <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -675,9 +675,9 @@ export const UserAnalytics = () => {
           </div>
 
           {/* Card 3: AVG MARGIN */}
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3 relative overflow-hidden">
+          <div className="p-5 glass-card card-glow-violet animate-enter stagger-3 group space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-purple-500/10 dark:bg-purple-500/15 text-purple-500 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                 <Target className="w-4 h-4" />
               </div>
               <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400">
@@ -695,9 +695,9 @@ export const UserAnalytics = () => {
           </div>
 
           {/* Card 4: ORDER VOL */}
-          <div className="p-5 rounded-2xl bg-card border border-border shadow-xs space-y-3 relative overflow-hidden">
+          <div className="p-5 glass-card card-glow-amber animate-enter stagger-4 group space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 text-amber-500 flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                 <ShoppingCart className="w-4 h-4" />
               </div>
               <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -720,7 +720,7 @@ export const UserAnalytics = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left Chart: Revenue Velocity (8 cols) */}
-          <div className="lg:col-span-8 p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between">
+          <div className="lg:col-span-8 p-5 sm:p-6 premium-card card-glow-indigo animate-enter flex flex-col justify-between">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
@@ -825,15 +825,15 @@ export const UserAnalytics = () => {
 
           {/* Right Column: Intelligent Discovery + Category Mix (4 cols) */}
           <div className="lg:col-span-4 flex flex-col gap-5">
-            {/* Intelligent Discovery Card */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-sky-500/5 dark:bg-sky-950/20 border border-sky-500/20 shadow-xs relative overflow-hidden space-y-4">
+            {/* Intelligent Discovery Card (Strict AI Demo freeze) */}
+            <div data-ai-demo="true" className="p-5 sm:p-6 rounded-2xl bg-sky-500/5 dark:bg-sky-950/20 border border-sky-500/20 shadow-xs relative overflow-hidden space-y-4">
               <Sparkles className="w-16 h-16 text-sky-500/10 absolute top-2 right-2 pointer-events-none" />
 
               <div className="flex items-center gap-2">
                 <div className="w-6 h-6 rounded-lg bg-sky-500/20 text-sky-500 flex items-center justify-center">
                   <Zap className="w-3.5 h-3.5" />
                 </div>
-                <span className="text-[10px] font-extrabold tracking-widest text-sky-500 uppercase">
+                <span className="text-[10px] font-extrabold tracking-widest text-sky-600 dark:text-sky-400 uppercase">
                   STORE INTELLIGENCE
                 </span>
               </div>
@@ -875,14 +875,14 @@ export const UserAnalytics = () => {
               {/* CTA Button */}
               <Button
                 onClick={() => setRecommendationModalOpen(true)}
-                className="w-full h-10 rounded-xl bg-card hover:bg-muted text-foreground font-bold text-xs border border-border shadow-xs"
+                className="w-full h-10 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs border-0 shadow-sm"
               >
                 Review Recommendations
               </Button>
             </div>
 
             {/* Category Mix Card (Donut Chart) */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-xs space-y-3">
+            <div className="p-5 sm:p-6 premium-card card-glow-violet animate-enter space-y-3">
               <div>
                 <h3 className="text-lg font-bold tracking-tight text-foreground">
                   Category Mix
@@ -943,7 +943,7 @@ export const UserAnalytics = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Operational Pulse (8 cols) */}
-          <div className="lg:col-span-8 p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-xs space-y-4">
+          <div className="lg:col-span-8 p-5 sm:p-6 premium-card card-glow-emerald animate-enter space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
@@ -959,7 +959,7 @@ export const UserAnalytics = () => {
                   variant="outline"
                   size="sm"
                   onClick={handleDownloadAudit}
-                  className="h-8 px-3 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border-border bg-background hover:bg-muted text-foreground"
+                  className="cta-btn-outline h-8 px-3 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border-border bg-card text-foreground"
                 >
                   DOWNLOAD AUDIT
                 </Button>
@@ -1024,7 +1024,7 @@ export const UserAnalytics = () => {
           </div>
 
           {/* Right: System Bottlenecks (4 cols) */}
-          <div className="lg:col-span-4 p-5 sm:p-6 rounded-2xl bg-card border border-border shadow-xs flex flex-col justify-between space-y-4">
+          <div className="lg:col-span-4 p-5 sm:p-6 premium-card card-glow-amber animate-enter flex flex-col justify-between space-y-4">
             <div>
               <h3 className="text-lg font-bold tracking-tight text-foreground">
                 Inventory Aging &amp; Alerts
@@ -1093,14 +1093,14 @@ export const UserAnalytics = () => {
       {/* RECOMMENDATION REVIEW MODAL                                              */}
       {/* ========================================================================= */}
       <Dialog open={recommendationModalOpen} onOpenChange={setRecommendationModalOpen}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent data-ai-demo="true" className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <div className="flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
                 <Zap className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] font-bold tracking-widest text-sky-500 uppercase">
+                <span className="text-[10px] font-bold tracking-widest text-sky-600 dark:text-sky-400 uppercase">
                   STORE INTELLIGENCE
                 </span>
                 <DialogTitle className="text-lg font-bold">
@@ -1148,7 +1148,7 @@ export const UserAnalytics = () => {
 
           <div className="flex items-center justify-between pt-3 border-t border-border gap-2">
             <Button
-              variant="ghost"
+              variant="outline"
               onClick={() => setRecommendationModalOpen(false)}
               className="rounded-xl text-xs"
             >
@@ -1159,7 +1159,7 @@ export const UserAnalytics = () => {
                 setRecommendationModalOpen(false);
                 navigate("/dashboard/purchases");
               }}
-              className="rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-4"
+              className="rounded-xl bg-sky-500 hover:bg-sky-600 text-white border-0 text-xs font-bold px-4"
             >
               Open Purchases &amp; POs <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
             </Button>
@@ -1236,9 +1236,9 @@ export const UserAnalytics = () => {
 
           <div className="flex items-center justify-between pt-3 border-t border-border gap-2">
             <Button
-              variant="ghost"
+              variant="outline"
               onClick={() => setProcurementModalOpen(false)}
-              className="rounded-xl text-xs"
+              className="cta-btn-outline rounded-xl text-xs"
             >
               Close
             </Button>
@@ -1247,7 +1247,7 @@ export const UserAnalytics = () => {
                 setProcurementModalOpen(false);
                 navigate("/dashboard/inventory");
               }}
-              className="rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-4"
+              className="cta-btn rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold px-4"
             >
               Manage Inventory Stock
             </Button>

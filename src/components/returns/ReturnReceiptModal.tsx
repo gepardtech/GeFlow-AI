@@ -105,10 +105,10 @@ export function ReturnReceiptModal({
                 <span className="font-semibold text-foreground">{record.customer_name}</span>
               </div>
             )}
-            {record.original_sale_total !== undefined && (
+            {record.original_sale_total !== undefined && record.original_sale_total !== null && (
               <div>
                 <span className="text-muted-foreground block text-[10px]">ORIGINAL PURCHASE TOTAL</span>
-                <span className="font-semibold text-foreground">{currencySymbol}{record.original_sale_total.toFixed(2)}</span>
+                <span className="font-semibold text-foreground">{currencySymbol}{Number(record.original_sale_total).toFixed(2)}</span>
               </div>
             )}
             {record.original_sale_date && (

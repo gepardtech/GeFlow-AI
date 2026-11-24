@@ -136,7 +136,7 @@ async function fetchAuthoritativePlan(): Promise<void> {
       // 3. Active subscription from Supabase
       const { data: subData } = await supabase
         .from("subscriptions")
-        .select("tier, status")
+        .select("tier, cycle, status")
         .eq("owner_user_id", user.id)
         .eq("status", "active")
         .order("created_at", { ascending: false })
@@ -150,12 +150,19 @@ async function fetchAuthoritativePlan(): Promise<void> {
         resolvedPlan = "lifetime";
         resolvedRaw = "lifetime";
       } else {
+        const subPlanRaw = subData?.tier
+          ? subData.tier === "free"
+            ? "free"
+            : subData.cycle && !String(subData.tier).includes("_")
+            ? `${subData.tier}_${subData.cycle}`
+            : String(subData.tier)
+          : null;
+
         const candidateList: { raw: string; plan: PlanId }[] = [];
+        if (subPlanRaw) candidateList.push({ raw: subPlanRaw, plan: normalizePlan(subPlanRaw) });
         if (profData?.plan) candidateList.push({ raw: profData.plan, plan: normalizePlan(profData.plan) });
-        if (subData?.tier) candidateList.push({ raw: subData.tier, plan: normalizePlan(subData.tier) });
         if (user.user_metadata?.plan) candidateList.push({ raw: String(user.user_metadata.plan), plan: normalizePlan(String(user.user_metadata.plan)) });
 
-        // Find the first paid tier among the sources
         const paidCandidate = candidateList.find((c) => c.plan !== "free");
         if (paidCandidate) {
           resolvedPlan = paidCandidate.plan;
@@ -179,11 +186,8 @@ async function fetchAuthoritativePlan(): Promise<void> {
             if (planRes.ok) {
               const planJson = await planRes.json();
               if (planJson?.success && planJson.planId) {
-                const apiPlan = normalizePlan(planJson.planId);
-                if (apiPlan !== "free" || resolvedPlan === "free") {
-                  resolvedPlan = apiPlan;
-                  resolvedRaw = planJson.rawPlan || planJson.planId;
-                }
+                resolvedPlan = normalizePlan(planJson.planId);
+                resolvedRaw = planJson.rawPlan || planJson.planId;
                 if (planJson.fullName) planStore.fullName = planJson.fullName;
               }
             }

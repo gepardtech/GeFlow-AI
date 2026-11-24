@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import PanelLayout from "@/components/PanelLayout";
 import { ADMIN_NAV, ADMIN_IDENTITY } from "@/lib/panelNav";
+import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
 import {
   Search,
   Plus,
@@ -591,7 +592,7 @@ export const AdminFeatures = () => {
           <Button
             variant="outline"
             onClick={handleResetToV1}
-            className="h-10 rounded-xl text-xs font-bold border-border hover:bg-muted"
+            className="cta-btn-outline h-10 rounded-xl text-xs font-bold"
           >
             <RotateCcw className="h-3.5 w-3.5 mr-1.5 text-emerald-600 dark:text-emerald-400" />
             Reset to V1 Core ({stats.v1Total} Active)
@@ -600,7 +601,7 @@ export const AdminFeatures = () => {
           <Button
             variant="outline"
             onClick={handleUnlockAll}
-            className="h-10 rounded-xl text-xs font-bold border-border hover:bg-muted"
+            className="cta-btn-outline h-10 rounded-xl text-xs font-bold"
           >
             <Sparkles className="h-3.5 w-3.5 mr-1.5 text-amber-500" />
             Unlock All Roadmap ({rows.length} Modules)
@@ -612,7 +613,7 @@ export const AdminFeatures = () => {
               setForm(blankForm());
               setOpenRegister(true);
             }}
-            className="h-10 px-4 rounded-xl bg-foreground text-background hover:opacity-90 font-bold text-xs"
+            className="cta-btn h-10 px-4 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-md shadow-sky-500/25"
           >
             <Plus className="h-4 w-4 mr-1.5" /> Register Module
           </Button>
@@ -626,6 +627,7 @@ export const AdminFeatures = () => {
           label="ACTIVE OPERATIONAL"
           value={`${stats.active} / ${stats.total}`}
           accent="text-emerald-500 bg-emerald-500/15"
+          glow="card-glow-emerald stagger-1"
           subtitle={`${stats.v1Active} of ${stats.v1Total} V1 Core Active`}
         />
         <StatCard
@@ -633,6 +635,7 @@ export const AdminFeatures = () => {
           label="ROADMAP STAGED (V2–V5)"
           value={`${stats.futureActive} / ${stats.futureTotal}`}
           accent="text-violet-500 bg-violet-500/15"
+          glow="card-glow-violet stagger-2"
           subtitle="Ready for Instant Activation"
         />
         <StatCard
@@ -640,6 +643,7 @@ export const AdminFeatures = () => {
           label="FUNCTIONAL GROUPS"
           value={`${FEATURE_GROUPS.length} Groups`}
           accent="text-blue-500 bg-blue-500/15"
+          glow="card-glow-sky stagger-3"
           subtitle="Modular Architecture"
         />
         <StatCard
@@ -647,6 +651,7 @@ export const AdminFeatures = () => {
           label="TIER GATEKEEPING"
           value="Free / Std / Prem"
           accent="text-amber-500 bg-amber-500/15"
+          glow="card-glow-amber stagger-4"
           subtitle="Granular Subscription Access"
         />
       </div>
@@ -677,7 +682,7 @@ export const AdminFeatures = () => {
                 onClick={() => setSelectedVersion(ver.version)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-2 border ${
                   isSelected
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                    ? "bg-sky-500 text-white border-sky-500 shadow-sm shadow-sky-500/25"
                     : "border-border text-muted-foreground hover:text-foreground hover:bg-muted/40"
                 }`}
               >
@@ -685,7 +690,7 @@ export const AdminFeatures = () => {
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-black ${
                     isSelected
-                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      ? "bg-white/20 text-white"
                       : "bg-muted text-muted-foreground"
                   }`}
                 >
@@ -747,9 +752,26 @@ export const AdminFeatures = () => {
 
       {/* Main Content: Grouped View or Flat Table */}
       {loading ? (
-        <div className="bg-card border border-border rounded-2xl p-16 text-center shadow-xs">
-          <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary mb-2" />
-          <p className="text-xs text-muted-foreground font-medium">Loading feature registry...</p>
+        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
+          <div className="p-4 border-b border-border/70 flex items-center justify-between bg-muted/20">
+            <div className="h-4 w-32 bg-muted rounded" />
+            <div className="h-4 w-20 bg-muted rounded" />
+          </div>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/10">
+                <th className="px-5 py-3">MODULE NAME</th>
+                <th className="px-5 py-3">GROUP</th>
+                <th className="px-5 py-3">PHASE</th>
+                <th className="px-5 py-3">SCOPE</th>
+                <th className="px-5 py-3">ACTIVE</th>
+                <th className="px-5 py-3 text-right">ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <TableRowSkeletons rows={6} columns={6} />
+            </tbody>
+          </table>
         </div>
       ) : filtered.length === 0 ? (
         <div className="bg-card border border-border rounded-2xl p-16 text-center text-sm text-muted-foreground shadow-xs">
@@ -767,7 +789,7 @@ export const AdminFeatures = () => {
             return (
               <div
                 key={meta.key}
-                className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs transition-all"
+                className="premium-card card-glow-sky rounded-2xl overflow-hidden transition-all"
               >
                 {/* Group Header Banner */}
                 <div className="px-5 py-4 bg-muted/20 border-b border-border flex items-center justify-between gap-4 flex-wrap">
@@ -776,7 +798,7 @@ export const AdminFeatures = () => {
                     className="flex items-center gap-3 cursor-pointer select-none group"
                   >
                     <div
-                      className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border ${meta.accent}`}
+                      className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border transition-transform duration-300 group-hover:scale-110 ${meta.accent}`}
                     >
                       <Icon className="h-5 w-5" />
                     </div>
@@ -849,7 +871,7 @@ export const AdminFeatures = () => {
         </div>
       ) : (
         /* FLAT TABLE VIEW */
-        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
+        <div className="premium-card card-glow-indigo rounded-2xl overflow-hidden">
           <div className="grid grid-cols-[2fr_1fr_1.1fr_1fr_0.8fr_0.8fr] gap-2 px-6 py-4 text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
             <div>FEATURE IDENTITY & SCOPE</div>
             <div className="text-center">LIVE TOGGLE</div>
@@ -883,9 +905,9 @@ export const AdminFeatures = () => {
           dirty ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"
         }`}
       >
-        <div className="bg-card/95 backdrop-blur-md border border-primary/30 shadow-2xl rounded-2xl px-6 py-3.5 flex items-center gap-6">
+        <div className="glass-card card-glow-sky border-sky-500/30 rounded-2xl px-6 py-3.5 flex items-center gap-6">
           <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="h-8 w-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
               <Shield className="h-4 w-4" />
             </div>
             <div>
@@ -905,7 +927,7 @@ export const AdminFeatures = () => {
             </Button>
             <Button
               onClick={savePending}
-              className="bg-primary text-primary-foreground hover:opacity-90 font-bold text-xs px-5 rounded-xl shadow-xs"
+              className="cta-btn bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs px-5 rounded-xl shadow-md shadow-sky-500/25"
             >
               SAVE & APPLY ACROSS APP
             </Button>
@@ -1032,7 +1054,7 @@ export const AdminFeatures = () => {
                     onClick={() => {
                       window.open("/dashboard", "_blank");
                     }}
-                    className="text-xs font-bold bg-primary text-primary-foreground"
+                    className="cta-btn text-xs font-bold bg-sky-500 hover:bg-sky-600 text-white"
                   >
                     Open Live Dashboard <ExternalLink className="h-3.5 w-3.5 ml-1.5" />
                   </Button>
@@ -1212,7 +1234,7 @@ export const AdminFeatures = () => {
 
           <Button
             onClick={submitCustomFeature}
-            className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold text-xs"
+            className="cta-btn w-full h-11 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs"
           >
             {editing ? "Save Feature Definition" : "Register Feature into Platform Logic"}
           </Button>
@@ -1384,15 +1406,15 @@ const FeatureRow = ({
   );
 };
 
-const StatCard = ({ icon: Icon, label, value, accent, subtitle }: any) => (
-  <div className="bg-card border border-border rounded-2xl p-4 relative shadow-xs">
+const StatCard = ({ icon: Icon, label, value, accent, glow = "card-glow-sky", subtitle }: any) => (
+  <div className={`glass-card ${glow} animate-enter group rounded-2xl p-4 relative`}>
     <div className="flex items-start justify-between">
       <div>
         <p className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">{label}</p>
         <p className="text-2xl font-black mt-1 text-foreground">{value}</p>
         {subtitle && <p className="text-[11px] text-muted-foreground mt-0.5">{subtitle}</p>}
       </div>
-      <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${accent}`}>
+      <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${accent}`}>
         <Icon className="h-4 w-4" />
       </div>
     </div>

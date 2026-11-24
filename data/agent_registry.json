@@ -9,8 +9,8 @@
       "agent_type": "category_specialized",
       "created_at": "2026-11-05T14:59:49.263Z",
       "created_by": "system_master_seed",
-      "updated_at": "2026-11-05T15:02:03.956Z",
-      "updated_by": "gepardwebs@gmail.com",
+      "updated_at": "2026-11-20T15:53:02.067Z",
+      "updated_by": "adm_super_01",
       "description": "Multi-department retail operations, seasonal assortment velocity, SKU cataloging, and omni-channel stock balancing.",
       "permissions": [
         "inventory.read",
@@ -220,6 +220,7 @@
       "created_at": "2026-11-05T14:59:49.263Z",
       "created_by": "system_master_seed",
       "updated_at": "2026-11-06T14:45:25.246Z",
+      "updated_by": "compliance@geflow.app",
       "description": "Veterinary prescription feeds, pet vaccinations, grooming service booking schedules, and species-specific dietary inventory.",
       "permissions": [
         "inventory.read",
@@ -258,8 +259,7 @@
       "contract_version": "1.0",
       "active_version_id": "ver_agt-005_1_2_0",
       "primary_category_id": "CAT-005",
-      "database_category_id": "30382437-3ceb-4dfe-9600-e2dc7a4a8541",
-      "updated_by": "compliance@geflow.app"
+      "database_category_id": "30382437-3ceb-4dfe-9600-e2dc7a4a8541"
     },
     {
       "id": "agent_agt-006_1793890789263",
@@ -320,6 +320,7 @@
       "created_at": "2026-11-05T14:59:49.263Z",
       "created_by": "system_master_seed",
       "updated_at": "2026-11-06T14:46:14.345Z",
+      "updated_by": "compliance@geflow.app",
       "description": "Consumer electronics warranties, serial number tracking, appliance installation dispatching, and spare part cross-referencing.",
       "permissions": [
         "inventory.read",
@@ -358,8 +359,7 @@
       "contract_version": "1.0",
       "active_version_id": "ver_agt-007_1_1_0",
       "primary_category_id": "CAT-007",
-      "database_category_id": "c62dd5a7-83ff-41fc-bb09-2ce5f7a4c87a",
-      "updated_by": "compliance@geflow.app"
+      "database_category_id": "c62dd5a7-83ff-41fc-bb09-2ce5f7a4c87a"
     },
     {
       "id": "agent_agt-008_1793890789264",
@@ -908,7 +908,8 @@
       "agent_type": "category_specialized",
       "created_at": "2026-11-05T14:59:49.263Z",
       "created_by": "system_master_seed",
-      "updated_at": "2026-11-05T14:59:49.263Z",
+      "updated_at": "2026-11-22T16:18:56.616Z",
+      "updated_by": "test_cleanup",
       "description": "Coffee bean roast batch tracking, dairy and plant milk usage, barista drink modifications (Syrup, Extra Shot), and loyalty punchcards.",
       "permissions": [
         "inventory.read",
@@ -1451,10 +1452,1101 @@
       "active_version_id": "ver_agt-029_1_1_0",
       "primary_category_id": "CAT-029",
       "database_category_id": "e8be593c-3b31-4a0b-9511-b264f540eeb9"
+    },
+    {
+      "id": "agent_ref-agt-001_init",
+      "name": "Referral Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-001",
+      "agent_type": "platform_referral_operations",
+      "created_at": "2026-11-13T18:11:28.317Z",
+      "created_by": "system_platform_referral_seed",
+      "updated_at": "2026-11-13T18:11:28.317Z",
+      "description": "Assesses referral application completeness & eligibility, validates/generates username codes, tracks direct-only attribution, flags self-referral/duplicate abuse, and supports admin review. Never self-approves or handles payouts.",
+      "permissions": [
+        "referrals.read",
+        "referrals.manage"
+      ],
+      "capabilities": [
+        "referral.application.assess",
+        "referral.eligibility.check",
+        "referral.code.manage",
+        "referral.attribution.audit",
+        "referral.fraud.flag"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Application completeness & plan eligibility assessment (advisory only)",
+          "Username-based referral code generation & validation",
+          "Direct attribution tracking, duplicate/self-referral/loop detection",
+          "Attribution reassignment assistance (human admin approval required)"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Platform Referral Operations",
+        "operational_boundaries": [
+          "NEVER self-approves referral applications or alters commission policy rates",
+          "NO access to commission calculation, wallet ledger debits, or withdrawal payout execution",
+          "Cannot delegate tasks to other AI agents"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_ref-agt-001_1_0_0",
+      "primary_category_id": "PLATFORM_REFERRAL"
+    },
+    {
+      "id": "agent_ref-agt-002_init",
+      "name": "Commission Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-002",
+      "agent_type": "platform_referral_operations",
+      "created_at": "2026-11-13T18:11:28.317Z",
+      "created_by": "system_platform_referral_seed",
+      "updated_at": "2026-11-13T18:11:28.317Z",
+      "description": "Audits verified subscription payments, executes deterministic direct-only plan-specific 5-level commission workflows, respects manual level overrides, releases holding periods, and processes refund/chargeback reversals.",
+      "permissions": [
+        "commissions.read",
+        "commissions.manage"
+      ],
+      "capabilities": [
+        "commission.policy.read",
+        "commission.calculate.direct",
+        "commission.release.pending",
+        "commission.reverse.refund",
+        "commission.ledger.reconcile"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Direct-only 5-level commission evaluation (Monthly / Yearly / Lifetime independent structures)",
+          "Plan-specific qualification & level progression without touching manual overrides",
+          "Holding-period release into Available Referral Commission Wallet",
+          "Full/proportional commission reversal on verified refunds & chargebacks"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "commissions"
+        ],
+        "specialized_domain": "Platform Commission Operations",
+        "operational_boundaries": [
+          "Uses deterministic backend financial math strictly; never invents rates or balances",
+          "NO access to application approvals or withdrawal payout execution",
+          "Cannot delete wallet ledger entries or mix promo tokens / subscription credits"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_ref-agt-002_1_0_0",
+      "primary_category_id": "PLATFORM_REFERRAL"
+    },
+    {
+      "id": "agent_ref-agt-003_init",
+      "name": "Withdrawal Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-003",
+      "agent_type": "platform_referral_operations",
+      "created_at": "2026-11-13T18:11:28.317Z",
+      "created_by": "system_platform_referral_seed",
+      "updated_at": "2026-11-13T18:11:28.317Z",
+      "description": "Audits $100-$500 limits, monthly withdrawal caps, verified payout methods, fraud risk holds, 3 working-day SLAs, real payout provider capabilities, and failure/retry workflows without ever simulating or faking payouts.",
+      "permissions": [
+        "withdrawals.read",
+        "withdrawals.manage"
+      ],
+      "capabilities": [
+        "withdrawal.eligibility.verify",
+        "withdrawal.funds.reserve",
+        "withdrawal.sla.monitor",
+        "withdrawal.payout.dispatch",
+        "withdrawal.failure.handle"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Withdrawal eligibility & $100-$500 / 1-per-calendar-month checks",
+          "Cashable balance verification (isolated from promo tokens & subscription credits)",
+          "Working-day SLA tracking & real payout provider capability detection",
+          "Safe reservation, payout dispatch (only when real credentials exist), and failure recovery"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "withdrawals"
+        ],
+        "specialized_domain": "Platform Withdrawal Operations",
+        "operational_boundaries": [
+          "NEVER simulates, fabricates, or fakes payout transactions or provider success",
+          "Automated payout requires real configured credentials + admin approval",
+          "NO access to referral application review or commission policy editing"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_ref-agt-003_1_0_0",
+      "primary_category_id": "PLATFORM_REFERRAL"
+    },
+    {
+      "id": "agent_agt-ref-001_init",
+      "name": "Referral Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "AGT-REF-001",
+      "agent_type": "operational_referral",
+      "created_at": "2026-11-14T17:26:08.780Z",
+      "created_by": "system_master_seed",
+      "updated_at": "2026-11-14T17:26:08.780Z",
+      "description": "Operational agent assisting admins with subscription eligibility verification, referral application screening, code/attribution integrity checks, and referral risk escalation.",
+      "permissions": [
+        "referrals.read",
+        "referrals.audit",
+        "referrals.risk.screen"
+      ],
+      "capabilities": [
+        "referral.application.assess",
+        "referral.attribution.verify",
+        "referral.risk.screen",
+        "referral.escalate.human"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Verify applicant active paid subscription status (Monthly, Yearly, Lifetime) against platform records",
+          "Prepare structured review packets for pending referral partner applications",
+          "Audit direct-referral attribution chains and flag self-referral or duplicate identity clusters",
+          "Monitor custom referral code policy compliance and change quotas",
+          "Escalate questionable applications or attributions for human administrator action"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Referral Program Operations & Attribution Integrity",
+        "operational_boundaries": [
+          "Cannot auto-approve or auto-reject applications without human admin workflow",
+          "Cannot modify wallet balances or commission ledger entries",
+          "Cannot alter active referral discount or commission rules",
+          "Cannot override blocked free-plan subscription eligibility"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_agt-ref-001_1_0_0",
+      "primary_category_id": "PLATFORM-REFERRALS"
+    },
+    {
+      "id": "agent_agt-ref-002_init",
+      "name": "Commission Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "AGT-REF-002",
+      "agent_type": "operational_referral",
+      "created_at": "2026-11-14T17:26:08.780Z",
+      "created_by": "system_master_seed",
+      "updated_at": "2026-11-14T17:26:08.780Z",
+      "description": "Operational agent verifying Monthly/Yearly/Lifetime direct-referral rate calculations, integer-cent ledger parity, holding period transitions, and refund reversal completeness.",
+      "permissions": [
+        "referrals.read",
+        "commissions.read",
+        "commissions.audit"
+      ],
+      "capabilities": [
+        "commission.calculation.audit",
+        "commission.holding.audit",
+        "commission.ledger.verify",
+        "commission.escalate.human"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Explain plan-specific commission level calculations (Monthly, Yearly, Lifetime)",
+          "Verify commission base exclusions (discounts, taxes, gateway fees, refunds, add-ons)",
+          "Audit pending commission holding periods and flag overdue releases",
+          "Verify wallet-to-ledger reconciliation across all partners and surface any discrepancies",
+          "Verify refund/chargeback reversal completeness and flag negative balance risk"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Commission Calculation Audit & Ledger Reconciliation",
+        "operational_boundaries": [
+          "Cannot edit wallet balances or insert direct balance adjustments",
+          "Cannot change active commission rates, discounts, or holding periods",
+          "Cannot suppress or reverse refund clawbacks",
+          "Cannot override locked manual admin level overrides"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_agt-ref-002_1_0_0",
+      "primary_category_id": "PLATFORM-REFERRALS"
+    },
+    {
+      "id": "agent_agt-ref-003_init",
+      "name": "Withdrawal Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "AGT-REF-003",
+      "agent_type": "operational_referral",
+      "created_at": "2026-11-14T17:26:08.780Z",
+      "created_by": "system_master_seed",
+      "updated_at": "2026-11-14T17:26:08.780Z",
+      "description": "Operational agent performing pre-payout risk screening, validating $100–$500 limits and 1-per-month cadence, tracking 3-working-day SLA deadlines, and highlighting uncertain payout states.",
+      "permissions": [
+        "referrals.read",
+        "withdrawals.read",
+        "withdrawals.audit"
+      ],
+      "capabilities": [
+        "withdrawal.precheck.screen",
+        "withdrawal.sla.monitor",
+        "withdrawal.reconciliation.audit",
+        "withdrawal.escalate.human"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Screen pending withdrawal requests for $100–$500 boundaries and calendar-month limits",
+          "Verify payout method readiness, ledger available balance sufficiency, and open risk alerts",
+          "Track 3 working-day SLA targets and alert administrators when requests approach SLA breach",
+          "Surface failed or uncertain payout attempts requiring human proof verification and reconciliation",
+          "Prepare payout review checklists with evidence references for administrator sign-off"
+        ],
+        "default_risk_tier": "high",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Withdrawal Risk Screening & Payout Reconciliation",
+        "operational_boundaries": [
+          "Cannot unilaterally mark any withdrawal as paid",
+          "Cannot bypass $100 min, $500 max, or 1-per-calendar-month withdrawal limits",
+          "Cannot edit wallet balances or force release reserved funds",
+          "Cannot resolve uncertain payout provider states without verified human proof/reference"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_agt-ref-003_1_0_0",
+      "primary_category_id": "PLATFORM-REFERRALS"
     }
   ],
   "version": "1.0.0",
   "audit_logs": [
+    {
+      "agent_id": "AGT-019",
+      "action": "update_status",
+      "actor_id": "test_cleanup",
+      "previous_state": {
+        "status": "inactive"
+      },
+      "new_state": {
+        "status": "active"
+      },
+      "reason": "Restore after Step 19 test",
+      "id": "audit_1795364336616_849z1",
+      "timestamp": "2026-11-22T16:18:56.616Z"
+    },
+    {
+      "agent_id": "AGT-019",
+      "action": "update_status",
+      "actor_id": "admin_step19",
+      "previous_state": {
+        "status": "active"
+      },
+      "new_state": {
+        "status": "inactive"
+      },
+      "reason": "Maintenance pause test",
+      "id": "audit_1795364336483_q32xh",
+      "timestamp": "2026-11-22T16:18:56.483Z"
+    },
+    {
+      "agent_id": "AGT-019",
+      "action": "update_status",
+      "actor_id": "test_cleanup",
+      "previous_state": {
+        "status": "inactive"
+      },
+      "new_state": {
+        "status": "active"
+      },
+      "reason": "Restore after Step 19 test",
+      "id": "audit_1795363830423_4p3j3",
+      "timestamp": "2026-11-22T16:10:30.423Z"
+    },
+    {
+      "agent_id": "AGT-019",
+      "action": "update_status",
+      "actor_id": "admin_step19",
+      "previous_state": {
+        "status": "active"
+      },
+      "new_state": {
+        "status": "inactive"
+      },
+      "reason": "Maintenance pause test",
+      "id": "audit_1795363830343_o8oiy",
+      "timestamp": "2026-11-22T16:10:30.343Z"
+    },
+    {
+      "id": "audit_1795363675401_5q7do",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-22T16:07:55.401Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795363675027_0fkbs",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-22T16:07:55.027Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795363494752_9vwo0",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-22T16:04:54.752Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795363494510_khlcb",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-22T16:04:54.510Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795273924667_bakrw",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-21T15:12:04.667Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795273924359_wti3q",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-21T15:12:04.359Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795271719791_7p9w1",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-21T14:35:19.791Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795271719417_inqv1",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-21T14:35:19.417Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795271668041_lsinv",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-21T14:34:28.041Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795271667805_dbiiw",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-21T14:34:27.805Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795271540350_1hscy",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-21T14:32:20.350Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795271540012_0nv16",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-21T14:32:20.012Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795195296629_lhtip",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T17:21:36.629Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795195296465_6j77s",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T17:21:36.465Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795194577082_nzvyb",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T17:09:37.082Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795194576913_3fmsh",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T17:09:36.913Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795194119935_ecl1d",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T17:01:59.935Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795194119754_b3659",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T17:01:59.754Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795193630740_t3vni",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T16:53:50.740Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795193630521_cto1n",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T16:53:50.521Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795190391247_z127k",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:59:51.247Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795190391024_3fnyv",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:59:51.024Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795190356591_mehix",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:59:16.591Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795190356341_1f21k",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:59:16.343Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795190288825_09lfn",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:58:08.826Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795190288658_v2rxs",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:58:08.658Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795190268476_c98hi",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:57:48.476Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795190268278_r5s95",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:57:48.278Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795190210188_2t3dk",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:56:50.188Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795190209953_zjk2e",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:56:49.953Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795190169737_yy8ad",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:56:09.737Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795190169618_mgh3g",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:56:09.618Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795190019163_a0swy",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:53:39.163Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795190018957_j8pfq",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:53:38.957Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795189982178_3ad74",
+      "action": "update_status",
+      "reason": "Maintenance complete",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:53:02.178Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795189982100_2yarr",
+      "action": "update_status",
+      "reason": "Scheduled maintenance",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:53:02.100Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795189982067_iqx7s",
+      "action": "update_status",
+      "reason": "Restore AGT-001 canonical registry status",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-001",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:53:02.067Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795189981996_ka6pd",
+      "action": "update_status",
+      "reason": "Disable incomplete agent",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-001",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:53:01.996Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795189931117_i2io0",
+      "action": "update_status",
+      "reason": "Maintenance complete",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:52:11.117Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795189931066_lu349",
+      "action": "update_status",
+      "reason": "Scheduled maintenance",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:52:11.066Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795189931041_vyqja",
+      "action": "update_status",
+      "reason": "Restore AGT-001 canonical registry status",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-001",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:52:11.041Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795189930989_eugj7",
+      "action": "update_status",
+      "reason": "Disable incomplete agent",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-001",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:52:10.989Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795189892177_d3p1m",
+      "action": "update_status",
+      "reason": "Maintenance complete",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:51:32.177Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795189892127_533nb",
+      "action": "update_status",
+      "reason": "Scheduled maintenance",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:51:32.127Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795189892111_ftxtj",
+      "action": "update_status",
+      "reason": "Restore AGT-001 canonical registry status",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-001",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-20T15:51:32.111Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795189892059_7kklx",
+      "action": "update_status",
+      "reason": "Disable incomplete agent",
+      "actor_id": "adm_super_01",
+      "agent_id": "AGT-001",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-20T15:51:32.059Z",
+      "actor_email": "gepardwebs@gmail.com",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795114495406_iy9rt",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-19T18:54:55.406Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795114495217_9xcaa",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-19T18:54:55.217Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795114417186_hlm1t",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-19T18:53:37.186Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795114416980_sop1e",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-19T18:53:36.980Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795114336307_hqfg1",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-19T18:52:16.307Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795114336173_h21wq",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-19T18:52:16.173Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
+    {
+      "id": "audit_1795114285818_50fwh",
+      "action": "update_status",
+      "reason": "Restore after Step 19 test",
+      "actor_id": "test_cleanup",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "active"
+      },
+      "timestamp": "2026-11-19T18:51:25.818Z",
+      "previous_state": {
+        "status": "inactive"
+      }
+    },
+    {
+      "id": "audit_1795114285663_vskka",
+      "action": "update_status",
+      "reason": "Maintenance pause test",
+      "actor_id": "admin_step19",
+      "agent_id": "AGT-019",
+      "new_state": {
+        "status": "inactive"
+      },
+      "timestamp": "2026-11-19T18:51:25.663Z",
+      "previous_state": {
+        "status": "active"
+      }
+    },
     {
       "id": "audit_1793890923956_eg03m",
       "action": "update_status",
@@ -1479,7 +2571,7 @@
       "agent_name": "General Retail Agent",
       "created_at": "2026-11-05T14:59:49.263Z",
       "is_primary": true,
-      "updated_at": "2026-11-05T15:02:03.956Z",
+      "updated_at": "2026-11-20T15:53:02.067Z",
       "category_id": "0f9dad09-934d-4918-839d-242e4c20c110",
       "category_name": "General Retail & Department Store",
       "mapping_version": "1.0",
@@ -1713,7 +2805,7 @@
       "agent_name": "Cafe & Coffee Shop Agent",
       "created_at": "2026-11-05T14:59:49.263Z",
       "is_primary": true,
-      "updated_at": "2026-11-05T14:59:49.263Z",
+      "updated_at": "2026-11-22T16:18:56.616Z",
       "category_id": "236e4d24-12b0-47a1-b658-be02ed42547f",
       "category_name": "Cafe & Coffee Shop",
       "mapping_version": "1.0",
@@ -1850,13 +2942,168 @@
       "standard_category_id": "CAT-029"
     }
   ],
-  "last_updated": "2026-11-06T14:46:14.352Z",
+  "last_updated": "2026-11-22T16:18:56.616Z",
+  "platform_agents": [
+    {
+      "id": "agent_ref_agt_001",
+      "name": "Referral Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-001",
+      "agent_type": "platform_operational",
+      "created_at": "2026-11-14T16:00:59.991Z",
+      "created_by": "system_referral_seed",
+      "updated_at": "2026-11-14T16:00:59.991Z",
+      "description": "Screens referral program applications, validates/generates unique referral codes, verifies attribution locks, and monitors direct referral qualification progression across Levels 1-5.",
+      "permissions": [
+        "referrals.read",
+        "referrals.applications.screen",
+        "referrals.codes.validate",
+        "referrals.network.read"
+      ],
+      "capabilities": [
+        "referral.application.screen",
+        "referral.code.validate",
+        "referral.attribution.verify",
+        "referral.level.evaluate"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Screen applicant plan eligibility (Free blocked; Monthly/Yearly/Lifetime eligible)",
+          "Validate uniqueness and reserved-word rules on custom referral code requests",
+          "Audit first-touch attribution locks and flag self-referral or circular loop attempts",
+          "Evaluate qualified direct paid referrals to trigger Level 1-5 tier progression"
+        ],
+        "default_risk_tier": "low",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Referral & Commission Ecosystem",
+        "operational_boundaries": [
+          "Cannot self-approve applications unless admin autoApproveEligibleApplications is enabled",
+          "Cannot alter locked historical attributions without explicit admin override",
+          "Cannot invent balances or bypass reserved code protections"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_ref_agt_001_1_0_0",
+      "primary_category_id": "PLATFORM_REFERRALS"
+    },
+    {
+      "id": "agent_ref_agt_002",
+      "name": "Commission Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-002",
+      "agent_type": "platform_operational",
+      "created_at": "2026-11-14T16:00:59.991Z",
+      "created_by": "system_referral_seed",
+      "updated_at": "2026-11-14T16:00:59.991Z",
+      "description": "Monitors verified paid subscription checkouts and renewals, computes direct-only integer-cent commissions using the referrer's active plan table, releases matured holding-period commissions, executes refund/chargeback reversals, and runs double-entry ledger reconciliation.",
+      "permissions": [
+        "referrals.read",
+        "referrals.commissions.process",
+        "referrals.wallet.reconcile"
+      ],
+      "capabilities": [
+        "commission.payment.verify",
+        "commission.holding.release",
+        "commission.reversal.audit",
+        "wallet.ledger.reconcile"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Verify payment completeness and compute direct-only commissions on net paid amount excluding tax and gateway fees",
+          "Apply referrer's active Monthly, Yearly, or Lifetime 5-level rate table deterministically",
+          "Release matured pending commissions to available balance once holding period elapses",
+          "Audit refund/chargeback reversals and verify 100% wallet-to-ledger reconciliation"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Referral & Commission Ecosystem",
+        "operational_boundaries": [
+          "Cannot modify commission rates or policy percentages autonomously",
+          "Cannot credit balances without a verified payment event or immutable ledger entry",
+          "Strictly prevents upline multi-level commission splitting or double payouts"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_ref_agt_002_1_0_0",
+      "primary_category_id": "PLATFORM_REFERRALS"
+    },
+    {
+      "id": "agent_ref_agt_003",
+      "name": "Withdrawal Management Agent",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-003",
+      "agent_type": "platform_operational",
+      "created_at": "2026-11-14T16:00:59.991Z",
+      "created_by": "system_referral_seed",
+      "updated_at": "2026-11-14T16:00:59.991Z",
+      "description": "Validates withdrawal eligibility ($100 min, $500 max, 1/month in platform timezone), screens withdrawal fraud risks, monitors 3-working-day SLAs, and orchestrates payouts exclusively through configured, enabled payout providers.",
+      "permissions": [
+        "referrals.read",
+        "referrals.withdrawals.screen",
+        "referrals.payouts.execute"
+      ],
+      "capabilities": [
+        "withdrawal.eligibility.check",
+        "withdrawal.risk.screen",
+        "withdrawal.sla.monitor",
+        "withdrawal.payout.orchestrate"
+      ],
+      "configuration": {
+        "responsibilities": [
+          "Enforce $100-$500 limits, monthly request frequency, and sufficient available balance",
+          "Screen withdrawal requests for velocity spikes, recent reversals, or mismatched payout details",
+          "Monitor 3-working-day SLA deadlines across weekends and configured holidays",
+          "Route payouts to real configured providers or surface failure diagnostics without simulating transfers"
+        ],
+        "default_risk_tier": "high",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Referral & Commission Ecosystem",
+        "operational_boundaries": [
+          "Never bypasses $100 minimum, $500 maximum, or 1-request-per-month limits",
+          "Never simulates or fabricates successful external payouts when provider credentials are missing",
+          "Requires explicit admin approval/action before external money movement"
+        ]
+      },
+      "contract_version": "1.0",
+      "active_version_id": "ver_ref_agt_003_1_0_0",
+      "primary_category_id": "PLATFORM_REFERRALS"
+    }
+  ],
   "version_records": [
     {
       "id": "ver_agt-007_1_1_0",
-      "agent_id": "AGT-007",
+      "status": "active",
       "version": "1.1.0",
-      "contract_version": "1.0",
+      "agent_id": "AGT-007",
+      "created_at": "2026-11-06T14:46:14.342Z",
+      "created_by": "admin",
+      "approved_at": "2026-11-06T14:46:14.342Z",
+      "approved_by": "compliance@geflow.app",
+      "change_type": "rollback",
+      "permissions": [
+        "inventory.read",
+        "inventory.manage",
+        "pos.read",
+        "purchases.read",
+        "returns.read",
+        "reports.read"
+      ],
+      "capabilities": [
+        "inventory.serial_lookup",
+        "pos.warranty_issuance",
+        "purchasing.spare_parts"
+      ],
+      "published_at": "2026-11-06T14:46:14.345Z",
+      "published_by": "compliance@geflow.app",
       "configuration": {
         "responsibilities": [
           "Appliance IMEI and motor serial number capture at POS checkout",
@@ -1878,11 +3125,23 @@
           "Restricted to kitchenware, domestic appliances, and electrical home goods"
         ]
       },
-      "capabilities": [
-        "inventory.serial_lookup",
-        "pos.warranty_issuance",
-        "purchasing.spare_parts"
-      ],
+      "change_summary": "Rollback restoration based on historical version 1.0.0. Reason: Reverting motor warranty checklist for certification audit",
+      "contract_version": "1.0",
+      "created_by_email": "compliance@geflow.app",
+      "configuration_hash": "bc595e78d04c155ff1df4f8a0c3c4850db630ca310ac4ac956c36f742503a34b",
+      "previous_version_id": "ver_agt-007_1_0_1",
+      "rollback_source_version_id": "ver_agt-007_1_0_0"
+    },
+    {
+      "id": "ver_agt-007_1_0_1",
+      "status": "superseded",
+      "version": "1.0.1",
+      "agent_id": "AGT-007",
+      "created_at": "2026-11-06T14:46:14.313Z",
+      "created_by": "admin",
+      "approved_at": "2026-11-06T14:46:14.320Z",
+      "approved_by": "qa-admin@geflow.app",
+      "change_type": "patch",
       "permissions": [
         "inventory.read",
         "inventory.manage",
@@ -1891,25 +3150,13 @@
         "returns.read",
         "reports.read"
       ],
-      "configuration_hash": "bc595e78d04c155ff1df4f8a0c3c4850db630ca310ac4ac956c36f742503a34b",
-      "status": "active",
-      "change_type": "rollback",
-      "change_summary": "Rollback restoration based on historical version 1.0.0. Reason: Reverting motor warranty checklist for certification audit",
-      "created_at": "2026-11-06T14:46:14.342Z",
-      "created_by": "admin",
-      "created_by_email": "compliance@geflow.app",
-      "approved_at": "2026-11-06T14:46:14.342Z",
-      "approved_by": "compliance@geflow.app",
-      "previous_version_id": "ver_agt-007_1_0_1",
-      "rollback_source_version_id": "ver_agt-007_1_0_0",
-      "published_at": "2026-11-06T14:46:14.345Z",
-      "published_by": "compliance@geflow.app"
-    },
-    {
-      "id": "ver_agt-007_1_0_1",
-      "agent_id": "AGT-007",
-      "version": "1.0.1",
-      "contract_version": "1.0",
+      "capabilities": [
+        "inventory.serial_lookup",
+        "pos.warranty_issuance",
+        "purchasing.spare_parts"
+      ],
+      "published_at": "2026-11-06T14:46:14.336Z",
+      "published_by": "admin@geflow.app",
       "configuration": {
         "responsibilities": [
           "Appliance warranty audit",
@@ -1929,37 +3176,36 @@
           "Restricted to kitchenware, domestic appliances, and electrical home goods"
         ]
       },
-      "capabilities": [
-        "inventory.serial_lookup",
-        "pos.warranty_issuance",
-        "purchasing.spare_parts"
-      ],
-      "permissions": [
-        "inventory.read",
-        "inventory.manage",
-        "pos.read",
-        "purchases.read",
-        "returns.read",
-        "reports.read"
-      ],
-      "configuration_hash": "682fdf2757b138050e2d3ba77c13f05cbba47a032f2da0bcbe25db951361b1b1",
-      "status": "superseded",
-      "change_type": "patch",
       "change_summary": "Added appliance motor warranty checklist",
-      "created_at": "2026-11-06T14:46:14.313Z",
-      "created_by": "admin",
+      "contract_version": "1.0",
       "created_by_email": "appliance-lead@geflow.app",
-      "previous_version_id": "ver_agt-007_1_0_0",
-      "approved_at": "2026-11-06T14:46:14.320Z",
-      "approved_by": "qa-admin@geflow.app",
-      "published_at": "2026-11-06T14:46:14.336Z",
-      "published_by": "admin@geflow.app"
+      "configuration_hash": "682fdf2757b138050e2d3ba77c13f05cbba47a032f2da0bcbe25db951361b1b1",
+      "previous_version_id": "ver_agt-007_1_0_0"
     },
     {
       "id": "ver_agt-005_1_2_0",
-      "agent_id": "AGT-005",
+      "status": "active",
       "version": "1.2.0",
-      "contract_version": "1.0",
+      "agent_id": "AGT-005",
+      "created_at": "2026-11-06T14:45:25.243Z",
+      "created_by": "admin",
+      "approved_at": "2026-11-06T14:45:25.243Z",
+      "approved_by": "compliance@geflow.app",
+      "change_type": "rollback",
+      "permissions": [
+        "inventory.read",
+        "inventory.manage",
+        "pos.read",
+        "purchases.read",
+        "reports.read"
+      ],
+      "capabilities": [
+        "inventory.vaccine_expiry",
+        "pos.service_booking",
+        "purchasing.feed_bulk"
+      ],
+      "published_at": "2026-11-06T14:45:25.246Z",
+      "published_by": "compliance@geflow.app",
       "configuration": {
         "responsibilities": [
           "Pet species and age-specific food rotation audits",
@@ -1982,37 +3228,37 @@
           "Cannot prescribe controlled veterinary pharmaceuticals without licensed doctor credentialing"
         ]
       },
-      "capabilities": [
-        "inventory.vaccine_expiry",
-        "pos.service_booking",
-        "purchasing.feed_bulk"
-      ],
-      "permissions": [
-        "inventory.read",
-        "inventory.manage",
-        "pos.read",
-        "purchases.read",
-        "reports.read"
-      ],
-      "configuration_hash": "71e4b4c0e99a69f5d6f3177cf401551c12ff156303dc1bbe2405ffaa5375650e",
-      "status": "active",
-      "change_type": "rollback",
       "change_summary": "Rollback restoration based on historical version 1.0.0. Reason: Rollback exotic guidelines for compliance review",
-      "created_at": "2026-11-06T14:45:25.243Z",
-      "created_by": "admin",
+      "contract_version": "1.0",
       "created_by_email": "compliance@geflow.app",
-      "approved_at": "2026-11-06T14:45:25.243Z",
-      "approved_by": "compliance@geflow.app",
+      "configuration_hash": "71e4b4c0e99a69f5d6f3177cf401551c12ff156303dc1bbe2405ffaa5375650e",
       "previous_version_id": "ver_agt-005_1_1_0",
-      "rollback_source_version_id": "ver_agt-005_1_0_0",
-      "published_at": "2026-11-06T14:45:25.246Z",
-      "published_by": "compliance@geflow.app"
+      "rollback_source_version_id": "ver_agt-005_1_0_0"
     },
     {
       "id": "ver_agt-005_1_1_0",
-      "agent_id": "AGT-005",
+      "status": "superseded",
       "version": "1.1.0",
-      "contract_version": "1.0",
+      "agent_id": "AGT-005",
+      "created_at": "2026-11-05T15:18:58.040Z",
+      "created_by": "admin",
+      "approved_at": "2026-11-05T15:18:58.040Z",
+      "approved_by": "compliance@geflow.app",
+      "change_type": "rollback",
+      "permissions": [
+        "inventory.read",
+        "inventory.manage",
+        "pos.read",
+        "purchases.read",
+        "reports.read"
+      ],
+      "capabilities": [
+        "inventory.vaccine_expiry",
+        "pos.service_booking",
+        "purchasing.feed_bulk"
+      ],
+      "published_at": "2026-11-05T15:18:58.044Z",
+      "published_by": "compliance@geflow.app",
       "configuration": {
         "responsibilities": [
           "Pet species and age-specific food rotation audits",
@@ -2035,11 +3281,23 @@
           "Cannot prescribe controlled veterinary pharmaceuticals without licensed doctor credentialing"
         ]
       },
-      "capabilities": [
-        "inventory.vaccine_expiry",
-        "pos.service_booking",
-        "purchasing.feed_bulk"
-      ],
+      "change_summary": "Rollback restoration based on historical version 1.0.0. Reason: Rollback exotic guidelines for compliance review",
+      "contract_version": "1.0",
+      "created_by_email": "compliance@geflow.app",
+      "configuration_hash": "45e7abedeacf76f053ad1296656271a44f42e32c122d0a5eb49bbf4c710818f9",
+      "previous_version_id": "ver_agt-005_1_0_1",
+      "rollback_source_version_id": "ver_agt-005_1_0_0"
+    },
+    {
+      "id": "ver_agt-005_1_0_1",
+      "status": "superseded",
+      "version": "1.0.1",
+      "agent_id": "AGT-005",
+      "created_at": "2026-11-05T15:18:57.992Z",
+      "created_by": "admin",
+      "approved_at": "2026-11-05T15:18:58.024Z",
+      "approved_by": "qa-admin@geflow.app",
+      "change_type": "patch",
       "permissions": [
         "inventory.read",
         "inventory.manage",
@@ -2047,25 +3305,13 @@
         "purchases.read",
         "reports.read"
       ],
-      "configuration_hash": "45e7abedeacf76f053ad1296656271a44f42e32c122d0a5eb49bbf4c710818f9",
-      "status": "superseded",
-      "change_type": "rollback",
-      "change_summary": "Rollback restoration based on historical version 1.0.0. Reason: Rollback exotic guidelines for compliance review",
-      "created_at": "2026-11-05T15:18:58.040Z",
-      "created_by": "admin",
-      "created_by_email": "compliance@geflow.app",
-      "approved_at": "2026-11-05T15:18:58.040Z",
-      "approved_by": "compliance@geflow.app",
-      "previous_version_id": "ver_agt-005_1_0_1",
-      "rollback_source_version_id": "ver_agt-005_1_0_0",
-      "published_at": "2026-11-05T15:18:58.044Z",
-      "published_by": "compliance@geflow.app"
-    },
-    {
-      "id": "ver_agt-005_1_0_1",
-      "agent_id": "AGT-005",
-      "version": "1.0.1",
-      "contract_version": "1.0",
+      "capabilities": [
+        "inventory.vaccine_expiry",
+        "pos.service_booking",
+        "purchasing.feed_bulk"
+      ],
+      "published_at": "2026-11-05T15:18:58.030Z",
+      "published_by": "admin@geflow.app",
       "configuration": {
         "responsibilities": [
           "Exotic pet care",
@@ -2086,30 +3332,11 @@
           "Cannot prescribe controlled veterinary pharmaceuticals without licensed doctor credentialing"
         ]
       },
-      "capabilities": [
-        "inventory.vaccine_expiry",
-        "pos.service_booking",
-        "purchasing.feed_bulk"
-      ],
-      "permissions": [
-        "inventory.read",
-        "inventory.manage",
-        "pos.read",
-        "purchases.read",
-        "reports.read"
-      ],
-      "configuration_hash": "b96cb2530f7ed9fe872f7c95288807240bcdd530e1ff48d7d99f760292315b04",
-      "status": "superseded",
-      "change_type": "patch",
       "change_summary": "Added exotic reptile dietary guidelines",
-      "created_at": "2026-11-05T15:18:57.992Z",
-      "created_by": "admin",
+      "contract_version": "1.0",
       "created_by_email": "vet-lead@geflow.app",
-      "previous_version_id": "ver_agt-005_1_0_0",
-      "approved_at": "2026-11-05T15:18:58.024Z",
-      "approved_by": "qa-admin@geflow.app",
-      "published_at": "2026-11-05T15:18:58.030Z",
-      "published_by": "admin@geflow.app"
+      "configuration_hash": "b96cb2530f7ed9fe872f7c95288807240bcdd530e1ff48d7d99f760292315b04",
+      "previous_version_id": "ver_agt-005_1_0_0"
     },
     {
       "id": "ver_agt-029_1_1_0",
@@ -3697,32 +4924,326 @@
       "contract_version": "1.0",
       "created_by_email": "system@geflow.app",
       "configuration_hash": "349e531f8de384506d03a9d043ec288ec8c94d8a6b68ca817abda016734a1314"
+    },
+    {
+      "id": "ver_ref-agt-001_1_0_0",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-001",
+      "created_at": "2026-11-13T18:11:28.317Z",
+      "created_by": "system_platform_referral_seed",
+      "approved_at": "2026-11-13T18:11:28.317Z",
+      "approved_by": "system_platform_referral_seed",
+      "change_type": "patch",
+      "permissions": [
+        "referrals.read",
+        "referrals.manage"
+      ],
+      "capabilities": [
+        "referral.application.assess",
+        "referral.eligibility.check",
+        "referral.code.manage",
+        "referral.attribution.audit",
+        "referral.fraud.flag"
+      ],
+      "published_at": "2026-11-13T18:11:28.317Z",
+      "published_by": "system_platform_referral_seed",
+      "configuration": {
+        "parameters": {},
+        "prompt_persona": "",
+        "responsibilities": [
+          "Application completeness & plan eligibility assessment (advisory only)",
+          "Username-based referral code generation & validation",
+          "Direct attribution tracking, duplicate/self-referral/loop detection",
+          "Attribution reassignment assistance (human admin approval required)"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Platform Referral Operations",
+        "operational_boundaries": [
+          "NEVER self-approves referral applications or alters commission policy rates",
+          "NO access to commission calculation, wallet ledger debits, or withdrawal payout execution",
+          "Cannot delegate tasks to other AI agents"
+        ]
+      },
+      "change_summary": "Initial platform referral agent configuration v1.0.0",
+      "contract_version": "1.0",
+      "created_by_email": "system@geflow.app",
+      "configuration_hash": "668e77c2e2f4f1fe55440f309ee76470dc141ad2fc012089f43a6d10f40655b4"
+    },
+    {
+      "id": "ver_ref-agt-002_1_0_0",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-002",
+      "created_at": "2026-11-13T18:11:28.317Z",
+      "created_by": "system_platform_referral_seed",
+      "approved_at": "2026-11-13T18:11:28.317Z",
+      "approved_by": "system_platform_referral_seed",
+      "change_type": "patch",
+      "permissions": [
+        "commissions.read",
+        "commissions.manage"
+      ],
+      "capabilities": [
+        "commission.policy.read",
+        "commission.calculate.direct",
+        "commission.release.pending",
+        "commission.reverse.refund",
+        "commission.ledger.reconcile"
+      ],
+      "published_at": "2026-11-13T18:11:28.317Z",
+      "published_by": "system_platform_referral_seed",
+      "configuration": {
+        "parameters": {},
+        "prompt_persona": "",
+        "responsibilities": [
+          "Direct-only 5-level commission evaluation (Monthly / Yearly / Lifetime independent structures)",
+          "Plan-specific qualification & level progression without touching manual overrides",
+          "Holding-period release into Available Referral Commission Wallet",
+          "Full/proportional commission reversal on verified refunds & chargebacks"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "commissions"
+        ],
+        "specialized_domain": "Platform Commission Operations",
+        "operational_boundaries": [
+          "Uses deterministic backend financial math strictly; never invents rates or balances",
+          "NO access to application approvals or withdrawal payout execution",
+          "Cannot delete wallet ledger entries or mix promo tokens / subscription credits"
+        ]
+      },
+      "change_summary": "Initial platform referral agent configuration v1.0.0",
+      "contract_version": "1.0",
+      "created_by_email": "system@geflow.app",
+      "configuration_hash": "d8bf090efbdcc8f407a4f3de601890052d73222a5111a6b97b3aef484667a8f4"
+    },
+    {
+      "id": "ver_ref-agt-003_1_0_0",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "REF-AGT-003",
+      "created_at": "2026-11-13T18:11:28.317Z",
+      "created_by": "system_platform_referral_seed",
+      "approved_at": "2026-11-13T18:11:28.317Z",
+      "approved_by": "system_platform_referral_seed",
+      "change_type": "patch",
+      "permissions": [
+        "withdrawals.read",
+        "withdrawals.manage"
+      ],
+      "capabilities": [
+        "withdrawal.eligibility.verify",
+        "withdrawal.funds.reserve",
+        "withdrawal.sla.monitor",
+        "withdrawal.payout.dispatch",
+        "withdrawal.failure.handle"
+      ],
+      "published_at": "2026-11-13T18:11:28.317Z",
+      "published_by": "system_platform_referral_seed",
+      "configuration": {
+        "parameters": {},
+        "prompt_persona": "",
+        "responsibilities": [
+          "Withdrawal eligibility & $100-$500 / 1-per-calendar-month checks",
+          "Cashable balance verification (isolated from promo tokens & subscription credits)",
+          "Working-day SLA tracking & real payout provider capability detection",
+          "Safe reservation, payout dispatch (only when real credentials exist), and failure recovery"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "withdrawals"
+        ],
+        "specialized_domain": "Platform Withdrawal Operations",
+        "operational_boundaries": [
+          "NEVER simulates, fabricates, or fakes payout transactions or provider success",
+          "Automated payout requires real configured credentials + admin approval",
+          "NO access to referral application review or commission policy editing"
+        ]
+      },
+      "change_summary": "Initial platform referral agent configuration v1.0.0",
+      "contract_version": "1.0",
+      "created_by_email": "system@geflow.app",
+      "configuration_hash": "471f56d3e1792a7fb888b9e18f590e0c489e21f69be47038a46706689fe142f3"
+    },
+    {
+      "id": "ver_agt-ref-001_1_0_0",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "AGT-REF-001",
+      "created_at": "2026-11-14T17:26:08.780Z",
+      "created_by": "system_master_seed",
+      "approved_at": "2026-11-14T17:26:08.780Z",
+      "approved_by": "system_master_seed",
+      "change_type": "patch",
+      "permissions": [
+        "referrals.read",
+        "referrals.audit",
+        "referrals.risk.screen"
+      ],
+      "capabilities": [
+        "referral.application.assess",
+        "referral.attribution.verify",
+        "referral.risk.screen",
+        "referral.escalate.human"
+      ],
+      "published_at": "2026-11-14T17:26:08.780Z",
+      "published_by": "system_master_seed",
+      "configuration": {
+        "parameters": {},
+        "prompt_persona": "",
+        "responsibilities": [
+          "Verify applicant active paid subscription status (Monthly, Yearly, Lifetime) against platform records",
+          "Prepare structured review packets for pending referral partner applications",
+          "Audit direct-referral attribution chains and flag self-referral or duplicate identity clusters",
+          "Monitor custom referral code policy compliance and change quotas",
+          "Escalate questionable applications or attributions for human administrator action"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Referral Program Operations & Attribution Integrity",
+        "operational_boundaries": [
+          "Cannot auto-approve or auto-reject applications without human admin workflow",
+          "Cannot modify wallet balances or commission ledger entries",
+          "Cannot alter active referral discount or commission rules",
+          "Cannot override blocked free-plan subscription eligibility"
+        ]
+      },
+      "change_summary": "Initial operational referral agent baseline v1.0.0",
+      "contract_version": "1.0",
+      "created_by_email": "system@geflow.app",
+      "configuration_hash": "411f88c49c6089526f5506c960a3e99ff524d68094f4ae1f50a47088d2fedc54"
+    },
+    {
+      "id": "ver_agt-ref-002_1_0_0",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "AGT-REF-002",
+      "created_at": "2026-11-14T17:26:08.780Z",
+      "created_by": "system_master_seed",
+      "approved_at": "2026-11-14T17:26:08.780Z",
+      "approved_by": "system_master_seed",
+      "change_type": "patch",
+      "permissions": [
+        "referrals.read",
+        "commissions.read",
+        "commissions.audit"
+      ],
+      "capabilities": [
+        "commission.calculation.audit",
+        "commission.holding.audit",
+        "commission.ledger.verify",
+        "commission.escalate.human"
+      ],
+      "published_at": "2026-11-14T17:26:08.780Z",
+      "published_by": "system_master_seed",
+      "configuration": {
+        "parameters": {},
+        "prompt_persona": "",
+        "responsibilities": [
+          "Explain plan-specific commission level calculations (Monthly, Yearly, Lifetime)",
+          "Verify commission base exclusions (discounts, taxes, gateway fees, refunds, add-ons)",
+          "Audit pending commission holding periods and flag overdue releases",
+          "Verify wallet-to-ledger reconciliation across all partners and surface any discrepancies",
+          "Verify refund/chargeback reversal completeness and flag negative balance risk"
+        ],
+        "default_risk_tier": "medium",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Commission Calculation Audit & Ledger Reconciliation",
+        "operational_boundaries": [
+          "Cannot edit wallet balances or insert direct balance adjustments",
+          "Cannot change active commission rates, discounts, or holding periods",
+          "Cannot suppress or reverse refund clawbacks",
+          "Cannot override locked manual admin level overrides"
+        ]
+      },
+      "change_summary": "Initial operational referral agent baseline v1.0.0",
+      "contract_version": "1.0",
+      "created_by_email": "system@geflow.app",
+      "configuration_hash": "a084e81a0fee0ce30ee64907e3b55528a3fbdf82077431aca300b766685d3c10"
+    },
+    {
+      "id": "ver_agt-ref-003_1_0_0",
+      "status": "active",
+      "version": "1.0.0",
+      "agent_id": "AGT-REF-003",
+      "created_at": "2026-11-14T17:26:08.780Z",
+      "created_by": "system_master_seed",
+      "approved_at": "2026-11-14T17:26:08.780Z",
+      "approved_by": "system_master_seed",
+      "change_type": "patch",
+      "permissions": [
+        "referrals.read",
+        "withdrawals.read",
+        "withdrawals.audit"
+      ],
+      "capabilities": [
+        "withdrawal.precheck.screen",
+        "withdrawal.sla.monitor",
+        "withdrawal.reconciliation.audit",
+        "withdrawal.escalate.human"
+      ],
+      "published_at": "2026-11-14T17:26:08.780Z",
+      "published_by": "system_master_seed",
+      "configuration": {
+        "parameters": {},
+        "prompt_persona": "",
+        "responsibilities": [
+          "Screen pending withdrawal requests for $100–$500 boundaries and calendar-month limits",
+          "Verify payout method readiness, ledger available balance sufficiency, and open risk alerts",
+          "Track 3 working-day SLA targets and alert administrators when requests approach SLA breach",
+          "Surface failed or uncertain payout attempts requiring human proof verification and reconciliation",
+          "Prepare payout review checklists with evidence references for administrator sign-off"
+        ],
+        "default_risk_tier": "high",
+        "supported_modules": [
+          "referrals"
+        ],
+        "specialized_domain": "Withdrawal Risk Screening & Payout Reconciliation",
+        "operational_boundaries": [
+          "Cannot unilaterally mark any withdrawal as paid",
+          "Cannot bypass $100 min, $500 max, or 1-per-calendar-month withdrawal limits",
+          "Cannot edit wallet balances or force release reserved funds",
+          "Cannot resolve uncertain payout provider states without verified human proof/reference"
+        ]
+      },
+      "change_summary": "Initial operational referral agent baseline v1.0.0",
+      "contract_version": "1.0",
+      "created_by_email": "system@geflow.app",
+      "configuration_hash": "29f05abb5306c749dccb1267dcf63497431391d4e90d46a22a6694f1c4d52421"
     }
   ],
   "contract_versions": [
     {
-      "contract_version_id": "contract_v1_0",
+      "status": "active",
       "version": "1.0",
+      "created_at": "2026-11-04T00:00:00Z",
+      "created_by": "system_architecture",
+      "change_summary": "Initial standardized contract specification v1.0",
       "schema_definition": {
-        "request_envelope_version": "1.0",
-        "response_envelope_version": "1.0",
+        "allowed_risk_tiers": [
+          "low",
+          "medium",
+          "high"
+        ],
         "required_context_fields": [
           "tenant",
           "agent",
           "actor",
           "request"
         ],
-        "allowed_risk_tiers": [
-          "low",
-          "medium",
-          "high"
-        ]
+        "request_envelope_version": "1.0",
+        "response_envelope_version": "1.0"
       },
-      "compatibility_policy": "backward_compatible",
-      "status": "active",
-      "created_at": "2026-11-04T00:00:00Z",
-      "created_by": "system_architecture",
-      "change_summary": "Initial standardized contract specification v1.0"
+      "contract_version_id": "contract_v1_0",
+      "compatibility_policy": "backward_compatible"
     }
   ]
 }

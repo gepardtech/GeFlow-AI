@@ -677,7 +677,7 @@ export default function AdminProfile() {
               Refresh
             </Button>
             <Button
-              variant={isEditing ? "default" : "outline"}
+              variant={isEditing ? "default" : "default"}
               size="sm"
               onClick={() => {
                 if (isEditing) {
@@ -687,10 +687,10 @@ export default function AdminProfile() {
                 }
               }}
               disabled={saving}
-              className={`gap-2 rounded-xl text-xs font-bold h-9 shadow-xs transition-all ${
+              className={`cta-btn gap-2 rounded-xl text-xs font-bold h-9 shadow-md transition-all ${
                 isEditing
                   ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                  : "bg-primary text-primary-foreground hover:bg-primary/90"
+                  : "bg-sky-500 hover:bg-sky-600 text-white"
               }`}
             >
               {saving ? (
@@ -706,14 +706,14 @@ export default function AdminProfile() {
         </div>
 
         {/* 1. Profile Overview Card */}
-        <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-card via-card to-card/90 p-5 sm:p-7 md:p-8 shadow-sm">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-primary/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
+        <div className="relative overflow-hidden premium-card card-glow-multi bg-gradient-to-br from-card via-card to-card/90 p-5 sm:p-7 md:p-8 shadow-sm">
+          <div className="absolute top-0 right-0 w-96 h-96 bg-sky-500/10 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
 
           <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5 md:gap-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-5 min-w-0">
               {/* Avatar with upload badge */}
               <div className="relative group shrink-0">
-                <div className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-2xl overflow-hidden border-2 border-primary/20 bg-muted/60 shadow-md flex items-center justify-center text-foreground font-black text-2xl sm:text-3xl">
+                <div className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-2xl overflow-hidden border-2 border-sky-500/30 bg-muted/60 shadow-lg shadow-sky-500/20 flex items-center justify-center text-foreground font-black text-2xl sm:text-3xl animate-float-soft">
                   {profile.avatarUrl ? (
                     <img
                       src={profile.avatarUrl}
@@ -721,7 +721,7 @@ export default function AdminProfile() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="bg-gradient-to-br from-primary/90 to-primary text-primary-foreground w-full h-full flex items-center justify-center">
+                    <span className="bg-gradient-to-br from-sky-500 to-violet-600 text-white w-full h-full flex items-center justify-center">
                       {profile.firstName.charAt(0) || "A"}
                     </span>
                   )}
@@ -729,7 +729,7 @@ export default function AdminProfile() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute -bottom-1.5 -right-1.5 p-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition shadow-md"
+                  className="cta-btn absolute -bottom-1.5 -right-1.5 p-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white transition shadow-md"
                   title="Upload profile photo"
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -873,7 +873,7 @@ export default function AdminProfile() {
 
           {/* 2. Personal Information Tab */}
           <TabsContent value="personal" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-sky p-6 sm:p-7 space-y-6">
               <div className="flex items-center justify-between pb-4 border-b border-border/60">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Personal Information</h3>
@@ -896,7 +896,7 @@ export default function AdminProfile() {
               {/* Profile Photo Control */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-muted/30 border border-border/60">
                 <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-xl overflow-hidden border border-border bg-muted/60 flex items-center justify-center font-bold text-lg text-foreground shrink-0">
+                  <div className="w-16 h-16 rounded-xl overflow-hidden border border-sky-500/25 bg-muted/60 shadow-md shadow-sky-500/15 flex items-center justify-center font-bold text-lg text-foreground shrink-0 animate-float-soft">
                     {profile.avatarUrl ? (
                       <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                     ) : (
@@ -1037,7 +1037,7 @@ export default function AdminProfile() {
 
           {/* 3. Account Information Tab */}
           <TabsContent value="account" className="space-y-6 mt-0">
-            <div className="bg-card border border-border/80 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-indigo p-6 sm:p-7 space-y-6">
               <div className="pb-4 border-b border-border/60">
                 <h3 className="text-base font-bold text-foreground">Account Information</h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -1604,7 +1604,7 @@ export default function AdminProfile() {
 
           {/* 10. Danger Zone Tab */}
           <TabsContent value="danger" className="space-y-6 mt-0">
-            <div className="bg-card border border-rose-500/30 dark:border-rose-900/50 rounded-2xl p-6 sm:p-7 shadow-sm space-y-6">
+            <div className="premium-card card-glow-rose border-rose-500/30 dark:border-rose-900/50 p-6 sm:p-7 space-y-6">
               <div className="pb-4 border-b border-rose-500/20">
                 <h3 className="text-base font-bold text-rose-600 dark:text-rose-400 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4" /> Danger Zone

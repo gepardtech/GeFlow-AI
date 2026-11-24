@@ -3,7 +3,7 @@ import {
   LifeBuoy, Settings, LayoutDashboard, AlertCircle, ShoppingCart, ShoppingBag,
   FileText, Settings as SettingsIcon, Repeat, DollarSign, Receipt, Undo2,
   SlidersHorizontal, Megaphone, TriangleAlert, Bell, ScrollText, GitBranch, Mail,
-  User,
+  User, Gift, Bot,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PlanId } from "@/hooks/usePlan";
@@ -42,6 +42,29 @@ export const ADMIN_NAV: NavItem[] = [
       { label: "Invoices", to: "/admin/billing/invoices" },
       { label: "Refunds", to: "/admin/billing/refunds" },
       { label: "Coupon Codes", to: "/admin/billing/coupons" },
+    ],
+  },
+  {
+    label: "Referral Management",
+    to: "/admin/referrals",
+    icon: Gift,
+    children: [
+      { label: "Overview", to: "/admin/referrals/overview" },
+      { label: "Applications & Users", to: "/admin/referrals/applications-users" },
+      { label: "Referrals & Commissions", to: "/admin/referrals/referrals-commissions" },
+      { label: "Wallets & Withdrawals", to: "/admin/referrals/wallets-withdrawals" },
+      { label: "Settings & AI Automation", to: "/admin/referrals/settings-automation" },
+    ],
+  },
+  {
+    label: "AI Agent Management",
+    to: "/admin/agents",
+    icon: Bot,
+    children: [
+      { label: "Overview", to: "/admin/agents/overview" },
+      { label: "All Agents", to: "/admin/agents/directory" },
+      { label: "Config & Mappings", to: "/admin/agents/configuration" },
+      { label: "Executions & Audit", to: "/admin/agents/executions" },
     ],
   },
   { label: "Payment", to: "/admin/payments", icon: Wallet },
@@ -89,6 +112,8 @@ export const CORE_MODULE_IDS = [
   "announcements",
   "notifications",
   "security",
+  "referrals",
+  "referral",
 ] as const;
 
 export type CoreModuleId = (typeof CORE_MODULE_IDS)[number];
@@ -113,6 +138,18 @@ export const USER_NAV: NavItem[] = [
   { label: "Analytics", to: "/dashboard/analytics", icon: BarChart3, module: "analytics" },
   { label: "My Businesses", to: "/dashboard/businesses", icon: Building2, module: "businesses" },
   { label: "Team Hub", to: "/dashboard/team", icon: Users, module: "team" },
+  {
+    label: "Referral",
+    to: "/dashboard/referrals",
+    icon: Gift,
+    module: "referrals",
+    children: [
+      { label: "Referral Program", to: "/dashboard/referrals/program" },
+      { label: "Referral Dashboard", to: "/dashboard/referrals/dashboard" },
+      { label: "Referrals & Commissions", to: "/dashboard/referrals/referrals-commissions" },
+      { label: "Wallet & Withdrawals", to: "/dashboard/referrals/wallet-withdrawals" },
+    ],
+  },
   { label: "Subscription", to: "/dashboard/subscription", icon: CreditCard, module: "subscription" },
   {
     label: "Announcements", to: "/dashboard/announcements", icon: Megaphone, module: "announcements",

@@ -1,0 +1,1914 @@
+# GEFLOW AI — CRITICAL BUG FIX & SYSTEM-WIDE FUNCTIONALITY RESTORATION
+
+**Project:** GeFlow AI  
+**Company:** Gepard Tech  
+**Tagline:** Fast. Smart. Reliable.  
+**Task Type:** Critical Bug Fixing, Business Logic Correction, Security Hardening & Regression Testing  
+**Priority:** Critical — Subscription Payment Security First
+
+---
+
+# 1. CLEAR GOAL
+
+Perform a comprehensive investigation and fix the following verified or reported issues in the existing GeFlow AI application.
+
+The affected modules are:
+
+1. AI Assistant
+2. AI Analyst
+3. Referral & Subscription Discount System
+4. Subscription & Payment Management
+5. POS Quantity Management
+6. Settings → Stock Alerts
+
+These are existing application modules. Fix their actual underlying problems without redesigning or replacing the existing architecture.
+
+The primary objectives are:
+
+- Make AI Assistant respond in the user's actual language.
+- Make AI responses relevant to the specific user question instead of repeating generic answers.
+- Fix repetitive AI Analyst responses and ensure analysis is based on actual requested data.
+- Correct referral discount eligibility and application.
+- Fix referral code validation errors.
+- Prevent unauthorized subscription upgrades and premium access without verified payment.
+- Add manual quantity entry in POS.
+- Fix zero-stock immediate alarms.
+- Ensure the configured alarm bell and notification preferences actually work.
+
+**CRITICAL SECURITY REQUIREMENT:**
+
+No user must receive a paid subscription, premium feature, lifetime entitlement, or upgraded plan without verified payment or an explicitly authorized administrative entitlement.
+
+This requirement takes priority over all other tasks.
+
+---
+
+# 2. TECH STACK & EXISTING ARCHITECTURE INSPECTION
+
+Before changing any code, inspect the actual existing project.
+
+Identify:
+
+- Frontend framework and application structure.
+- Backend framework and API architecture.
+- Database technology and actual schema.
+- Authentication and authorization implementation.
+- Existing AI Assistant service.
+- Existing AI Analyst service.
+- AI provider integrations and model routing.
+- Existing conversation and message storage.
+- Existing language detection or localization functionality.
+- Existing referral code system.
+- Referral attribution and eligibility logic.
+- Subscription plans and pricing configuration.
+- Subscription upgrade/downgrade workflow.
+- Payment gateway integration.
+- Payment webhook implementation.
+- Subscription entitlement and feature-access middleware.
+- Existing POS cart and quantity components.
+- Inventory and stock ledger services.
+- Stock Alerts settings and notification architecture.
+- Notification preferences and alarm bell component.
+- Existing automated tests and build configuration.
+
+Inspect the actual implementation rather than assuming how any module works.
+
+**Important:** Reuse existing architecture, services, tables, APIs, components and integrations wherever possible. Do not create duplicate systems.
+
+---
+
+# 3. STRICT CHANGE-ISOLATION RULE
+
+This rule is mandatory for the entire task.
+
+Before modifying code:
+
+1. Inspect the current implementation of every affected module.
+2. Identify the exact root cause of each reported issue.
+3. Identify the exact files, components, functions, backend services, API endpoints and database entities involved.
+4. Create a separate explicit allowlist for each module.
+5. Record existing behavior and relevant regression tests.
+6. Modify only the approved targets.
+
+Only modify the following areas when directly required:
+
+- AI Assistant response generation, language handling and context management.
+- AI Analyst analysis pipeline and response generation.
+- Referral eligibility, discount calculation and checkout integration.
+- Subscription checkout, payment verification, entitlement assignment and authorization.
+- POS quantity input and related calculation logic.
+- Stock Alerts evaluation, event handling and alarm notification delivery.
+- Directly related tests, migrations and documentation.
+
+Do not:
+
+- Redesign the entire application.
+- Change unrelated dashboard layouts.
+- Refactor unrelated modules.
+- Rename or delete unrelated files.
+- Replace the existing AI provider architecture.
+- Create a duplicate subscription system.
+- Create a duplicate referral system.
+- Create a duplicate notification system.
+- Modify unrelated POS functionality.
+- Modify unrelated inventory workflows.
+- Change existing pricing or referral commission policies without authorization.
+- Remove existing features.
+- Change production data manually.
+- Introduce unnecessary dependencies.
+
+If a shared service outside the approved allowlist must be modified, STOP and request approval before modifying it.
+
+Preserve the existing application's stable functionality.
+
+---
+
+# 4. PRIORITY ORDER
+
+Implement and verify the fixes in this exact order:
+
+| Priority | Module | Issue |
+|---|---|---|
+| P0 — Critical | Subscriptions | Unauthorized paid plan upgrades without payment |
+| P1 — Critical | Referrals | Referral discounts not applied and eligibility errors |
+| P1 — High | AI Assistant | Incorrect response language and repetitive answers |
+| P1 — High | AI Analyst | Repeated, generic and irrelevant analysis |
+| P2 — High | Stock Alerts | Zero-stock alarm and notification failures |
+| P2 — Medium | POS | Manual quantity entry |
+
+Do not postpone the subscription security fix to work on cosmetic or lower-priority tasks.
+
+After each module, run its relevant tests before proceeding.
+
+---
+
+# PART A — AI ASSISTANT FIXES
+
+## 5. ISSUE A1 — USER LANGUAGE DETECTION & RESPONSE
+
+### Current problem
+
+Users communicate with GeFlow AI in different languages, including:
+
+- English.
+- Urdu.
+- Pakistani Urdulish (Roman Urdu + English).
+- Punjabi.
+- Hindilish.
+- Persian/Farsi.
+- Arabic.
+- Other supported languages.
+
+However, the AI Assistant frequently responds only in English, even when the user communicates in another language.
+
+### Required behavior
+
+The AI Assistant must identify the language and writing style of the user's latest message and respond in that language.
+
+Examples:
+
+**Example 1**
+
+User:
+"Yar mujhy meri sales ka profit calculate kr k batao."
+
+Expected:
+A natural Roman Urdu/Urdulish response explaining the actual sales and profit figures.
+
+**Example 2**
+
+User:
+"Mainu dasso ajj meri sale kinni hoyi?"
+
+Expected:
+A Punjabi response, not an automatic English response.
+
+**Example 3**
+
+User:
+"امروز فروش من چقدر بوده؟"
+
+Expected:
+A Persian/Farsi response when the message is identified as Farsi.
+
+**Example 4**
+
+User:
+"What were my best-selling products this month?"
+
+Expected:
+An English response.
+
+**Example 5**
+
+User:
+"Is month ki sales report explain karo in English."
+
+Expected:
+English, because the user explicitly requested English.
+
+### Implementation requirements
+
+1. Inspect the existing language detection and AI prompt architecture.
+2. Determine the user's message language for every new request.
+3. Support Roman-script languages, including Roman Urdu and Roman Punjabi, as far as the selected model can reliably distinguish them.
+4. Distinguish Urdu, Punjabi, Roman Urdu, Hindi and mixed-language messages where possible.
+5. Support code-switching between languages.
+6. Respect explicit language instructions from the user.
+7. Maintain the conversation's language preference when the user continues in the same language.
+8. Re-evaluate the language when the user switches languages.
+9. Do not force English unless requested or necessary for a technical identifier.
+10. Preserve product names, SKU values, numbers, dates, currency and technical terminology accurately.
+
+### Language priority rules
+
+Apply this priority:
+
+1. Explicit language request in the latest user message.
+2. Language of the latest user message.
+3. Established conversation language when the latest message is ambiguous.
+4. Existing user language preference, where available and appropriate.
+5. English as a fallback only when language cannot be reasonably identified.
+
+Do not rely exclusively on browser locale or account country.
+
+### Important distinction
+
+Do not treat all Roman-script South Asian languages as Hindi.
+
+For example:
+
+- "Mujhy stock check karna hai" should be interpreted as Roman Urdu.
+- "Mainu stock check karna ae" should be interpreted as Punjabi.
+- Mixed Urdu-English should produce natural Urdulish.
+
+Do not unnecessarily translate technical business terms such as POS, SKU, inventory, purchase, stock ledger or profit when users naturally use them in English.
+
+### AI response language validation
+
+Create tests covering:
+
+- English.
+- Urdu script.
+- Roman Urdu.
+- Punjabi.
+- Roman Punjabi.
+- Farsi.
+- Arabic.
+- Mixed-language questions.
+- Explicit language switching.
+- Ambiguous short messages.
+
+Verify both language accuracy and response relevance.
+
+---
+
+## 6. ISSUE A2 — AI ASSISTANT REPEATING THE SAME ANSWERS
+
+### Current problem
+
+The AI Assistant frequently gives generic or repeated answers regardless of what the user asks.
+
+Different questions receive almost identical responses.
+
+This makes the assistant unreliable and reduces its business usefulness.
+
+### Required behavior
+
+The AI Assistant must understand and answer the actual question.
+
+Every response must be based on:
+
+- Current user question.
+- Relevant conversation history.
+- Selected organization.
+- Selected business.
+- Relevant branch and warehouse.
+- User permissions.
+- Actual available business data.
+- Relevant existing application services.
+- Requested date range or reporting period.
+
+### Investigation requirements
+
+Inspect:
+
+1. System prompts.
+2. Developer prompts.
+3. Agent routing.
+4. Intent detection.
+5. Tool selection.
+6. Conversation history retrieval.
+7. Context construction.
+8. Business context injection.
+9. Model selection.
+10. AI response caching.
+11. Fallback responses.
+12. Error handling.
+13. Token and context limits.
+14. Tool execution results.
+
+Identify whether repetitive answers are caused by:
+
+- Generic system prompts.
+- Incorrect agent routing.
+- Missing user message context.
+- Incorrect conversation history.
+- Reused cached responses.
+- Tool execution failures.
+- Missing business data.
+- Incorrect model selection.
+- Fallback responses being returned for unrelated questions.
+- AI responses not incorporating actual tool results.
+
+Fix the actual cause.
+
+### Question understanding
+
+The assistant should identify the user's intent before generating an answer.
+
+Examples:
+
+| User question | Expected intent |
+|---|---|
+| How much did I sell today? | Daily sales analysis |
+| What is my net profit this month? | Monthly profit calculation |
+| Which product is selling fastest? | Product performance analysis |
+| Which items are out of stock? | Inventory availability |
+| Which supplier has the highest outstanding balance? | Supplier balance analysis |
+| How much stock did I purchase this week? | Purchase analysis |
+| Suggest products to reorder. | Restocking recommendations |
+
+These examples are illustrative. Actual answers must come from existing authorized business data.
+
+### Context-aware answer generation
+
+The assistant must:
+
+- Answer the question directly.
+- Retrieve relevant records when necessary.
+- Use the correct date range.
+- Use the correct business context.
+- Use the correct branch or warehouse context.
+- Avoid unrelated information.
+- Explain calculations when relevant.
+- State when data is unavailable.
+- Ask a clarification question when essential information is missing.
+- Avoid making up sales, stock, profit or purchase figures.
+
+### Response caching
+
+Inspect existing caching.
+
+Ensure that a cached response is not incorrectly reused for different questions or different business contexts.
+
+Where caching is supported, use appropriate cache keys incorporating relevant context, such as:
+
+- Organization.
+- Business.
+- Branch, where relevant.
+- User permissions, where relevant.
+- Intent.
+- Query parameters.
+- Date range.
+- Relevant data version or freshness requirements.
+
+Do not disable useful caching unnecessarily.
+
+### Fallback handling
+
+If a tool or data source fails:
+
+- Report that the required information could not be retrieved.
+- Identify the relevant limitation.
+- Do not return an unrelated generic answer.
+- Do not fabricate successful analysis.
+- Do not pretend a tool executed successfully.
+
+### Relevance tests
+
+Create a test suite with different questions from different business categories.
+
+Verify that:
+
+- Different questions produce appropriately different answers.
+- Similar questions produce consistent factual answers when the underlying data is unchanged.
+- Different data produces updated answers.
+- Business switching changes the retrieved data.
+- Date range changes produce the correct result.
+- Missing data produces an honest response.
+- Tool failures do not return fabricated results.
+
+Do not try to fix repetitive responses simply by adding random wording or increasing temperature.
+
+The objective is semantic and factual relevance, not superficial variation.
+
+---
+
+# PART B — AI ANALYST FIXES
+
+## 7. ISSUE B1 — ANALYST ALWAYS GIVES THE SAME ANSWER
+
+### Current problem
+
+The AI Analyst repeatedly returns almost the same analysis regardless of the requested report, selected data, business performance or question.
+
+This indicates a possible issue with the analysis pipeline, data retrieval, prompt construction, model routing or caching.
+
+### Required behavior
+
+The Analyst must provide analysis specific to the requested question and actual selected business data.
+
+It must distinguish between:
+
+- Sales analysis.
+- Profit analysis.
+- Purchase analysis.
+- Inventory analysis.
+- Product performance.
+- Supplier performance.
+- Customer performance.
+- Branch performance.
+- Expense analysis, if supported.
+- Business trends.
+- Demand forecasting, if supported.
+- Restocking analysis, if supported.
+
+### Investigation requirements
+
+Inspect:
+
+1. Analyst UI.
+2. Analyst backend service.
+3. Analysis API endpoints.
+4. Data retrieval queries.
+5. Reporting service integration.
+6. Aggregation calculations.
+7. Date filtering.
+8. Business and branch filtering.
+9. AI prompt construction.
+10. AI provider selection.
+11. Result parsing.
+12. Response caching.
+13. Error and fallback handling.
+
+Determine whether the Analyst is receiving actual requested data or repeatedly generating answers from a generic prompt.
+
+### Correct analysis workflow
+
+The Analyst should follow this process:
+
+**Step 1 — Understand Request**
+
+Identify:
+
+- Requested analysis.
+- Business metric.
+- Date range.
+- Business context.
+- Branch context, if relevant.
+- Required comparison.
+
+**Step 2 — Retrieve Data**
+
+Use existing authorized reporting and database services.
+
+Retrieve only the records required for the requested analysis.
+
+**Step 3 — Validate Data**
+
+Check:
+
+- Data availability.
+- Date range.
+- Business ownership.
+- Missing values.
+- Duplicate records.
+- Calculation accuracy.
+
+**Step 4 — Perform Deterministic Calculations**
+
+Use existing backend calculation services for:
+
+- Revenue.
+- Costs.
+- Profit.
+- Margins.
+- Sales totals.
+- Purchase totals.
+- Stock quantities.
+- Percentage changes.
+- Other supported business metrics.
+
+Do not rely on an LLM to invent or independently calculate authoritative financial figures.
+
+**Step 5 — Generate AI Interpretation**
+
+Use AI to explain:
+
+- What happened.
+- Why the result may have occurred.
+- Important patterns.
+- Potential business risks.
+- Relevant opportunities.
+- Actionable recommendations.
+
+Clearly distinguish measured facts from AI-generated interpretations and hypotheses.
+
+**Step 6 — Return Relevant Result**
+
+Generate an answer specific to the selected analysis.
+
+### Example scenarios
+
+**Scenario 1 — Sales Analysis**
+
+User:
+"Analyze my sales for the last 7 days."
+
+Expected:
+- Actual sales total.
+- Daily sales breakdown.
+- Best-performing day.
+- Weakest-performing day.
+- Relevant trends.
+- Actionable recommendations.
+
+**Scenario 2 — Inventory Analysis**
+
+User:
+"Analyze my inventory and identify stock problems."
+
+Expected:
+- Actual low-stock items.
+- Out-of-stock items.
+- Relevant stock movements.
+- Potential stock risks.
+- Supported recommendations.
+
+**Scenario 3 — Profit Analysis**
+
+User:
+"Why is my profit lower this month?"
+
+Expected:
+- Actual profit comparison.
+- Relevant revenue and cost changes.
+- Product or category contribution where available.
+- Possible causes supported by available records.
+- Honest limitations when causal evidence is unavailable.
+
+These are examples, not hardcoded responses.
+
+### Prevent repetitive analysis
+
+Verify that:
+
+- Different analysis types invoke appropriate data retrieval.
+- Different date ranges return different datasets.
+- Different selected businesses return their own data.
+- Analysis prompts include actual retrieved data.
+- Cached reports are invalidated or refreshed appropriately.
+- Tool failures do not silently return generic analysis.
+- Empty datasets do not produce fabricated trends.
+- The Analyst does not reuse another user's or business's analysis.
+
+### Analyst evaluation suite
+
+Create different test cases for every supported analysis type.
+
+Measure:
+
+- Request understanding.
+- Data retrieval accuracy.
+- Calculation accuracy.
+- Context accuracy.
+- Response relevance.
+- Recommendation grounding.
+- Language consistency.
+- Repeated-response failures.
+
+Do not mark the Analyst fixed merely because its wording changes. Verify that the underlying analysis changes correctly with the requested data.
+
+---
+
+# PART C — REFERRAL & SUBSCRIPTION DISCOUNT FIXES
+
+## 8. ISSUE C1 — REFERRAL DISCOUNT NOT APPLYING TO NEW USER PLANS
+
+### Current problem
+
+A new user enters a referral code or follows an existing referral flow, but the applicable referral discount is not being applied to the subscription plan.
+
+### Required behavior
+
+Inspect the existing referral and subscription pricing architecture.
+
+Fix the integration so that an eligible new customer receives the correct referral discount on an eligible subscription purchase.
+
+Do not change the existing referral program's approved discount policies.
+
+### Existing referral business rules
+
+Preserve the established plan discount policies:
+
+- Yearly plans: 20% discount.
+- Lifetime plans: 30% discount.
+- Monthly plans: Use the existing configured monthly discount policy.
+
+These are referral-related plan discount rules, not permission to modify unrelated pricing or commission settings.
+
+### Eligibility requirements
+
+Validate:
+
+1. New user eligibility.
+2. Referral code validity.
+3. Referral attribution.
+4. Referred user eligibility.
+5. Subscription plan eligibility.
+6. Existing referral discount configuration.
+7. Existing subscription status.
+8. Previous successful purchases.
+9. Existing discount usage restrictions.
+10. Applicable plan and billing cycle.
+
+A referral discount must only be applied when the existing referral program considers the order eligible.
+
+Do not automatically assume that every user or every plan qualifies.
+
+### Checkout behavior
+
+When an eligible new user selects a plan:
+
+- Retrieve the applicable plan price from the existing pricing configuration.
+- Validate the referral code on the backend.
+- Calculate the applicable discount.
+- Display the original price.
+- Display the referral discount.
+- Display the final payable price.
+- Send the validated pricing information to the existing checkout flow.
+- Ensure the payment gateway receives the correct payable amount.
+
+The frontend must never be the authority for calculating or approving discounts.
+
+### Price calculation
+
+Use the existing pricing engine and currency precision rules.
+
+Conceptually:
+
+Final Payable Amount = Eligible Plan Price − Applicable Referral Discount
+
+Apply the existing tax, currency and payment-gateway fee rules without inventing new policies.
+
+Ensure that:
+
+- Discount is not applied twice.
+- Discount does not exceed the eligible amount.
+- Rounding is consistent.
+- The discount cannot be manipulated through browser developer tools.
+- Client-submitted discounted prices are never trusted.
+
+---
+
+## 9. ISSUE C2 — REFERRAL CODE ERROR
+
+### Current problem
+
+When a user enters a referral code, the application returns:
+
+"Referral discount is not eligible on this order."
+
+The user cannot successfully apply the referral discount.
+
+### Root-cause investigation
+
+Inspect the entire referral checkout path.
+
+Investigate:
+
+- Referral code validation.
+- Referral attribution.
+- User eligibility.
+- Plan eligibility.
+- Subscription status.
+- Discount calculation.
+- Checkout order creation.
+- Pricing configuration.
+- Referral discount application.
+- Backend validation.
+- Payment gateway payload.
+- Existing referral restrictions.
+
+Determine exactly why a valid referral code is being rejected.
+
+Do not simply remove the eligibility validation to hide the error.
+
+### Required behavior
+
+For a valid and eligible referral code:
+
+1. Accept the code.
+2. Resolve the correct referral attribution.
+3. Validate the referred user.
+4. Validate the selected plan.
+5. Calculate the correct discount.
+6. Return a valid pricing breakdown.
+7. Update the checkout summary.
+8. Pass the verified payable amount to the payment gateway.
+9. Preserve referral attribution through successful payment.
+10. Record the applicable referral and discount data.
+
+For an invalid or ineligible referral:
+
+- Reject the code safely.
+- Return a specific, understandable reason.
+- Do not create an invalid discount.
+- Do not silently change the subscription price.
+- Do not lose valid existing attribution.
+
+### Error handling
+
+Replace the generic error with specific messages where the underlying reason is known.
+
+Examples:
+
+- Referral code not found.
+- Referral code expired.
+- Referral code already used.
+- Referral code not eligible for this plan.
+- Referral discount unavailable for this account.
+- Referral attribution already locked.
+- Checkout validation failed.
+
+Do not expose internal database errors or sensitive referral information.
+
+### Attribution protection
+
+Preserve the existing first-valid-attribution-wins policy.
+
+Once attribution is locked according to the existing account-creation rules, discount processing must not silently overwrite it.
+
+An authorized administrative reassignment must continue to follow the existing reason and audit requirements.
+
+### Referral regression tests
+
+Test:
+
+- Valid referral code.
+- Invalid referral code.
+- Expired referral code.
+- Eligible new user.
+- Ineligible existing user.
+- Monthly plan.
+- Yearly plan.
+- Lifetime plan.
+- Referral code already applied.
+- Duplicate checkout request.
+- Referral code manipulation.
+- Changed plan after code application.
+- Payment cancellation.
+- Payment failure.
+- Successful payment.
+- Repeated payment webhook.
+
+Verify that referral attribution and applicable commission records follow existing rules and are not duplicated.
+
+---
+
+# PART D — SUBSCRIPTION PAYMENT SECURITY FIX
+
+## 10. ISSUE D1 — PAID PLAN UPGRADE WITHOUT PAYMENT
+
+<badge color="danger">P0 — CRITICAL FINANCIAL SECURITY VULNERABILITY</badge>
+
+### Current problem
+
+A paid user can directly change their subscription plan and receive the full entitlements of the new plan without completing payment.
+
+Example:
+
+**Current subscription:**
+
+Standard Monthly
+
+**Selected subscription:**
+
+Premium Lifetime
+
+**Current incorrect behavior:**
+
+1. User opens Premium Lifetime.
+2. User clicks its CTA button.
+3. Checkout does not open.
+4. No payment method is requested.
+5. No verified payment is completed.
+6. Application directly grants Premium Lifetime access.
+
+This is a major payment bypass and must be treated as a critical security vulnerability.
+
+### Absolute requirement
+
+**NEVER grant, upgrade, extend or activate a paid subscription based only on a frontend button click, selected plan, checkout request, client-submitted subscription status or unverified payment response.**
+
+All paid entitlements must be controlled by trusted backend verification.
+
+### 10.1 Immediate containment
+
+Before implementing other subscription improvements:
+
+1. Identify every code path that changes a user's subscription plan.
+2. Identify the existing entitlement assignment service.
+3. Identify every frontend CTA and upgrade action.
+4. Identify direct database update paths.
+5. Identify subscription status mutation APIs.
+6. Identify payment gateway verification and webhook handlers.
+
+Immediately prevent unauthorized plan changes.
+
+If the current entitlement flow is unsafe, disable the unsafe upgrade path until secure payment verification is implemented.
+
+Do not break existing valid active subscriptions.
+
+### 10.2 Inspect the complete subscription lifecycle
+
+Audit:
+
+- Free to paid upgrade.
+- Monthly to yearly upgrade.
+- Yearly to lifetime purchase.
+- Monthly to lifetime purchase.
+- Standard to Premium upgrade.
+- Premium to Standard downgrade.
+- Monthly plan changes.
+- Yearly plan changes.
+- Lifetime plan purchases.
+- Subscription renewal.
+- Subscription cancellation.
+- Subscription expiration.
+- Failed payments.
+- Pending payments.
+- Refunds.
+- Chargebacks.
+- Administrative plan changes.
+- Promotional or complimentary access, if supported.
+
+Inspect the actual existing business rules and preserve valid behaviors.
+
+### 10.3 Required secure upgrade workflow
+
+For a user currently on Standard Monthly who selects Premium Lifetime, the workflow must be:
+
+**Step 1 — Plan Selection**
+
+User selects Premium Lifetime.
+
+The frontend sends a plan-selection request to the backend.
+
+The backend validates:
+
+- Authenticated user.
+- Current subscription.
+- Selected plan.
+- Plan availability.
+- User eligibility.
+- Existing billing rules.
+- Applicable discounts.
+- Currency.
+- Final payable amount.
+
+**Step 2 — Checkout Creation**
+
+The backend creates a secure checkout session or payment order using the existing payment gateway integration.
+
+The checkout must contain:
+
+- Authenticated customer reference.
+- Selected plan identifier.
+- Existing plan price.
+- Applicable verified discount.
+- Final payable amount.
+- Currency.
+- Unique transaction/order reference.
+- Relevant metadata.
+- Correct return/callback configuration.
+
+The backend must determine the price. Never trust a client-submitted amount.
+
+**Step 3 — Payment Interface**
+
+For a payment requiring customer action:
+
+- Open the existing checkout interface.
+- Request card or other supported payment details through the payment provider's secure payment interface.
+- Allow the customer to review the final amount.
+- Require explicit payment confirmation.
+
+Do not collect or store raw card numbers, CVVs or sensitive payment credentials in GeFlow's own database.
+
+If the provider supports hosted checkout or secure payment elements, reuse the existing implementation.
+
+**Step 4 — Payment Processing**
+
+The payment provider processes the transaction.
+
+The application must handle:
+
+- Payment successful.
+- Payment pending.
+- Payment failed.
+- Payment cancelled.
+- Payment requiring additional authentication.
+- Payment timeout.
+- Duplicate callback.
+- Delayed webhook.
+
+A frontend redirect or success message is not proof of payment.
+
+**Step 5 — Backend Verification**
+
+Before activating Premium Lifetime, verify payment using the trusted existing payment-provider integration.
+
+Where supported, verify:
+
+- Provider event authenticity or webhook signature.
+- Transaction ID.
+- Order reference.
+- Customer reference.
+- Amount.
+- Currency.
+- Payment status.
+- Selected plan.
+- Transaction ownership.
+- Event idempotency.
+
+Use the payment provider's trusted API or verified webhook event.
+
+Never trust:
+
+- Client-submitted payment status.
+- Client-submitted transaction IDs without provider verification.
+- Frontend success redirects.
+- Modified browser requests.
+- Local storage.
+- User-editable subscription fields.
+
+**Step 6 — Entitlement Assignment**
+
+Only after successful backend payment verification:
+
+- Update the subscription record.
+- Activate the purchased plan.
+- Apply the correct billing type.
+- Grant the correct plan features.
+- Record the verified payment.
+- Preserve transaction history.
+- Update subscription status.
+- Record the activation timestamp.
+- Create an auditable entitlement change.
+
+**Step 7 — Confirmation**
+
+Show the customer a successful purchase confirmation only after the backend confirms entitlement activation.
+
+### 10.4 Subscription state machine
+
+Inspect the existing state model and implement secure state transitions using existing architecture.
+
+Conceptually:
+
+<escape>Plan Selected → Checkout Created → Payment Pending → Payment Verified → Entitlement Activated</escape>
+
+Other outcomes:
+
+- Checkout Created → Payment Failed.
+- Checkout Created → Payment Cancelled.
+- Payment Pending → Payment Failed.
+- Payment Pending → Payment Verified.
+- Payment Pending → Expired.
+
+Only a verified successful payment or another explicitly authorized entitlement-granting workflow may activate a paid plan.
+
+Never allow:
+
+<escape>Plan Selected → Premium Activated</escape>
+
+without payment or authorized entitlement approval.
+
+Do not force this conceptual model into the application if an existing compatible state machine already exists. Adapt the implementation safely.
+
+### 10.5 Backend entitlement security
+
+This is mandatory.
+
+Audit all feature-access checks.
+
+Verify that users cannot unlock premium features by modifying:
+
+- Frontend plan state.
+- Subscription ID.
+- Plan ID.
+- Plan name.
+- Subscription status.
+- User metadata.
+- Browser storage.
+- API payload.
+- Checkout response.
+- Organization context.
+
+The backend must independently determine the user's active entitlements from trusted records.
+
+Protect:
+
+- Premium feature APIs.
+- Premium dashboard routes.
+- Premium AI capabilities.
+- Paid usage limits.
+- Lifetime access.
+- Plan-specific tools.
+- Premium exports and reports.
+- Any other restricted feature.
+
+Frontend visibility checks are not security controls.
+
+### 10.6 Existing subscription and upgrade rules
+
+Inspect the existing subscription policies before implementing proration or billing changes.
+
+Preserve existing rules for:
+
+- Active subscription.
+- Upgrade.
+- Downgrade.
+- Renewal.
+- Cancellation.
+- Lifetime purchase.
+- Remaining subscription time.
+- Refunds.
+- Failed payments.
+
+Do not invent proration, credit transfer, refund or cancellation rules.
+
+If the current billing policy is unclear, report it and request clarification before implementing a policy-changing behavior.
+
+### 10.7 Webhook and payment integrity
+
+Verify:
+
+- Webhook signature verification.
+- Event authenticity.
+- Duplicate event protection.
+- Idempotent payment processing.
+- Transaction reference uniqueness.
+- Correct amount verification.
+- Correct currency verification.
+- Correct user ownership.
+- Correct plan mapping.
+- Safe retry behavior.
+- Concurrent webhook processing.
+- Payment and entitlement consistency.
+
+A duplicated webhook must never grant duplicate entitlements, duplicate lifetime purchases or duplicate financial records.
+
+If a payment is pending, do not activate the plan prematurely.
+
+If a payment fails, do not grant the plan.
+
+If a payment is cancelled, do not grant the plan.
+
+If a payment is refunded or charged back, follow the existing subscription and financial reversal policies.
+
+### 10.8 Administrative entitlements
+
+If the existing platform supports complimentary or manually granted plans, keep that workflow separate from customer checkout.
+
+Only authorized administrators may grant such access.
+
+Require:
+
+- Correct admin permission.
+- Explicit action.
+- Reason where required by existing policy.
+- Audit history.
+- Correct entitlement record.
+
+Never use administrative privileges as an automatic fallback for failed customer payments.
+
+### 10.9 Critical security test cases
+
+Test at least:
+
+**Test 1 — Standard Monthly to Premium Lifetime**
+
+Expected:
+
+- Checkout opens.
+- Payment is required.
+- No Premium Lifetime access before verified payment.
+- Access is activated only after verified successful payment.
+
+**Test 2 — Standard Monthly to Premium Monthly**
+
+Expected:
+
+- Correct checkout.
+- Correct amount.
+- Correct payment verification.
+- Correct entitlement after success.
+
+**Test 3 — Free to Paid**
+
+Expected:
+
+- Paid access remains locked until payment verification.
+
+**Test 4 — Payment Failed**
+
+Expected:
+
+- No new paid entitlement.
+- Existing valid subscription remains according to existing policy.
+
+**Test 5 — Payment Cancelled**
+
+Expected:
+
+- No new paid entitlement.
+
+**Test 6 — Payment Pending**
+
+Expected:
+
+- No premature activation.
+
+**Test 7 — Fake Success Redirect**
+
+Expected:
+
+- No entitlement activation without backend verification.
+
+**Test 8 — Direct API Manipulation**
+
+Attempt to send a direct request changing the subscription to Premium Lifetime.
+
+Expected:
+
+- Request rejected unless it follows the trusted payment or authorized admin entitlement flow.
+
+**Test 9 — Browser Developer Tools**
+
+Attempt to modify plan ID, price and payment status.
+
+Expected:
+
+- Backend ignores or rejects manipulated values.
+
+**Test 10 — Duplicate Webhook**
+
+Expected:
+
+- Only one valid transaction and one entitlement activation.
+
+**Test 11 — Wrong Payment Amount**
+
+Expected:
+
+- Payment rejected for entitlement purposes if the verified amount does not match the expected order amount, subject to documented provider-specific rules.
+
+**Test 12 — Cross-User Transaction**
+
+Attempt to use another customer's payment/order reference.
+
+Expected:
+
+- Rejected.
+
+**Test 13 — Premium API Access**
+
+Attempt to access premium functionality without an active authorized entitlement.
+
+Expected:
+
+- Denied by backend.
+
+### 10.10 Security acceptance criteria
+
+This issue cannot be marked fixed until:
+
+1. Every subscription mutation path has been audited.
+2. Frontend-only upgrades are impossible.
+3. Backend payment verification is mandatory.
+4. Direct API manipulation is rejected.
+5. Failed payments cannot activate plans.
+6. Pending payments cannot activate plans prematurely.
+7. Duplicate webhook processing is prevented.
+8. Existing valid paid subscriptions remain intact.
+9. Premium feature authorization is enforced server-side.
+10. Critical regression tests pass.
+
+If the payment gateway integration is unavailable or cannot be verified, keep the affected upgrade flow safely blocked and report the issue as unresolved.
+
+---
+
+# PART E — POS MANUAL QUANTITY ENTRY
+
+## 11. ISSUE E1 — MANUAL QUANTITY INPUT IN POS
+
+### Current problem
+
+The POS quantity bar does not provide the required convenient manual quantity-entry option.
+
+Users need to enter the exact quantity directly instead of depending only on increment/decrement controls.
+
+### Required behavior
+
+Inspect the existing POS cart and quantity component.
+
+Add a functional manual quantity input while preserving existing increment and decrement behavior.
+
+### UI requirements
+
+Where the existing POS layout supports it:
+
+- Keep the existing quantity controls.
+- Allow the user to click the quantity value.
+- Allow direct numerical input.
+- Allow editing the quantity using keyboard.
+- Save the new quantity correctly.
+- Recalculate the cart automatically.
+- Display validation errors clearly.
+
+Do not redesign the entire POS interface.
+
+### Validation
+
+Validate:
+
+- Positive quantity.
+- Zero quantity.
+- Negative quantity.
+- Empty input.
+- Invalid characters.
+- Decimal quantity.
+- Very large quantity.
+- Product-specific allowed precision.
+- Stock availability.
+- Supported UoM.
+
+Respect the existing product unit and quantity precision rules.
+
+Do not assume all products allow decimal quantities.
+
+### Calculation requirements
+
+When quantity changes, recalculate using the existing POS calculation service:
+
+- Line subtotal.
+- Applicable discount.
+- Tax.
+- Cart total.
+- Payment amount, where relevant.
+- Remaining balance, where relevant.
+
+Ensure that changing quantity does not duplicate the product in the cart or create unintended line items.
+
+### Inventory validation
+
+If stock tracking is enabled:
+
+- Validate the entered quantity against available stock.
+- Respect existing stock reservation and selling rules.
+- Do not permit unauthorized negative stock if the existing business rules prohibit it.
+- Handle concurrent sales safely.
+- Revalidate stock during checkout.
+
+### POS tests
+
+Test:
+
+- Manual quantity entry.
+- Keyboard input.
+- Increment/decrement after manual entry.
+- Decimal quantity where supported.
+- Invalid quantity.
+- Insufficient stock.
+- Quantity recalculation.
+- Product removal.
+- Cart total.
+- Checkout.
+- Mobile and tablet behavior.
+
+---
+
+# PART F — SETTINGS → STOCK ALERTS
+
+## 12. ISSUE F1 — ZERO STOCK IMMEDIATE ALARM NOT WORKING
+
+### Current problem
+
+The user has configured Zero Stock Immediate Alarm in Settings → Stock Alerts.
+
+However, when a product reaches zero stock or becomes out of stock during POS or Inventory operations, the alarm does not trigger.
+
+### Required behavior
+
+The Zero Stock Immediate Alarm must trigger whenever an applicable stock movement causes a tracked product's available stock to reach the configured zero-stock condition.
+
+### Investigation
+
+Inspect:
+
+- Stock Alerts settings UI.
+- Alert configuration storage.
+- Stock movement service.
+- POS stock deduction workflow.
+- Inventory adjustment workflow.
+- Purchase receiving workflow.
+- Stock transfer workflow.
+- Stock return workflow.
+- Stock reservation workflow, if supported.
+- Event or notification system.
+- Alarm bell implementation.
+- Background jobs or subscriptions, if present.
+
+Determine why stock changes are not triggering the configured alert.
+
+### Event-based alert handling
+
+Use the existing inventory event architecture.
+
+Where supported, evaluate the alert after a successfully committed stock-changing transaction.
+
+Examples:
+
+- POS sale reduces available stock to zero.
+- Manual inventory adjustment reduces stock to zero.
+- Stock transfer dispatch reduces source warehouse stock to zero.
+- A reservation makes available stock reach zero, if the existing alert definition uses available stock.
+
+Do not trigger a successful zero-stock alert for an uncommitted or failed transaction.
+
+### Trigger conditions
+
+Inspect the existing definition of zero stock.
+
+Distinguish:
+
+- On-hand stock.
+- Available stock.
+- Reserved stock.
+- Warehouse stock.
+- Branch stock.
+
+Use the exact quantity definition configured by the existing system.
+
+Do not silently change the business meaning of zero stock.
+
+### Alert delivery
+
+When a configured alert condition is met:
+
+1. Detect the qualifying stock change.
+2. Verify that the relevant alert is enabled.
+3. Identify the correct product.
+4. Identify the correct business.
+5. Identify the correct branch and warehouse.
+6. Create the appropriate alert event.
+7. Deliver it through the existing notification mechanism.
+8. Update the notification state.
+9. Prevent duplicate notifications for the same qualifying event.
+
+### Alert content
+
+Where supported, include:
+
+- Product name.
+- SKU.
+- Current stock.
+- Previous stock.
+- Branch.
+- Warehouse.
+- Event time.
+- Alert type.
+
+Do not expose another organization's product or stock information.
+
+### Duplicate protection
+
+Ensure that:
+
+- One qualifying stock event does not create uncontrolled duplicate alerts.
+- Retries do not duplicate notification records.
+- Repeated unrelated stock operations do not generate false zero-stock events.
+- A product returning to positive stock and later reaching zero can trigger a new legitimate alert.
+
+Use event identity or an equivalent idempotency mechanism supported by the existing architecture.
+
+---
+
+## 13. ISSUE F2 — ALARM BELL NOTIFICATION NOT WORKING
+
+### Current problem
+
+Users configure alarm bell notifications under Settings → Stock Alerts, but the application does not deliver the expected notifications.
+
+### Required behavior
+
+The existing alarm bell must correctly display stock alerts when the corresponding notification preference is enabled.
+
+### Investigation
+
+Inspect:
+
+- Notification preferences.
+- Alarm bell component.
+- Notification APIs.
+- Notification database records.
+- Real-time subscriptions.
+- Polling mechanism, if used.
+- Read/unread status.
+- Notification permissions.
+- Organization and user targeting.
+- Notification event delivery.
+- Existing browser permission handling.
+
+Determine whether the problem occurs during event creation, notification persistence, delivery, frontend retrieval or display.
+
+### Required notification workflow
+
+When a valid stock alert is generated:
+
+1. Create the notification record using the existing notification system.
+2. Associate it with the correct organization and authorized recipients.
+3. Verify notification preference settings.
+4. Deliver the event through the existing notification mechanism.
+5. Update the alarm bell without requiring an unrelated page refresh, where real-time updates are supported.
+6. Display the unread count correctly.
+7. Display the notification in the existing notification list.
+8. Allow the user to open the relevant notification.
+9. Mark it as read using the existing workflow.
+10. Preserve notification history according to existing retention rules.
+
+### User preference behavior
+
+Respect existing notification settings.
+
+Test:
+
+- Alarm bell enabled.
+- Alarm bell disabled.
+- Stock alert enabled.
+- Stock alert disabled.
+- User changes preferences.
+- User switches business.
+- User changes branch.
+- User logs out.
+- User logs back in.
+
+Do not bypass disabled notification preferences.
+
+If a separate browser or operating-system notification permission is required, handle that permission honestly.
+
+The in-app alarm bell must not depend on browser push permission unless the existing architecture explicitly requires it.
+
+### Real-time behavior
+
+If the application already uses real-time database subscriptions, reuse them.
+
+If it uses polling, preserve and improve the existing polling mechanism where necessary.
+
+Do not introduce an unnecessary new real-time infrastructure.
+
+Ensure that the bell reflects new notifications without excessive repeated API requests.
+
+### Notification isolation
+
+Verify:
+
+- Organization A cannot see Organization B notifications.
+- Unauthorized users cannot read another user's private notifications.
+- Branch-specific alerts are delivered to the correct authorized recipients.
+- Business switching does not expose previous business notifications incorrectly.
+
+### Notification reliability
+
+Test:
+
+- Notification created successfully.
+- Notification retrieval.
+- Unread count.
+- Read state.
+- Duplicate event prevention.
+- Failed delivery retry.
+- User preference enforcement.
+- Session switching.
+- Real-time update.
+- Empty notification state.
+
+---
+
+# PART G — CROSS-MODULE INTEGRATION TESTING
+
+## 14. END-TO-END BUSINESS SCENARIOS
+
+After individual fixes, run complete integrated workflows.
+
+### Scenario A — POS Sale Triggers Zero Stock Alarm
+
+1. Create a synthetic product with 5 units of stock.
+2. Enable Zero Stock Immediate Alarm.
+3. Enable the applicable alarm bell notification.
+4. Complete a POS sale of 5 units.
+5. Verify the sales record.
+6. Verify inventory deduction.
+7. Verify stock ledger.
+8. Verify final stock equals zero.
+9. Verify one qualifying stock alert is generated.
+10. Verify the alarm bell receives the notification.
+11. Verify unread count.
+12. Mark notification as read.
+
+### Scenario B — Inventory Adjustment Triggers Alert
+
+1. Create a synthetic product with 10 units.
+2. Enable the relevant stock alert.
+3. Adjust stock from 10 to zero through the existing Inventory workflow.
+4. Verify the stock adjustment.
+5. Verify the stock ledger.
+6. Verify the alert event.
+7. Verify notification delivery.
+
+### Scenario C — Purchase Restores Stock
+
+1. Start with a synthetic zero-stock product.
+2. Create and receive a valid purchase.
+3. Verify stock increases.
+4. Verify stock alert state follows existing rules.
+5. Verify historical alert records remain intact.
+
+### Scenario D — Referral Discount & Subscription Checkout
+
+1. Create a synthetic eligible new user.
+2. Apply a valid referral code.
+3. Select an eligible plan.
+4. Verify original price.
+5. Verify referral discount.
+6. Verify final checkout amount.
+7. Complete a test payment through the provider's supported sandbox.
+8. Verify backend payment confirmation.
+9. Verify referral attribution.
+10. Verify correct plan activation.
+11. Verify correct referral-related records.
+
+### Scenario E — Subscription Payment Bypass Attempt
+
+1. Create a synthetic user on Standard Monthly.
+2. Attempt to upgrade to Premium Lifetime.
+3. Attempt direct API plan modification.
+4. Attempt frontend state manipulation.
+5. Attempt fake success redirect.
+6. Attempt unverified payment status submission.
+7. Verify every unauthorized attempt is rejected.
+8. Complete a valid sandbox payment.
+9. Verify activation occurs only after trusted payment verification.
+
+### Scenario F — AI Language & Context
+
+1. Ask an English question.
+2. Ask a Roman Urdu question.
+3. Ask a Punjabi question.
+4. Ask a Farsi question.
+5. Switch the selected business.
+6. Ask different business questions.
+7. Verify language and business context.
+8. Verify answers are based on actual retrieved data.
+
+### Scenario G — AI Analyst Relevance
+
+1. Request sales analysis.
+2. Request inventory analysis.
+3. Request profit analysis.
+4. Change the date range.
+5. Change the selected business.
+6. Verify data retrieval and analytical results change appropriately.
+
+---
+
+# PART H — AUTOMATED TESTING & QUALITY ASSURANCE
+
+## 15. TEST SUITE REQUIREMENTS
+
+Use the existing test framework.
+
+Create or extend tests for all affected modules.
+
+### AI Assistant
+
+- Language detection.
+- Language response consistency.
+- Explicit language instructions.
+- Language switching.
+- Conversation context.
+- Question relevance.
+- Tool result integration.
+- Error handling.
+- Cache isolation.
+- Business context isolation.
+
+### AI Analyst
+
+- Analysis intent detection.
+- Correct data retrieval.
+- Date range filtering.
+- Deterministic calculations.
+- Different analysis types.
+- Business switching.
+- Missing data.
+- Tool failures.
+- Repetitive-response regression.
+
+### Referral
+
+- Referral code validation.
+- Discount eligibility.
+- Plan eligibility.
+- Discount calculation.
+- Checkout pricing.
+- Attribution preservation.
+- Payment failure.
+- Duplicate webhook.
+- Successful payment.
+
+### Subscription
+
+- Plan selection.
+- Checkout creation.
+- Payment verification.
+- Entitlement assignment.
+- Direct API bypass.
+- Fake payment status.
+- Failed payment.
+- Cancelled payment.
+- Pending payment.
+- Duplicate webhook.
+- Cross-user transaction.
+- Premium API authorization.
+- Existing subscription preservation.
+
+### POS
+
+- Manual quantity entry.
+- Quantity validation.
+- Cart calculations.
+- Stock validation.
+- Checkout.
+- Duplicate submission.
+- UoM compatibility where applicable.
+
+### Stock Alerts
+
+- Zero-stock detection.
+- POS integration.
+- Inventory integration.
+- Alert configuration.
+- Notification creation.
+- Alarm bell update.
+- Unread count.
+- Read state.
+- Notification preferences.
+- Duplicate prevention.
+- Cross-tenant isolation.
+
+Do not mark tests as passed merely because the test code executes. Verify the expected business outcome.
+
+---
+
+## 16. DATABASE & DATA INTEGRITY
+
+Inspect existing database relationships and constraints.
+
+Verify:
+
+- Subscription ownership.
+- Payment-to-subscription relationships.
+- Checkout order references.
+- Referral attribution.
+- Discount records.
+- Commission relationships, where applicable.
+- AI conversation ownership.
+- Analyst report ownership.
+- POS transaction relationships.
+- Inventory movement relationships.
+- Stock alert relationships.
+- Notification ownership.
+
+Use additive, non-destructive and versioned migrations only when genuinely required.
+
+Never:
+
+- Delete existing subscription history.
+- Rewrite historical payment records.
+- Directly fabricate successful payments.
+- Manually change customer balances to force expected results.
+- Delete referral attribution.
+- Remove existing stock ledger history.
+- Replace existing notifications without preserving their history.
+
+---
+
+## 17. BUILD, RUNTIME & REGRESSION VALIDATION
+
+After fixes, run the existing project validation commands.
+
+Check:
+
+- Build success.
+- Type checking.
+- Linting, where configured.
+- Unit tests.
+- Integration tests.
+- API responses.
+- Database queries.
+- Runtime errors.
+- Unhandled promises.
+- Failed network requests.
+- Payment gateway errors.
+- AI provider errors.
+- Real-time subscription errors.
+- Notification delivery failures.
+
+Important:
+
+- Respect the project's ESM/CommonJS architecture.
+- Do not blindly replace `require()` with `import`.
+- Check HTTP response status and content type before parsing JSON.
+- Investigate HTML responses returned where JSON is expected.
+- Do not introduce unnecessary packages or dependency upgrades.
+- Stop and investigate the root cause if a build or runtime error occurs.
+- Do not conceal existing failures.
+
+Run regression tests for unrelated existing functionality only where affected shared dependencies create a genuine risk.
+
+---
+
+# PART I — FINAL REPORT & COMPLETION
+
+## 18. REQUIRED FINAL REPORT
+
+After implementation, provide a detailed report.
+
+### A. Root Cause Analysis
+
+For every issue, explain:
+
+- Reported behavior.
+- Actual root cause.
+- Affected components.
+- Backend involvement.
+- Database involvement.
+- Why the previous implementation failed.
+
+### B. Fix Implementation
+
+List:
+
+- Exact files changed.
+- Exact functions/services changed.
+- Database migrations, if any.
+- API changes, if any.
+- Frontend changes.
+- Backend changes.
+- Security improvements.
+- Tests added.
+
+### C. Module-by-Module Results
+
+**AI Assistant**
+- Language handling.
+- Question relevance.
+- Context retrieval.
+- Repeated response tests.
+
+**AI Analyst**
+- Data retrieval.
+- Analysis accuracy.
+- Date filtering.
+- Repetitive-response tests.
+
+**Referral**
+- Referral code validation.
+- Discount eligibility.
+- Checkout amount.
+- Attribution preservation.
+
+**Subscriptions**
+- Unauthorized upgrade prevention.
+- Payment verification.
+- Entitlement security.
+- Webhook integrity.
+- Premium API authorization.
+
+**POS**
+- Manual quantity entry.
+- Validation.
+- Calculation accuracy.
+- Inventory compatibility.
+
+**Stock Alerts**
+- Zero-stock trigger.
+- Alarm bell delivery.
+- Notification preferences.
+- Real-time updates.
+- Duplicate prevention.
+
+### D. Test Results
+
+For every module, report:
+
+- Total tests.
+- Passed.
+- Failed.
+- Blocked.
+- Not tested.
+- Regression results.
+
+### E. Security Findings
+
+List any remaining:
+
+- Payment bypass risks.
+- Unauthorized entitlement paths.
+- Referral manipulation risks.
+- Cross-tenant data issues.
+- Notification isolation issues.
+- Other verified vulnerabilities.
+
+### F. Outstanding Issues
+
+Clearly identify any issue that could not be fixed.
+
+Do not hide unresolved defects.
+
+### G. Final Status
+
+Use one of the following:
+
+**PASSED:** All requested issues are fixed and relevant regression/security tests passed.
+
+**PASSED WITH LIMITATIONS:** Core fixes passed, but explicitly documented lower-severity issues or limitations remain.
+
+**FAILED:** One or more critical issues remain unresolved.
+
+**BLOCKED:** Testing or remediation could not safely continue because required infrastructure or authorization was unavailable.
+
+**PARTIALLY COMPLETED:** Some requested modules or issues remain unverified.
+
+Do not claim a fix without actual verification.
+
+---
+
+# 19. FINAL EXECUTION INSTRUCTIONS
+
+1. Inspect the existing project before changing code.
+2. Identify the root cause of every reported issue.
+3. Create exact target allowlists.
+4. Fix the subscription payment bypass first.
+5. Do not grant paid access without trusted payment verification or authorized administrative entitlement.
+6. Fix referral discount validation without weakening eligibility rules.
+7. Fix AI language handling and response relevance.
+8. Fix Analyst data retrieval and analysis relevance.
+9. Add manual POS quantity input while preserving existing behavior.
+10. Fix stock alert event generation and alarm bell delivery.
+11. Use existing architecture wherever possible.
+12. Preserve all unrelated modules and functionality.
+13. Use synthetic data and payment-provider sandbox testing.
+14. Do not perform unauthorized production payment tests.
+15. Do not deploy to production.
+16. If a shared dependency outside the allowlist needs modification, stop and request approval.
+17. Test every fix.
+18. Retest existing functionality.
+19. Deliver an honest final report.
+
+**COMPLETE ONLY THIS REQUESTED BUG-FIX SCOPE.**
+
+Do not automatically begin the next roadmap step or implement unrelated new features.
+
+The subscription payment bypass is the highest-priority security issue. It must remain safely blocked until its backend payment-verification and entitlement controls are verified.
+
+---
+
+# FINAL SUCCESS CONDITION
+
+GeFlow AI should behave as a reliable business management SaaS:
+
+- Users receive responses in their actual language.
+- AI answers the question asked instead of repeating generic content.
+- Analyst provides data-backed analysis.
+- Eligible referral discounts work correctly.
+- Invalid referral discounts remain protected.
+- Paid subscriptions cannot be obtained without verified payment.
+- POS supports direct quantity entry.
+- Zero-stock events trigger the configured alarms.
+- The alarm bell displays the correct notifications.
+- Existing business data and workflows remain safe and intact.

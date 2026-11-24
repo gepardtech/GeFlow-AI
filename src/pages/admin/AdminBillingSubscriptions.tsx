@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import PanelLayout from "@/components/PanelLayout";
 import BillingTabs from "@/components/BillingTabs";
 import { ADMIN_NAV, ADMIN_IDENTITY } from "@/lib/panelNav";
-import { Search, Download, MoreVertical, Loader2 } from "lucide-react";
+import { Search, Download, MoreVertical, Loader2, DollarSign, Users, TrendingUp, Activity } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, PieChart, Pie, Cell } from "recharts";
 import { useToast } from "@/hooks/use-toast";
@@ -113,27 +113,32 @@ const AdminBillingSubscriptions = () => {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search subscriptions..."
             className="h-12 w-full pl-11 pr-4 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
         </div>
-        <button onClick={exportLedger} className="h-12 px-5 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted">
-          <Download className="h-4 w-4" /> Export Ledger
+        <button onClick={exportLedger} className="cta-btn-outline h-12 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2">
+          <Download className="h-4 w-4 text-sky-500" /> Export Ledger
         </button>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
-          ["MRR", `$${stats.mrr.toLocaleString()}`],
-          ["ACTIVE SUBS", stats.active.toLocaleString()],
-          ["CONVERSION", `${stats.conversion}%`],
-          ["CHURN", `${stats.churn}%`],
-        ].map(([k, v]) => (
-          <div key={k} className="bg-card border border-border rounded-2xl p-5">
-            <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{k}</p>
-            <p className="text-3xl font-bold mt-2">{v}</p>
+          { k: "MRR", v: `$${stats.mrr.toLocaleString()}`, Icon: DollarSign, cls: "card-glow-sky stagger-1", iconCls: "bg-sky-500/15 text-sky-500" },
+          { k: "ACTIVE SUBS", v: stats.active.toLocaleString(), Icon: Users, cls: "card-glow-emerald stagger-2", iconCls: "bg-emerald-500/15 text-emerald-500" },
+          { k: "CONVERSION", v: `${stats.conversion}%`, Icon: TrendingUp, cls: "card-glow-violet stagger-3", iconCls: "bg-violet-500/15 text-violet-500" },
+          { k: "CHURN", v: `${stats.churn}%`, Icon: Activity, cls: "card-glow-amber stagger-4", iconCls: "bg-amber-500/15 text-amber-500" },
+        ].map(({ k, v, Icon, cls, iconCls }) => (
+          <div key={k} className={`glass-card ${cls} animate-enter group rounded-2xl p-5 flex items-start justify-between gap-3`}>
+            <div>
+              <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{k}</p>
+              <p className="text-3xl font-bold mt-2">{v}</p>
+            </div>
+            <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${iconCls}`}>
+              <Icon className="h-5 w-5" />
+            </div>
           </div>
         ))}
       </div>
 
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 mb-6">
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="premium-card card-glow-sky rounded-2xl p-5">
           <p className="font-bold mb-3">Revenue Velocity</p>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -152,7 +157,7 @@ const AdminBillingSubscriptions = () => {
             </ResponsiveContainer>
           </div>
         </div>
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="premium-card card-glow-violet rounded-2xl p-5">
           <p className="font-bold mb-3">Tier Distribution</p>
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -167,7 +172,7 @@ const AdminBillingSubscriptions = () => {
         </div>
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-indigo rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>

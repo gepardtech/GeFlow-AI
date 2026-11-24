@@ -1,0 +1,940 @@
+# GeFlow AI — Step 16: Bakery Agent (AGT-018)
+## Detailed Implementation Master Prompt
+
+### 1. Clear Goal
+
+Implement **Bakery Agent (AGT-018)** as a specialized business-category AI agent inside the existing GeFlow AI application.
+
+**Agent ID:** AGT-018  
+**Agent Name:** Bakery & Pastry Agent  
+**Category ID:** CAT-018  
+**Category Name:** Bakery & Pastry Shop  
+**Roadmap Step:** 16  
+**Implementation Type:** Category-Specific AI Agent Implementation
+
+The Bakery Agent must support bakery and pastry businesses through specialized business understanding, operational analysis, calculations, recommendations, and authorized interactions with existing GeFlow AI business systems.
+
+The implementation must use the existing GeFlow AI agent infrastructure established in previous roadmap steps.
+
+Do not create a separate AI platform, independent agent runtime, duplicate database architecture, or unnecessary business management modules.
+
+**Complete Step 16 only. Do not begin Step 17 or implement any other agent.**
+
+---
+
+### 2. MANDATORY RULE — STRICT TARGET-SCOPE MODIFICATION
+
+<CRITICAL RULE>
+
+This rule is mandatory and must be followed throughout the entire implementation.
+
+**ONLY modify the explicitly identified target pages, sections, components, backend services, agent configurations, database collections/tables, and related test files that are directly required for implementing Bakery Agent (AGT-018).**
+
+No unrelated file, page, section, collection, component, route, layout, or workflow may be modified.
+
+#### A. Target-Scope Identification Before Coding
+
+Before making any changes:
+
+1. Inspect the existing GeFlow AI project structure.
+2. Identify the existing agent registry and runtime implementation.
+3. Identify the existing Bakery Agent registration or category mapping location, if present.
+4. Identify the exact target frontend pages and sections, if any are required.
+5. Identify the exact backend services and functions required.
+6. Identify the exact database collections/tables required.
+7. Identify the existing tool gateway and authorized tools that Bakery Agent needs.
+8. Identify the relevant existing test files.
+
+Create an explicit **Step 16 Target Modification Allowlist** containing:
+
+- Exact existing files permitted to be modified.
+- Exact new files permitted to be created.
+- Exact database collections/tables permitted to be modified.
+- Exact database migrations permitted to be added.
+- Exact UI pages and sections permitted to be modified.
+- Exact backend functions and services permitted to be modified.
+
+Do not begin implementation until this allowlist has been established.
+
+#### B. Absolutely Forbidden Changes
+
+Do not modify, refactor, rename, delete, reformat, replace, or restructure:
+
+- Unrelated frontend files.
+- Unrelated backend files.
+- Existing global layouts.
+- Existing dashboard layouts.
+- Existing sidebar navigation.
+- Existing header or navigation components.
+- Existing POS pages or workflows.
+- Existing Inventory pages or workflows.
+- Existing Purchase pages or workflows.
+- Existing Supplier pages or workflows.
+- Existing Customer pages or workflows.
+- Existing Product Management pages.
+- Existing UoM implementation.
+- Existing Recipes/BOM implementation.
+- Existing Restaurant Agent (AGT-021).
+- Existing Cafe Agent (AGT-019).
+- Existing Fast Food Agent (AGT-020).
+- Other 26 category agents.
+- Existing subscription and payment systems.
+- Existing authentication and authorization systems.
+- Existing referral management functionality.
+- Unrelated database collections/tables.
+- Unrelated APIs, functions, routes, and configurations.
+- Global styling, typography, themes, or design tokens.
+- Package configuration or dependencies unless explicitly required and approved.
+
+Do not perform global search-and-replace operations that modify unrelated files.
+
+Do not make broad code cleanups or refactoring changes during this step.
+
+Do not use this implementation as an opportunity to improve unrelated functionality.
+
+#### C. Shared Dependency Protection
+
+If Bakery Agent requires a change to a shared component, shared backend service, global configuration, existing database structure, or another file outside the initial allowlist:
+
+1. Stop before modifying that dependency.
+2. Identify the exact dependency.
+3. Explain why the change is necessary.
+4. Identify which existing features could be affected.
+5. Propose the smallest possible isolated alternative.
+6. Request explicit approval before modifying the shared dependency.
+
+Do not silently expand the scope.
+
+If the required implementation cannot be completed without an unapproved change outside the allowlist, stop and report the blocker.
+
+#### D. Database Change Protection
+
+Only modify database collections/tables directly required for Bakery Agent.
+
+- Reuse existing collections/tables wherever possible.
+- Do not recreate existing entities.
+- Do not rename existing collections or tables.
+- Do not delete existing fields.
+- Do not change unrelated relationships.
+- Do not modify global database security policies unnecessarily.
+- Use additive, versioned migrations only when genuinely required.
+- Preserve all existing business records.
+- Do not reset, truncate, or seed production data.
+- Do not introduce fake bakery business records.
+
+Any database change outside the approved target scope requires explicit approval.
+
+#### E. File Change Verification
+
+Before implementation:
+
+- Record the existing Git working-tree status.
+- Identify any pre-existing user changes.
+- Preserve all pre-existing modifications.
+- Record the baseline of relevant target files.
+
+After implementation:
+
+- Inspect the complete Git diff.
+- Verify every changed file against the allowlist.
+- Verify every changed database entity against the allowlist.
+- Confirm no unrelated file was modified.
+- Confirm no unrelated layout or workflow changed.
+
+If an unrelated file has been modified accidentally, restore only the unintended changes without overwriting pre-existing user work.
+
+**Final enforcement:** If a file or collection is not directly required for AGT-018 and has not been approved, DO NOT TOUCH IT.
+
+This rule must also be included in every future GeFlow AI roadmap implementation prompt.
+
+</CRITICAL RULE>
+
+---
+
+### 3. Tech Stack
+
+Use the existing GeFlow AI technology stack.
+
+Before implementation, inspect and verify:
+
+- Frontend framework.
+- Backend framework.
+- Database technology.
+- Authentication system.
+- Agent registry architecture.
+- Agent execution runtime.
+- Agent versioning mechanism.
+- Shared tool gateway.
+- Agent execution logging.
+- Agent configuration framework.
+- Existing AI model/provider integration.
+- Existing organization-level and category-level authorization.
+
+Do not assume that a particular technology or service is being used.
+
+Do not introduce new libraries, AI providers, databases, or infrastructure without a verified requirement and approval.
+
+### 4. Existing Infrastructure Integration
+
+Bakery Agent must use the previously established GeFlow AI agent architecture.
+
+Reuse:
+
+1. Existing Master Agent Registry.
+2. Existing Category-to-Agent Mapping.
+3. Existing Agent Contract.
+4. Existing Agent Runtime.
+5. Existing Agent Versioning.
+6. Existing Shared Tool Gateway.
+7. Existing Agent Execution Logging.
+8. Existing Agent Configuration Framework.
+9. Existing Organization-Level Authorization.
+10. Existing Category-Level Authorization.
+
+Register Bakery Agent through the existing architecture.
+
+Do not create:
+
+- A separate Bakery AI runtime.
+- A separate agent registry.
+- A duplicate tool gateway.
+- A separate AI orchestration system.
+- A new organization management system.
+- A duplicate permission framework.
+- A second execution logging system.
+
+If any required infrastructure from Steps 01–12 is missing or incomplete, report the exact dependency instead of recreating it independently.
+
+### 5. Bakery Agent Identity & Contract
+
+Register the following identity:
+
+**Agent ID:** AGT-018
+
+**Agent Name:** Bakery & Pastry Agent
+
+**Category ID:** CAT-018
+
+**Category:** Bakery & Pastry Shop
+
+**Agent Type:** Specialized Category-Level Business AI Agent
+
+**Primary Purpose:**
+
+Help bakery and pastry businesses manage product-related operations, ingredient usage, recipes, production planning, inventory awareness, wastage analysis, cost calculations, purchasing insights, and sales-based recommendations through existing GeFlow AI business systems.
+
+**Supported Business Examples:**
+
+- Traditional bakeries.
+- Bread shops.
+- Cake shops.
+- Pastry shops.
+- Cupcake businesses.
+- Dessert shops.
+- Cookies and biscuits businesses.
+- Donut shops.
+- Small bakery production units.
+- Bakery chains, where supported by existing multi-branch functionality.
+
+These examples define the business domain, not separate agent registrations.
+
+### 6. Bakery-Specific Business Understanding
+
+Bakery Agent must understand bakery terminology, business processes, operational relationships, and common calculations.
+
+#### A. Bakery Product Types
+
+The agent should understand relevant product types, including:
+
+- Bread.
+- Buns.
+- Cakes.
+- Pastries.
+- Cupcakes.
+- Donuts.
+- Cookies.
+- Biscuits.
+- Muffins.
+- Croissants.
+- Pizzas and bakery snacks, where relevant.
+- Desserts.
+- Other bakery products.
+
+It must understand that bakery products can be:
+
+- Ready-to-sell products.
+- Made-to-order products.
+- Production-based products.
+- Products created from recipes.
+- Products using multiple ingredients.
+- Products sold in different sizes, weights, or units.
+
+Do not automatically create product records or change existing product classifications without authorized user confirmation.
+
+#### B. Ingredients & Raw Materials
+
+Understand common bakery ingredients:
+
+- Flour.
+- Sugar.
+- Salt.
+- Yeast.
+- Butter.
+- Oil.
+- Milk.
+- Eggs.
+- Cream.
+- Chocolate.
+- Cocoa powder.
+- Baking powder.
+- Baking soda.
+- Flavourings.
+- Food colours.
+- Nuts.
+- Fruits.
+- Toppings.
+- Packaging materials.
+
+The agent must understand ingredient-to-product relationships using existing inventory and recipe/BOM functionality.
+
+Do not introduce a duplicate ingredient inventory system.
+
+#### C. Units of Measurement
+
+Understand common bakery measurements:
+
+- Kilogram (kg).
+- Gram (g).
+- Liter (L).
+- Milliliter (ml).
+- Piece (pcs).
+- Dozen.
+- Pack.
+- Box.
+- Tray.
+- Other supported business units.
+
+Use the existing UoM conversion system.
+
+Never invent conversion factors or assume incompatible units can be converted.
+
+Validate unit compatibility before calculations.
+
+---
+
+### 7. Bakery Agent Functional Capabilities
+
+Implement the following capabilities only through existing supported systems and authorized tools.
+
+#### A. Bakery Product Intelligence
+
+The agent should be able to:
+
+- Retrieve bakery product information.
+- Understand product categories.
+- Identify products based on names, SKUs, and available attributes.
+- Analyze product sales.
+- Identify fast-moving and slow-moving bakery products.
+- Identify products with declining sales.
+- Analyze product profitability when reliable cost and sales data exist.
+- Identify products with incomplete recipe or cost information.
+- Provide product improvement recommendations based on available evidence.
+
+Do not independently modify product records.
+
+#### B. Recipe & Ingredient Intelligence
+
+Use the existing Recipes/BOM functionality.
+
+The agent should be able to:
+
+- Retrieve existing recipes.
+- Understand recipe ingredients.
+- Analyze ingredient quantities.
+- Calculate ingredient requirements using existing unit conversion rules.
+- Estimate recipe-level ingredient costs using reliable current cost data.
+- Identify missing ingredients.
+- Identify incomplete recipe information.
+- Compare ingredient costs across available purchase records.
+- Explain how ingredient cost changes affect product cost.
+
+Do not create a duplicate recipe management system.
+
+Do not overwrite recipes or ingredient quantities without authorized confirmation.
+
+If recipe information is missing, clearly explain the missing data instead of inventing quantities.
+
+#### C. Production Planning Intelligence
+
+Support bakery production analysis using existing GeFlow functionality.
+
+Possible workflows:
+
+- Estimate ingredient requirements for a planned production quantity.
+- Analyze historical product demand.
+- Suggest production quantities based on historical sales.
+- Identify products that may require replenishment.
+- Compare planned production against available ingredient stock.
+- Identify potential ingredient shortages.
+- Explain production feasibility based on available data.
+
+Example:
+
+A bakery plans to produce 100 bread units.
+
+The agent may:
+
+1. Retrieve the existing bread recipe.
+2. Identify ingredient quantities per unit or batch.
+3. Calculate total ingredient requirements.
+4. Retrieve available inventory.
+5. Compare required quantities against available stock.
+6. Identify shortages.
+7. Recommend a purchase or production adjustment.
+
+Important:
+
+- Use actual recipe quantities.
+- Respect recipe batch sizes and yield definitions.
+- Use existing UoM conversion.
+- Account for existing production records if supported.
+- Avoid double-counting reserved or already-consumed stock.
+- Clearly distinguish estimates from confirmed production records.
+
+Do not introduce a new manufacturing or production execution module unless it already exists and is authorized for use.
+
+#### D. Ingredient Stock Intelligence
+
+The agent should be able to:
+
+- Retrieve ingredient stock.
+- Identify low-stock ingredients.
+- Analyze ingredient consumption trends.
+- Identify ingredients that may run out based on available demand and consumption data.
+- Detect stock inconsistencies where supported.
+- Identify expired or near-expiry ingredients if the existing inventory supports batch and expiry tracking.
+- Recommend restocking based on reliable inventory and purchase history.
+
+Do not modify inventory quantities directly through AI-generated assumptions.
+
+Stock adjustments must follow existing authorized inventory workflows.
+
+#### E. Bakery Cost Calculations
+
+Implement accurate calculations using deterministic backend services or existing financial calculation services.
+
+Support:
+
+1. Ingredient Cost.
+2. Recipe Cost.
+3. Batch Cost.
+4. Cost Per Produced Unit.
+5. Packaging Cost, where available.
+6. Total Product Cost.
+7. Selling Price Comparison.
+8. Gross Profit.
+9. Gross Profit Margin.
+10. Ingredient Cost Variation.
+
+Example calculations:
+
+**Recipe Cost**
+
+Sum of the verified cost of all required ingredients.
+
+**Cost Per Unit**
+
+Total verified batch cost divided by the actual usable batch yield.
+
+**Gross Profit**
+
+Selling Price minus applicable Product Cost.
+
+**Gross Profit Margin**
+
+Gross Profit divided by Selling Price, multiplied by 100, where selling price is greater than zero.
+
+Calculation requirements:
+
+- Use verified purchase costs or the existing costing method.
+- Respect the existing inventory costing policy.
+- Use compatible UoM conversions.
+- Use exact decimal arithmetic.
+- Respect currency precision.
+- Handle missing or incomplete cost data.
+- Handle zero or invalid quantities safely.
+- Never assume a recipe yield.
+- Clearly identify estimates and assumptions.
+
+AI may explain results, but authoritative financial calculations must come from deterministic backend logic.
+
+#### F. Bakery Waste & Loss Intelligence
+
+Analyze available data to identify:
+
+- Ingredient wastage.
+- Production waste.
+- Unsold bakery products.
+- Expired ingredients.
+- Damaged products.
+- Abnormal ingredient consumption.
+- Differences between expected and recorded usage, where actual data supports comparison.
+
+Recommend practical improvements such as:
+
+- Adjusting production estimates.
+- Reviewing ingredient usage.
+- Monitoring frequently wasted products.
+- Reviewing purchase quantities.
+- Improving inventory monitoring.
+
+Do not invent waste percentages or claim losses without supporting records.
+
+Do not automatically write off inventory or modify stock.
+
+#### G. Bakery Sales & Demand Intelligence
+
+Use existing POS and reporting data.
+
+Support:
+
+- Daily sales analysis.
+- Weekly sales analysis.
+- Monthly sales analysis.
+- Product-wise sales.
+- Category-wise sales.
+- Peak sales periods.
+- Slow-moving products.
+- Seasonal patterns, when sufficient historical data exists.
+- Demand trends.
+- Production recommendations based on actual sales.
+
+Clearly distinguish:
+
+- Historical sales.
+- Current sales.
+- Forecasted demand.
+- Recommended production quantities.
+
+Do not present forecasts as guaranteed results.
+
+Do not fabricate sales history or predictive accuracy.
+
+#### H. Purchasing & Supplier Intelligence
+
+Use existing Purchase and Supplier functionality.
+
+The agent should be able to:
+
+- Identify ingredients requiring replenishment.
+- Analyze historical ingredient purchase costs.
+- Compare available supplier prices.
+- Review supplier purchase history.
+- Identify possible purchasing cost changes.
+- Suggest suitable purchase quantities based on verified stock and demand.
+- Explain purchasing recommendations.
+
+Do not create purchase orders, submit purchases, change suppliers, or modify purchase records without the required user authorization and confirmation.
+
+---
+
+### 8. Bakery Agent AI Workflow
+
+The agent must follow a controlled execution process.
+
+**Step 1 — Identify Business Context**
+
+Retrieve the authenticated user's organization, business, active category and permissions.
+
+Verify that the active business is authorized for CAT-018.
+
+**Step 2 — Understand User Intent**
+
+Classify the request into the appropriate bakery-related intent:
+
+- Product analysis.
+- Recipe analysis.
+- Ingredient requirements.
+- Production estimation.
+- Inventory analysis.
+- Cost calculation.
+- Waste analysis.
+- Sales analysis.
+- Demand forecasting.
+- Purchase recommendations.
+- General bakery business assistance.
+
+**Step 3 — Retrieve Relevant Data**
+
+Use only the existing authorized tools needed for the request.
+
+Do not retrieve unrelated business records.
+
+**Step 4 — Validate Data**
+
+Validate:
+
+- Product identity.
+- Recipe identity.
+- Ingredient quantities.
+- UoM compatibility.
+- Stock availability.
+- Cost information.
+- Business currency.
+- Relevant dates.
+- Organization and branch scope.
+- User permissions.
+
+**Step 5 — Execute Calculations**
+
+Use deterministic backend services for authoritative calculations.
+
+AI must not invent missing values.
+
+**Step 6 — Generate Response**
+
+Provide a clear response containing:
+
+- Direct answer.
+- Relevant calculations.
+- Data-backed observations.
+- Important assumptions.
+- Missing information.
+- Recommendations.
+- Any required confirmation before an action.
+
+**Step 7 — Execute Authorized Action**
+
+If the user requests an action:
+
+- Verify the relevant permission.
+- Validate the requested operation.
+- Confirm destructive or financially consequential actions where required.
+- Use the existing tool gateway.
+- Execute only approved operations.
+- Verify the actual backend result.
+
+**Step 8 — Record Execution**
+
+Use the existing agent execution and audit logging infrastructure.
+
+---
+
+### 9. Tool Gateway & Permissions
+
+Bakery Agent must use the existing shared tool gateway.
+
+Identify and reuse relevant authorized tools for:
+
+- Product retrieval.
+- Inventory retrieval.
+- Recipe/BOM retrieval.
+- UoM conversion.
+- Purchase history.
+- Supplier information.
+- POS sales analysis.
+- Reporting.
+- Cost calculations.
+- Existing notifications, where relevant.
+
+Do not create duplicate tools for functionality already supported by the shared gateway.
+
+Each tool must enforce:
+
+- Authenticated user identity.
+- Organization-level access.
+- Business-level access.
+- Category-level access.
+- Branch-level access, where supported.
+- Role-based permissions.
+- Input validation.
+- Output validation.
+- Audit logging.
+
+Bakery Agent must never access another organization's records.
+
+It must not use a general unrestricted database query to bypass the shared tool gateway.
+
+### 10. Agent Configuration & Versioning
+
+Register AGT-018 using the existing agent configuration framework.
+
+Configure:
+
+- Agent ID.
+- Agent name.
+- Category ID.
+- Agent description.
+- Supported capabilities.
+- Agent instructions/system prompt.
+- Authorized tools.
+- Permission requirements.
+- Execution settings.
+- Supported model/provider configuration.
+- Version.
+- Activation status.
+
+Use the existing versioning mechanism.
+
+Do not overwrite or change configurations belonging to other agents.
+
+Do not modify global AI provider settings.
+
+Do not change the active model configuration of Cafe, Restaurant, Fast Food, or any other agent.
+
+Any new configuration must be isolated to AGT-018.
+
+### 11. User Interface Integration
+
+First inspect whether the existing application already provides a common AI assistant interface or category-specific agent selection mechanism.
+
+If Bakery Agent can be registered and used through existing UI components without changing shared UI files, use that approach.
+
+Only modify a page or section if it is explicitly required and included in the approved Step 16 allowlist.
+
+Any UI integration must:
+
+- Clearly identify Bakery & Pastry Agent.
+- Display the correct agent identity.
+- Respect existing organization and category selection.
+- Use the existing assistant interface.
+- Show loading and execution states.
+- Display tool or data errors appropriately.
+- Preserve existing navigation and layout.
+
+Do not redesign the global dashboard or agent interface.
+
+Do not add unnecessary sidebar pages.
+
+Do not create a separate Bakery dashboard.
+
+Do not modify other agents' UI.
+
+If shared UI changes are essential, request approval before making them.
+
+### 12. Database & Collections
+
+Inspect existing database structures before implementing.
+
+Potentially relevant existing entities may include:
+
+- Agent Registry.
+- Agent Versions.
+- Agent Configurations.
+- Agent Tools.
+- Agent Execution Logs.
+- Organizations.
+- Businesses.
+- Business Categories.
+- Products.
+- Inventory.
+- UoM.
+- Recipes/BOM.
+- Purchases.
+- Suppliers.
+- Sales.
+
+These are logical references only.
+
+Do not create new collections or tables just because their names appear here.
+
+Reuse existing database entities.
+
+If a new AGT-018-specific configuration record is required, add it through the existing registry/configuration architecture.
+
+Only create a new collection/table if:
+
+1. A genuine requirement exists.
+2. No existing entity can support it.
+3. The new entity is directly related to AGT-018.
+4. The change is included in the approved target allowlist.
+
+Do not modify unrelated database entities.
+
+### 13. Error Handling & Data Integrity
+
+Implement safe handling for:
+
+- Missing recipes.
+- Missing ingredient data.
+- Invalid quantities.
+- Incompatible UoM.
+- Missing purchase costs.
+- Insufficient stock.
+- Unavailable sales history.
+- Unsupported business operations.
+- Permission failures.
+- Invalid organization context.
+- Tool gateway errors.
+- AI provider errors.
+- Execution timeouts.
+- Database errors.
+
+The agent must explain limitations clearly.
+
+Never fabricate successful tool execution.
+
+Never claim a database record was created or updated without backend confirmation.
+
+Do not silently substitute estimated values for missing authoritative values.
+
+### 14. Testing & Quality Assurance
+
+Test Bakery Agent independently.
+
+#### A. Agent Identity
+
+- Correct agent ID.
+- Correct agent name.
+- Correct category mapping.
+- Correct version.
+- Correct configuration.
+- Correct activation status.
+
+#### B. Category Authorization
+
+- Bakery business can access AGT-018 when authorized.
+- Unauthorized categories cannot access AGT-018.
+- Organization isolation works.
+- Branch restrictions work where supported.
+- Unauthorized tools are rejected.
+
+#### C. Bakery Business Capabilities
+
+Test:
+
+- Bakery product retrieval.
+- Recipe retrieval.
+- Ingredient calculations.
+- UoM conversion.
+- Production quantity estimation.
+- Ingredient availability analysis.
+- Recipe costing.
+- Product profitability analysis.
+- Waste analysis using available records.
+- Sales analysis.
+- Demand recommendations.
+- Supplier and purchasing insights.
+
+Use controlled test fixtures or existing test environments.
+
+Do not create fake production records.
+
+#### D. Calculation Accuracy
+
+Verify:
+
+- Ingredient quantity calculations.
+- Recipe cost.
+- Batch cost.
+- Cost per unit.
+- Gross profit.
+- Gross profit margin.
+- UoM conversion.
+- Missing-value handling.
+- Decimal precision.
+
+Compare agent explanations against deterministic backend calculation results.
+
+#### E. Existing Functionality Protection
+
+Verify that the implementation has not changed:
+
+- Cafe Agent.
+- Restaurant Agent.
+- Existing POS.
+- Inventory.
+- Purchases.
+- Products.
+- UoM.
+- Recipes/BOM.
+- Suppliers.
+- Customers.
+- Authentication.
+- Other category agents.
+
+Run relevant regression tests without modifying unrelated implementation files.
+
+#### F. Scope Verification
+
+Inspect the complete Git diff.
+
+Confirm:
+
+- Every modified file is on the approved allowlist.
+- Every new file is directly required for AGT-018.
+- Every modified database entity is approved.
+- No unrelated UI page was changed.
+- No global styling was changed.
+- No unrelated workflow was changed.
+- No other agent configuration was modified.
+
+If any unexpected modification exists, investigate and correct it before declaring completion.
+
+### 15. Deliverables
+
+At the end of Step 16, provide a factual implementation report.
+
+Include:
+
+1. Bakery Agent registration status.
+2. Agent identity and category mapping.
+3. Agent contract and configuration.
+4. Existing runtime integration.
+5. Authorized tool integrations.
+6. Bakery-specific capabilities implemented.
+7. Calculations implemented and verified.
+8. Database entities reused.
+9. New files created.
+10. Existing files modified.
+11. Database migrations, if any.
+12. Permission and tenant-isolation results.
+13. Agent execution logs verification.
+14. Tests executed and actual results.
+15. Build status.
+16. Git diff and target-scope verification.
+17. Any blocked or incomplete functionality.
+
+Clearly separate:
+
+- Completed.
+- Partially completed.
+- Not implemented.
+- Blocked by missing infrastructure.
+- Requires approval.
+
+Do not report planned features as completed features.
+
+---
+
+### 16. Instructions — Strict Execution Boundaries
+
+Follow these instructions throughout Step 16:
+
+1. Implement Bakery Agent (AGT-018) only.
+2. Do not implement Fast Food Agent (AGT-020).
+3. Do not implement any remaining category agent.
+4. Do not modify Cafe Agent or Restaurant Agent.
+5. Do not create a new AI runtime or shared infrastructure.
+6. Do not duplicate existing database collections or services.
+7. Do not modify unrelated pages, components, layouts, routes, or workflows.
+8. Do not modify files outside the approved target allowlist.
+9. Do not modify collections/tables outside the approved target allowlist.
+10. Do not perform unrelated refactoring or code cleanup.
+11. Do not introduce unnecessary dependencies.
+12. Do not deploy to production without explicit authorization.
+13. If a shared dependency requires modification, stop and request approval.
+14. Preserve all existing GeFlow AI functionality.
+15. Run relevant tests and inspect the complete Git diff before completion.
+
+**FINAL EXECUTION RULE:**
+
+First inspect the project and prepare the Step 16 Target Modification Allowlist. Then implement Bakery Agent only within that approved scope.
+
+If the required work can be completed without touching unrelated files, proceed.
+
+If any unapproved change becomes necessary, stop and explain the reason instead of silently expanding the scope.
+
+After AGT-018 is implemented, tested, and verified, stop completely.
+
+**Do not automatically start Step 17. Wait for the next instruction.**

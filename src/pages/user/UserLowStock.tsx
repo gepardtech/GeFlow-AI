@@ -136,8 +136,8 @@ const UserLowStock = () => {
           <p className="text-xs sm:text-sm italic text-muted-foreground mt-1 truncate">"Replenish before the shelf runs dry — protect every sale."</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap shrink-0">
-          <Button variant="outline" onClick={load} className="h-9 sm:h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold"><RefreshCw className="h-4 w-4 mr-1.5" /> Sync Levels</Button>
-          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="h-9 sm:h-11 px-3.5 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold"><Layers className="h-4 w-4 mr-1.5" /> Bulk Replenish</Button>
+          <Button variant="outline" onClick={() => load(false)} className="cta-btn-outline h-9 sm:h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold"><RefreshCw className="h-4 w-4 mr-1.5" /> Sync Levels</Button>
+          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="cta-btn h-9 sm:h-11 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs sm:text-sm font-bold border-0"><Layers className="h-4 w-4 mr-1.5" /> Bulk Replenish</Button>
         </div>
       </div>
 
@@ -145,13 +145,13 @@ const UserLowStock = () => {
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6 min-w-0">
         <div className="relative flex-1 min-w-0">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter low stock by name, barcode or SKU..." className="w-full h-11 sm:h-12 pl-11 pr-4 bg-card border border-border/80 rounded-2xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter low stock by name, barcode or SKU..." className="w-full h-11 sm:h-12 pl-11 pr-4 bg-card border border-border/80 rounded-2xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
         </div>
-        <button className="h-11 sm:h-12 px-4 sm:px-5 rounded-2xl bg-card border border-border/80 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-muted transition shrink-0"><Filter className="h-4 w-4" /> Refine Registry</button>
+        <button className="cta-btn-outline h-11 sm:h-12 px-4 sm:px-5 rounded-2xl bg-card border border-border/80 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-muted shrink-0"><Filter className="h-4 w-4" /> Refine Registry</button>
       </div>
 
       {/* Table */}
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-amber animate-enter rounded-2xl overflow-hidden">
         {bizLoading || loading ? (
           <div className="p-12 text-center text-muted-foreground">Loading threshold ledger...</div>
         ) : filtered.length === 0 ? (

@@ -247,7 +247,7 @@ const AdminPlanLimits = () => {
           </table>
         </div>
       ) : (
-        <div className="bg-card border border-border rounded-2xl overflow-x-auto">
+        <div className="premium-card card-glow-indigo overflow-x-auto">
           <table className="w-full text-sm min-w-[760px]">
             <thead>
               <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
@@ -306,11 +306,11 @@ const AdminPlanLimits = () => {
       </div>
 
       {/* Floating save bar */}
-      <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 transition-all ${dirty ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}>
-        <div className="bg-card border border-border shadow-2xl rounded-2xl px-5 py-3 flex items-center gap-6">
+      <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 transition-all z-40 ${dirty ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}>
+        <div className="premium-card card-glow-sky shadow-2xl px-5 py-3 flex items-center gap-6">
           <div className="flex items-center gap-3"><Shield className="h-5 w-5 text-sky-500" /><div><p className="font-bold text-sm">Quota Configuration Lock</p><p className="text-[10px] uppercase tracking-widest text-muted-foreground">Unsaved changes</p></div></div>
           <button onClick={discard} className="text-sm font-bold text-muted-foreground hover:text-foreground">DISCARD</button>
-          <Button onClick={save} disabled={saving} className="bg-sky-400 hover:bg-sky-500 text-white font-bold">
+          <Button onClick={save} disabled={saving} className="cta-btn bg-sky-500 hover:bg-sky-600 text-white font-bold">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="h-4 w-4 mr-2" /> SAVE LIMITS</>}
           </Button>
         </div>

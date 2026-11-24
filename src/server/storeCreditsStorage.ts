@@ -227,26 +227,44 @@ class StoreCreditsStorage {
       outstanding_udhar: initialUdhar,
       available_deposit: initialDeposit,
       balance: initialUdhar,
-      credit_limit: Number(payload.credit_limit) || 1000,
+      credit_limit:
+        payload.credit_limit !== undefined && payload.credit_limit !== null && payload.credit_limit !== ("" as any)
+          ? Number(payload.credit_limit)
+          : 50000,
       notes: payload.notes || "",
       transactions: Array.isArray(payload.transactions) ? payload.transactions : [],
       created_at: now,
       updated_at: now,
     };
 
-    // If an initial deposit was supplied, record a deposit transaction
-    if (initialDeposit > 0 && newRecord.transactions.length === 0) {
-      newRecord.transactions.push({
-        id: `txn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        date: now,
-        type: "deposit_add",
-        amount: initialDeposit,
-        note: "Initial advance store credit deposit",
-        payment_method: "Cash",
-        deposit_balance_after: initialDeposit,
-        udhar_balance_after: initialUdhar,
-        balance_after: initialUdhar,
-      });
+    // If an initial deposit or initial udhar was supplied, record opening transactions
+    if (newRecord.transactions.length === 0) {
+      if (initialDeposit > 0) {
+        newRecord.transactions.push({
+          id: `txn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          date: now,
+          type: "deposit_add",
+          amount: initialDeposit,
+          note: "Initial advance store credit deposit",
+          payment_method: "Cash",
+          deposit_balance_after: initialDeposit,
+          udhar_balance_after: initialUdhar,
+          balance_after: initialUdhar,
+        });
+      }
+      if (initialUdhar > 0) {
+        newRecord.transactions.push({
+          id: `txn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          date: now,
+          type: "udhar_charge",
+          amount: initialUdhar,
+          note: "Opening udhar credit balance",
+          payment_method: "Udhar Credit",
+          deposit_balance_after: initialDeposit,
+          udhar_balance_after: initialUdhar,
+          balance_after: initialUdhar,
+        });
+      }
     }
 
     list.unshift(newRecord);

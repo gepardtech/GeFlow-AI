@@ -67,12 +67,14 @@ import { BulkEditDialog } from "./BulkEditDialog";
 import { useMoney } from "@/lib/currency";
 import { AIConfidenceBadge } from "../AIConfidenceBadge";
 import { getAllowedUomsForIndustry, isUomAllowedForIndustry } from "@/lib/importer/uomCatalog";
+import { ungroupVariableParent } from "@/lib/importer/aiVariantClusteringEngine";
 
 interface StepReviewProps {
   products: NormalizedProduct[];
   categories: ProductCategory[];
   industryType?: string | null;
   onProductsChange: (updated: NormalizedProduct[]) => void;
+  onAutoGroupSimilar?: (currentProducts: NormalizedProduct[]) => Promise<void>;
   onBack: () => void;
   onStartImport: (approvedProducts: NormalizedProduct[]) => void;
 }
@@ -84,6 +86,7 @@ export const StepReview = ({
   categories,
   industryType,
   onProductsChange,
+  onAutoGroupSimilar,
   onBack,
   onStartImport,
 }: StepReviewProps) => {
@@ -92,6 +95,7 @@ export const StepReview = ({
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [search, setSearch] = useState("");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
+  const [isAutoGrouping, setIsAutoGrouping] = useState(false);
 
   // Inspection Drawer, Edit Dialog, Bulk Edit state
   const [inspectingRow, setInspectingRow] = useState<NormalizedProduct | null>(null);
@@ -121,6 +125,26 @@ export const StepReview = ({
   const selectedProducts = useMemo(() => products.filter((p) => p.selected && p.status !== "skipped"), [products]);
   const selectedCount = selectedProducts.length;
   const aiNormalizedCount = useMemo(() => products.filter((p) => p.ai_normalized).length, [products]);
+  const variableParentCount = useMemo(
+    () =>
+      products.filter(
+        (p) =>
+          p.canonical.product_type === "variable" ||
+          p.canonical.product_type === "parent" ||
+          Boolean(p.canonical.metadata_json?.__aiGroupedParent)
+      ).length,
+    [products]
+  );
+  const variationRowCount = useMemo(
+    () =>
+      products.filter(
+        (p) =>
+          p.canonical.product_type === "variation" ||
+          p.canonical.product_type === "variant" ||
+          Boolean(p.canonical.parent_sku || p.canonical.parent_name)
+      ).length,
+    [products]
+  );
 
   // Filtered rows
   const displayedRows = useMemo(() => {
@@ -582,6 +606,26 @@ export const StepReview = ({
             </DropdownMenuContent>
           </DropdownMenu>
 
+          {onAutoGroupSimilar && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isAutoGrouping || products.length < 2}
+              onClick={async () => {
+                setIsAutoGrouping(true);
+                try {
+                  await onAutoGroupSimilar(products);
+                } finally {
+                  setIsAutoGrouping(false);
+                }
+              }}
+              className="h-9 text-xs rounded-xl font-semibold gap-1.5 border-purple-500/30 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              {isAutoGrouping ? "Grouping..." : "Auto-Group Similar"}
+            </Button>
+          )}
+
           <Button
             variant="outline"
             size="sm"
@@ -614,6 +658,22 @@ export const StepReview = ({
           )}
         </div>
       </div>
+
+      {/* AI Variable Grouping Banner */}
+      {variableParentCount > 0 && (
+        <div className="p-3 rounded-2xl bg-purple-500/5 border border-purple-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300">
+            <Layers className="w-4 h-4 text-purple-500 shrink-0" />
+            <span>
+              <strong>{variableParentCount}</strong> Variable Product parent(s) organizing{" "}
+              <strong>{variationRowCount}</strong> variation row(s) — only parent listings will be created in Inventory.
+            </span>
+          </div>
+          <span className="text-[11px] text-muted-foreground">
+            Use "Ungroup" on any AI-arranged parent row to split back into separate items.
+          </span>
+        </div>
+      )}
 
       {/* Main Review Table (Desktop View) */}
       <div className="hidden sm:block bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
@@ -693,6 +753,28 @@ export const StepReview = ({
                             <span className="font-bold text-foreground text-xs">
                               {p.canonical.name}
                             </span>
+                            {(p.canonical.product_type === "variable" || p.canonical.product_type === "parent") && (
+                              <>
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/25">
+                                  Variable Parent
+                                </span>
+                                {p.canonical.metadata_json?.__aiGroupedParent && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onProductsChange(ungroupVariableParent(products, p.id))}
+                                    className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-muted hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 border border-border transition-colors"
+                                    title="Split this AI-grouped variable product back into separate products"
+                                  >
+                                    Ungroup
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            {(p.canonical.parent_sku || p.canonical.parent_name || p.canonical.product_type === "variation" || p.canonical.product_type === "variant") && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/25">
+                                ↳ Variation{p.canonical.variation_name ? `: ${p.canonical.variation_name}` : ""} ({p.canonical.parent_sku || p.canonical.parent_name || "No Parent"})
+                              </span>
+                            )}
                             {hasNameDiff && (
                               <Popover>
                                 <PopoverTrigger asChild>

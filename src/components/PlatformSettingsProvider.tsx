@@ -93,14 +93,23 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
 
   useEffect(() => {
     let active = true;
+    let lastCurrency = String(getCachedSettings()?.base_currency || "USD").toUpperCase();
+    let lastSnapshot = "";
+    try {
+      const initial = getCachedSettings();
+      if (initial) lastSnapshot = JSON.stringify(initial);
+    } catch {
+      /* ignore */
+    }
 
     const load = async () => {
       try {
+        const bust = Date.now();
         const [admRes, platRes, pubRes, genRes] = await Promise.allSettled([
-          fetch("/api/admin/settings").then((r) => r.json()).catch(() => null),
+          fetch(`/api/admin/settings?_t=${bust}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null),
           supabase.from("platform_settings").select("*").limit(1).maybeSingle().catch(() => null),
           supabase.from("public_settings").select("*").limit(1).maybeSingle().catch(() => null),
-          fetch("/api/settings/general").then((r) => r.json()).catch(() => null),
+          fetch(`/api/settings/general?_t=${bust}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null),
         ]);
 
         let combined: PlatformSettings = getCachedSettings() || {};
@@ -132,15 +141,34 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
         if (!combined.parent_company) {
           combined.parent_company = "Gepard Techs";
         }
+        if (combined.base_currency) {
+          combined.base_currency = String(combined.base_currency).trim().toUpperCase();
+        }
 
         if (active && Object.keys(combined).length > 0) {
+          let nextSnapshot = "";
           try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(combined));
+            nextSnapshot = JSON.stringify(combined);
           } catch {
-            /* ignore cache write error */
+            /* ignore */
           }
-          setSettings(combined);
-          applyPlatformSettings(combined);
+
+          if (!nextSnapshot || nextSnapshot !== lastSnapshot) {
+            lastSnapshot = nextSnapshot;
+            try {
+              localStorage.setItem(CACHE_KEY, nextSnapshot);
+            } catch {
+              /* ignore cache write error */
+            }
+            setSettings(combined);
+            applyPlatformSettings(combined);
+
+            const nextCurrency = String(combined.base_currency || "USD").toUpperCase();
+            if (nextCurrency !== lastCurrency) {
+              lastCurrency = nextCurrency;
+              window.dispatchEvent(new CustomEvent("geflow:currency-changed", { detail: { currency: nextCurrency } }));
+            }
+          }
         }
       } catch (err) {
         console.warn("Public settings load note:", err);
@@ -155,12 +183,21 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
       if (e.detail && typeof e.detail === "object") {
         setSettings((prev) => {
           const next = { ...(prev || {}), ...e.detail };
+          if (next.base_currency) {
+            next.base_currency = String(next.base_currency).trim().toUpperCase();
+          }
           try {
-            localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+            const raw = JSON.stringify(next);
+            lastSnapshot = raw;
+            localStorage.setItem(CACHE_KEY, raw);
           } catch {
             /* ignore cache write error */
           }
           applyPlatformSettings(next);
+          const nextCurrency = String(next.base_currency || "USD").toUpperCase();
+          if (nextCurrency !== lastCurrency) {
+            lastCurrency = nextCurrency;
+          }
           return next;
         });
       }
@@ -171,14 +208,37 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
       if (e.key === CACHE_KEY && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue);
+          lastSnapshot = e.newValue;
           setSettings(parsed);
           applyPlatformSettings(parsed);
+          const nextCurrency = String(parsed?.base_currency || "USD").toUpperCase();
+          if (nextCurrency !== lastCurrency) {
+            lastCurrency = nextCurrency;
+            window.dispatchEvent(new CustomEvent("geflow:currency-changed", { detail: { currency: nextCurrency } }));
+          }
         } catch {
           /* ignore parse error */
         }
       }
     };
     window.addEventListener("storage", onStorage);
+
+    const onFocus = () => {
+      load();
+    };
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        load();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const pollTimer = window.setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        load();
+      }
+    }, 15000);
 
     const ch1 = supabase
       .channel(`platform_settings_global_${Math.random().toString(36).slice(2)}`)
@@ -192,6 +252,9 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
 
     return () => {
       active = false;
+      window.clearInterval(pollTimer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("geflow:settings-updated", onSettingsUpdated);
       window.removeEventListener("storage", onStorage);
       supabase.removeChannel(ch1);

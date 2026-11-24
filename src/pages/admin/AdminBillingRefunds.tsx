@@ -46,9 +46,19 @@ const AdminBillingRefunds = () => {
   // Delete modal state
   const [delTarget, setDelTarget] = useState<Refund | null>(null);
 
+  const getAuthHeaders = async (includeJson = false): Promise<Record<string, string>> => {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    return {
+      ...(includeJson ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/refunds");
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/admin/refunds", { headers });
       const json = await res.json();
       if (json.success && Array.isArray(json.refunds)) {
         setRows(json.refunds as Refund[]);
@@ -94,9 +104,10 @@ const AdminBillingRefunds = () => {
     }
     setBusy(true);
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/admin/refunds", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           amount: Number(addForm.amount) || 0,
           reason: addForm.reason.trim(),
@@ -122,7 +133,8 @@ const AdminBillingRefunds = () => {
     if (!delTarget) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/refunds/${delTarget.id}`, { method: "DELETE" });
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/admin/refunds/${delTarget.id}`, { method: "DELETE", headers });
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to delete refund request");
@@ -141,9 +153,10 @@ const AdminBillingRefunds = () => {
     if (!view) return;
     setBusy(true);
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/admin/refunds/update-status", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           refundId: view.id,
           status,
@@ -175,12 +188,12 @@ const AdminBillingRefunds = () => {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search refund queue..."
             className="h-11 w-full pl-11 pr-4 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
         </div>
-        <Button onClick={() => setOpenAdd(true)} className="h-11 px-5 rounded-xl font-bold gap-2 bg-gradient-to-r from-sky-500 to-blue-500 text-white shadow-lg shadow-sky-500/20">
+        <Button onClick={() => setOpenAdd(true)} className="cta-btn h-11 px-5 rounded-xl font-bold gap-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-500/25">
           <Plus className="h-4 w-4" /> Add Refund Request
         </Button>
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden mb-6">
+      <div className="premium-card card-glow-amber rounded-2xl overflow-hidden mb-6">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
@@ -225,11 +238,11 @@ const AdminBillingRefunds = () => {
       </div>
 
       <div className="grid md:grid-cols-2 gap-5">
-        <div className="bg-card border border-border rounded-2xl p-5">
+        <div className="glass-card card-glow-sky rounded-2xl p-5">
           <div className="flex items-center gap-2 mb-2"><MessageSquare className="h-4 w-4 text-sky-500" /><p className="font-bold">System Policy</p></div>
           <p className="text-xs text-muted-foreground leading-relaxed">GeFlow maintains a standard 14-day full refund policy. Requests outside this window require senior administrative approval and must be documented with specific service failure logs.</p>
         </div>
-        <div className="bg-rose-400/5 border border-rose-400/30 rounded-2xl p-5">
+        <div className="glass-card card-glow-rose border-rose-400/30 rounded-2xl p-5">
           <div className="flex items-center gap-2 mb-2"><Shield className="h-4 w-4 text-rose-500" /><p className="font-bold text-rose-500">Automated Flow</p></div>
           <p className="text-xs text-rose-500/80 leading-relaxed">Approving a refund will instantly downgrade the account to the Free tier and revoke access to Premium modules. This change propagates through our cloud synchronization layer within 60 seconds.</p>
         </div>
@@ -274,8 +287,8 @@ const AdminBillingRefunds = () => {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpenAdd(false)}>Cancel</Button>
-            <Button onClick={submitCreate} disabled={busy}>
+            <Button variant="outline" onClick={() => setOpenAdd(false)} className="cta-btn-outline">Cancel</Button>
+            <Button onClick={submitCreate} disabled={busy} className="cta-btn bg-sky-500 hover:bg-sky-600 text-white">
               {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />} Create Ticket
             </Button>
           </DialogFooter>
@@ -317,11 +330,11 @@ const AdminBillingRefunds = () => {
               {view.status === "pending" ? (
                 <div className="flex gap-2">
                   <button onClick={() => updateStatus("approved")} disabled={busy}
-                    className="flex-1 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm">
+                    className="cta-btn flex-1 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm">
                     {busy ? <Loader2 className="h-4 w-4 animate-spin mx-auto" /> : "Approve Refund"}
                   </button>
                   <button onClick={() => updateStatus("denied")} disabled={busy}
-                    className="flex-1 h-10 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm">
+                    className="cta-btn flex-1 h-10 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm">
                     {busy ? <Loader2 className="h-4 w-4 animate-spin mx-auto" /> : "Deny Request"}
                   </button>
                 </div>

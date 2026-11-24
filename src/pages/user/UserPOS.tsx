@@ -50,6 +50,7 @@ import {
 } from "@/lib/businessSync";
 import { recordStockMovement } from "@/lib/stockMovementService";
 import { parseProductUOM, computeProductStock } from "@/lib/uomRegistry";
+import { triggerStockAlertIfNeeded } from "@/lib/stockAlertService";
 import { COUNTRIES, detectDefaultCountry } from "@/lib/countries";
 import { generateProfessionalReceiptNo } from "@/lib/receiptUtils";
 
@@ -104,6 +105,7 @@ const UserPOS = () => {
   const [search, setSearch] = useState("");
   const [scanMode, setScanMode] = useState(false);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({});
   const [discountPct, setDiscountPct] = useState("0");
   const [payMethod, setPayMethod] = useState<string>("cash");
   const [cashGiven, setCashGiven] = useState("");
@@ -236,11 +238,11 @@ const UserPOS = () => {
     [categories]
   );
 
-  // Load POS settings reactively so any changes from Settings apply immediately
+  // Load POS settings reactively per business (never fall back to global when active.id is known)
   const [posConfig, setPosConfig] = useState<any>(() => {
     try {
       const key = active?.id ? `geflow_settings_${active.id}` : "geflow_settings_global";
-      const saved = localStorage.getItem(key) || localStorage.getItem("geflow_settings_global");
+      const saved = active?.id ? localStorage.getItem(key) : localStorage.getItem("geflow_settings_global");
       return saved ? JSON.parse(saved) : {};
     } catch {
       return {};
@@ -250,9 +252,11 @@ const UserPOS = () => {
   const reloadSettings = useCallback(async () => {
     try {
       const key = active?.id ? `geflow_settings_${active.id}` : "geflow_settings_global";
-      const saved = localStorage.getItem(key) || localStorage.getItem("geflow_settings_global");
+      const saved = active?.id ? localStorage.getItem(key) : localStorage.getItem("geflow_settings_global");
       if (saved) {
         setPosConfig(JSON.parse(saved));
+      } else {
+        setPosConfig({});
       }
 
       // Sync settings from server if active business is set (keeps employee and owner POS in 100% sync)
@@ -316,15 +320,29 @@ const UserPOS = () => {
     }
   });
 
+  const prevPosBizIdRef = useRef<string | null>(active?.id || null);
+
   useEffect(() => {
-    if (!active?.id) return;
+    if (!active?.id) {
+      setPosTaxOverridden(null);
+      return;
+    }
+    if (prevPosBizIdRef.current && prevPosBizIdRef.current !== active.id) {
+      // Clear previous store's cart/buyer/tender state when switching businesses
+      setCart([]);
+      setSelectedBuyer(null);
+      setCustomerName("");
+      setCustomerPhone("");
+      setCustomerNote("");
+      setDiscountPct("0");
+      setCashGiven("");
+    }
+    prevPosBizIdRef.current = active.id;
     try {
       const saved = localStorage.getItem(`geflow_pos_tax_active_${active.id}`);
-      if (saved !== null) {
-        setPosTaxOverridden(saved === "true");
-      }
+      setPosTaxOverridden(saved !== null ? saved === "true" : null);
     } catch {
-      /* ignore */
+      setPosTaxOverridden(null);
     }
   }, [active?.id]);
 
@@ -530,14 +548,27 @@ const UserPOS = () => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return products;
-    return products.filter((p) =>
-      p.name.toLowerCase().includes(q) ||
-      (p.internal_sku ?? "").toLowerCase().includes(q) ||
-      (p.barcode ?? "").toLowerCase().includes(q) ||
-      (p.description ?? "").toLowerCase().includes(q) ||
-      catName(p.category_id).toLowerCase().includes(q),
-    );
-  }, [products, search, catName]);
+    return products.filter((p) => {
+      if (
+        p.name.toLowerCase().includes(q) ||
+        (p.internal_sku ?? "").toLowerCase().includes(q) ||
+        (p.barcode ?? "").toLowerCase().includes(q) ||
+        (p.description ?? "").toLowerCase().includes(q) ||
+        catName(p.category_id).toLowerCase().includes(q)
+      ) {
+        return true;
+      }
+      const vConfig = variationsMap[p.id] || getProductVariations(p);
+      if (vConfig?.variants?.some((v) =>
+        v.name.toLowerCase().includes(q) ||
+        (v.sku ?? "").toLowerCase().includes(q) ||
+        (v.barcode ?? "").toLowerCase().includes(q)
+      )) {
+        return true;
+      }
+      return false;
+    });
+  }, [products, search, catName, variationsMap, getProductVariations]);
 
   const addToCart = async (p: POSProduct) => {
     // If product is variable, measured, or has custom modifiers or created variants, open POSVariantSelectionModal
@@ -781,7 +812,23 @@ const UserPOS = () => {
     }
   };
 
+  const isMeasuredLine = useCallback((l: CartLine) => {
+    if (l.measuredQuantity && l.measuredQuantity > 0) return true;
+    const uomCombined = [l.uom, l.base_unit, l.displayUnitLabel].filter(Boolean).join(" ");
+    return /\b(kg|g|gram|grams|l|liter|litre|liters|litres|ml|lb|oz|meter|meters|m|cm|ft|yard)\b/i.test(uomCombined);
+  }, []);
+
+  const clearQtyDraft = useCallback((lineId: string) => {
+    setQtyDrafts((prev) => {
+      if (!(lineId in prev)) return prev;
+      const next = { ...prev };
+      delete next[lineId];
+      return next;
+    });
+  }, []);
+
   const changeQty = (lineId: string, delta: number) => {
+    clearQtyDraft(lineId);
     setCart((prev) =>
       prev.flatMap((l) => {
         if (l.lineId !== lineId) return [l];
@@ -802,9 +849,71 @@ const UserPOS = () => {
     );
   };
 
-  const removeLine = (lineId: string) => setCart((prev) => prev.filter((l) => l.lineId !== lineId));
+  const setLineQty = useCallback((lineId: string, rawVal: string) => {
+    clearQtyDraft(lineId);
+    const trimmed = String(rawVal ?? "").trim();
+    if (!trimmed) {
+      return;
+    }
+
+    const parsed = Number(trimmed);
+    const targetLine = cart.find((l) => l.lineId === lineId);
+    if (!targetLine) return;
+
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      toast({
+        title: "Invalid quantity",
+        description: "Please enter a quantity greater than 0.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const measured = isMeasuredLine(targetLine);
+    const normalizedQty = measured ? Math.round(parsed * 1000) / 1000 : Math.round(parsed);
+    if (normalizedQty <= 0) {
+      toast({
+        title: "Invalid quantity",
+        description: "Please enter a valid positive quantity.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const stockInfo = computeProductStock(
+      targetLine.stock_units,
+      targetLine.name,
+      targetLine.description,
+      targetLine.uom,
+      targetLine.units_per_uom,
+      targetLine.base_unit
+    );
+    const otherLinesBaseUnits = cart
+      .filter((other) => other.id === targetLine.id && other.lineId !== lineId)
+      .reduce((sum, other) => sum + other.qty * other.stockUnitsDeducted, 0);
+    const requestedBaseUnits = normalizedQty * targetLine.stockUnitsDeducted;
+
+    if (otherLinesBaseUnits + requestedBaseUnits > stockInfo.totalSubUnits) {
+      toast({
+        title: "Stock limit reached",
+        description: `Only ${stockInfo.displayText} in stock.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setCart((prev) =>
+      prev.map((l) => (l.lineId === lineId ? { ...l, qty: normalizedQty } : l))
+    );
+  }, [cart, clearQtyDraft, isMeasuredLine, toast]);
+
+  const removeLine = (lineId: string) => {
+    clearQtyDraft(lineId);
+    setCart((prev) => prev.filter((l) => l.lineId !== lineId));
+  };
   const clearCart = () => {
     setCart([]);
+    setQtyDrafts({});
     setDiscountPct("0");
     setCashGiven("");
     setCustomerName("");
@@ -814,17 +923,48 @@ const UserPOS = () => {
     setSelectedBuyer(null);
   };
 
+  const findByCodeOrVariant = (code: string) => {
+    const directHit = products.find(
+      (p) => (p.barcode ?? "").toLowerCase() === code || (p.internal_sku ?? "").toLowerCase() === code
+    );
+    if (directHit) return { product: directHit, variant: null };
+
+    for (const p of products) {
+      const vCfg = variationsMap[p.id] || getProductVariations(p);
+      const matchedVariant = vCfg?.variants?.find(
+        (v) =>
+          (v.barcode ?? "").toLowerCase() === code ||
+          (v.sku ?? "").toLowerCase() === code
+      );
+      if (matchedVariant) {
+        return { product: p, variant: matchedVariant };
+      }
+    }
+    return null;
+  };
+
   const handleSimulateScan = (codeToScan: string) => {
     const code = codeToScan.trim().toLowerCase();
     if (!code) return;
-    const hit = products.find(
-      (p) => (p.barcode ?? "").toLowerCase() === code || (p.internal_sku ?? "").toLowerCase() === code
-    );
+    const hit = findByCodeOrVariant(code);
     if (hit) {
-      addToCart(hit);
+      if (hit.variant) {
+        handleConfirmVariantSelection({
+          product: hit.product,
+          variant: hit.variant,
+          selectedAttributes: hit.variant.attributes || {},
+          selectedModifiers: [],
+          effectivePrice: Number(hit.variant.retail_price) || unitPrice(hit.product),
+          displayName: `${hit.product.name} (${hit.variant.name})`,
+          sku: hit.variant.sku || hit.product.internal_sku || "",
+          quantity: 1,
+        });
+      } else {
+        addToCart(hit.product);
+      }
       toast({
         title: "Barcode Scanned ⚡",
-        description: `${hit.name} (Code: ${hit.barcode || hit.internal_sku}) added to cart`,
+        description: `${hit.product.name}${hit.variant ? ` — ${hit.variant.name}` : ""} (Code: ${hit.variant?.barcode || hit.variant?.sku || hit.product.barcode || hit.product.internal_sku}) added to cart`,
       });
     } else {
       toast({
@@ -840,16 +980,37 @@ const UserPOS = () => {
     if (e.key !== "Enter" || !scanMode) return;
     const code = search.trim().toLowerCase();
     if (!code) return;
-    const hit = products.find((p) => (p.barcode ?? "").toLowerCase() === code || (p.internal_sku ?? "").toLowerCase() === code);
-    if (hit) { addToCart(hit); setSearch(""); }
-    else toast({ title: "No match", description: `No product for "${search}"`, variant: "destructive" });
+    const hit = findByCodeOrVariant(code);
+    if (hit) {
+      if (hit.variant) {
+        handleConfirmVariantSelection({
+          product: hit.product,
+          variant: hit.variant,
+          selectedAttributes: hit.variant.attributes || {},
+          selectedModifiers: [],
+          effectivePrice: Number(hit.variant.retail_price) || unitPrice(hit.product),
+          displayName: `${hit.product.name} (${hit.variant.name})`,
+          sku: hit.variant.sku || hit.product.internal_sku || "",
+          quantity: 1,
+        });
+      } else {
+        addToCart(hit.product);
+      }
+      setSearch("");
+    } else {
+      toast({ title: "No match", description: `No product for "${search}"`, variant: "destructive" });
+    }
   };
 
   // Hardware barcode scanner support
   const productsRef = useRef<POSProduct[]>([]);
   const addRef = useRef<(p: POSProduct) => void>(() => {});
+  const findVariantRef = useRef<typeof findByCodeOrVariant>(findByCodeOrVariant);
+  const confirmVariantRef = useRef<typeof handleConfirmVariantSelection>(handleConfirmVariantSelection);
   productsRef.current = products;
   addRef.current = addToCart;
+  findVariantRef.current = findByCodeOrVariant;
+  confirmVariantRef.current = handleConfirmVariantSelection;
 
   useEffect(() => {
     let buffer = "";
@@ -862,12 +1023,23 @@ const UserPOS = () => {
         const code = buffer.trim().toLowerCase();
         buffer = "";
         if (code.length < 3) return;
-        const hit = productsRef.current.find(
-          (p) => (p.barcode ?? "").toLowerCase() === code || (p.internal_sku ?? "").toLowerCase() === code,
-        );
+        const hit = findVariantRef.current(code);
         if (hit) {
           e.preventDefault();
-          addRef.current(hit);
+          if (hit.variant) {
+            confirmVariantRef.current({
+              product: hit.product,
+              variant: hit.variant,
+              selectedAttributes: hit.variant.attributes || {},
+              selectedModifiers: [],
+              effectivePrice: Number(hit.variant.retail_price) || Number(hit.product.discount_price ?? hit.product.retail_price),
+              displayName: `${hit.product.name} (${hit.variant.name})`,
+              sku: hit.variant.sku || hit.product.internal_sku || "",
+              quantity: 1,
+            });
+          } else {
+            addRef.current(hit.product);
+          }
           setSearch("");
         }
         return;
@@ -1100,13 +1272,21 @@ const UserPOS = () => {
       internal_sku: l.internal_sku || null,
     }));
 
-    // Post to unified sync engine
+    // Post to unified sync engine (preserving subtotal, discount, exact tax & business currency)
     const syncRes = await recordSyncedSale(active.id, {
       sale: {
         invoice_no: professionalReceiptNo,
         receipt_no: professionalReceiptNo,
         customer_name: selectedBuyer ? `${selectedBuyer.customerName} [${selectedBuyer.buyerId}]` : (customerName.trim() || undefined),
         customer_phone: selectedBuyer?.customerPhone || fullCustomerPhone || undefined,
+        subtotal: taxed,
+        discount: totalDiscount,
+        tax: gst,
+        secondary_tax: secondaryGst,
+        tax_rate: effectiveTaxRate,
+        tax_pricing_mode: taxPricingMode,
+        currency: active.currency,
+        payment_method: finalPayMethodName,
         total: grandTotal,
         profit,
         status: "completed",
@@ -1239,6 +1419,29 @@ const UserPOS = () => {
         if (updatedDesc.includes("[BASE_QTY:")) {
           updatedDesc = updatedDesc.replace(/\[BASE_QTY:\s*[^\]]+\]/i, `[BASE_QTY: ${newBaseStock}]`);
         }
+        // Keep embedded [VARIATIONS_DATA] variant stock synchronized with sold quantities
+        const vConfig = variationsMap[pid] || getProductVariations(p);
+        if (vConfig && Array.isArray(vConfig.variants) && updatedDesc.includes("[VARIATIONS_DATA:")) {
+          const soldVariantQtyById: Record<string, number> = {};
+          for (const cl of cart) {
+            if (cl.id === pid && cl.variantId) {
+              soldVariantQtyById[cl.variantId] = (soldVariantQtyById[cl.variantId] || 0) + cl.qty;
+            }
+          }
+          if (Object.keys(soldVariantQtyById).length > 0) {
+            const updatedVConfig = {
+              ...vConfig,
+              variants: vConfig.variants.map((v) =>
+                soldVariantQtyById[v.id]
+                  ? { ...v, stock_units: Math.max(0, Math.round((v.stock_units || 0) - soldVariantQtyById[v.id])) }
+                  : v
+              ),
+              updated_at: new Date().toISOString(),
+            };
+            const cleanNoVar = updatedDesc.replace(/\[VARIATIONS_DATA:\s*[^\]]+\]/gi, "").trim();
+            updatedDesc = `${cleanNoVar}\n[VARIATIONS_DATA: ${encodeURIComponent(JSON.stringify(updatedVConfig))}]`;
+          }
+        }
         updatePayload.description = updatedDesc;
       }
 
@@ -1258,6 +1461,33 @@ const UserPOS = () => {
         });
       } catch {
         /* ignore supabase errors */
+      }
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("geflow:stock-updated", {
+            detail: { businessId: active.id, productId: pid, newStock: newBaseStock },
+          })
+        );
+      }
+
+      const alertRes = await triggerStockAlertIfNeeded({
+        businessId: active.id,
+        productId: pid,
+        productName: p.name,
+        prevStock: stockInfo.totalSubUnits,
+        nextStock: newBaseStock,
+        minStockAlert: p.min_stock_alert,
+        uomLabel: stockInfo.subUnitName?.toLowerCase() || "unit",
+        source: "pos_sale",
+        userId,
+      });
+      if (alertRes.triggered && alertRes.evaluation.alertType === "zero_stock") {
+        toast({
+          title: alertRes.evaluation.title || `🚨 Zero Stock Alarm: ${p.name}`,
+          description: alertRes.evaluation.description,
+          variant: "destructive",
+        });
       }
     }
 
@@ -1415,7 +1645,7 @@ const UserPOS = () => {
         {/* Product selection */}
         <div className="flex-1 min-w-0 w-full flex flex-col">
           {/* Search / Scan / Image bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-card border border-border rounded-2xl p-2 mb-3 sm:mb-4 min-w-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 glass-card card-glow-sky p-2 mb-3 sm:mb-4 min-w-0">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
@@ -1431,7 +1661,7 @@ const UserPOS = () => {
                 type="button"
                 onClick={() => setScanMode((v) => !v)}
                 className={`h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-xs font-bold tracking-wider inline-flex items-center justify-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                  scanMode ? "bg-sky-500 text-white shadow-xs" : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                  scanMode ? "cta-btn bg-sky-500 text-white border-0 shadow-xs" : "cta-btn-outline bg-muted/60 text-foreground border border-border/60"
                 }`}
               >
                 <ScanLine className="h-3.5 w-3.5" /> SCAN
@@ -1439,7 +1669,7 @@ const UserPOS = () => {
               <button
                 type="button"
                 onClick={() => navigate("/dashboard/returns")}
-                className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-xs font-bold tracking-wider inline-flex items-center justify-center gap-1.5 bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted transition-all shrink-0 cursor-pointer"
+                className="cta-btn-outline h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-xs font-bold tracking-wider inline-flex items-center justify-center gap-1.5 bg-muted/60 text-foreground border border-border/60 transition-all shrink-0 cursor-pointer"
                 title="Process Customer Returns & Refunds"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> RETURNS
@@ -1449,7 +1679,7 @@ const UserPOS = () => {
 
           {/* Barcode Testing / Hardware Scanner Assist */}
           {scanMode && (
-            <div className="bg-sky-500/10 border border-sky-500/25 rounded-2xl p-3 mb-4 text-xs">
+            <div className="premium-card card-glow-sky bg-sky-500/10 border-sky-500/25 p-3 mb-4 text-xs">
               <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
                 <div className="flex items-center gap-2">
                   <Barcode className="h-4 w-4 text-sky-500 shrink-0" />
@@ -1500,11 +1730,11 @@ const UserPOS = () => {
                 ))}
               </div>
             ) : !active ? (
-              <div className="bg-card border border-border rounded-2xl p-8 sm:p-12 text-center">
-                <Package className="h-8 w-8 mx-auto text-muted-foreground mb-3" />
+              <div className="premium-card card-glow-sky p-8 sm:p-12 text-center">
+                <Package className="h-8 w-8 mx-auto text-sky-500 mb-3" />
                 <p className="font-bold">No business selected</p>
                 <p className="text-sm text-muted-foreground mt-1">Create or select a business to start selling.</p>
-                <Button onClick={() => navigate("/dashboard/businesses")} className="mt-4">Go to Businesses</Button>
+                <Button onClick={() => navigate("/dashboard/businesses")} className="cta-btn mt-4 bg-gradient-to-r from-sky-500 to-blue-600 text-white border-0">Go to Businesses</Button>
               </div>
             ) : filtered.length === 0 ? (
               <div className="bg-card border border-border rounded-2xl p-8 sm:p-12 text-center">
@@ -1543,13 +1773,13 @@ const UserPOS = () => {
                     <div
                       key={p.id}
                       onClick={() => addToCart(p)}
-                      className={`text-left bg-card border border-border/80 rounded-2xl p-4 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-sky-500/10 hover:border-sky-400/40 cursor-pointer flex flex-col justify-between min-w-0 overflow-hidden relative group ${
+                      className={`text-left premium-card card-glow-sky p-4 cursor-pointer flex flex-col justify-between min-w-0 overflow-hidden relative group ${
                         out ? "opacity-60 pointer-events-none" : ""
                       }`}
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2 mb-3">
-                          <div className="h-9 w-9 rounded-xl bg-sky-400/15 text-sky-500 flex items-center justify-center shrink-0">
+                          <div className="h-9 w-9 rounded-xl bg-sky-400/15 text-sky-500 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                             {parsed.isLiquidVolume ? (
                               <Droplets className="h-4 w-4 sm:h-5 sm:w-5" />
                             ) : parsed.isPharmaPack ? (
@@ -1619,7 +1849,7 @@ const UserPOS = () => {
                                 e.stopPropagation();
                                 addToCart(p);
                               }}
-                              className="h-8 px-2.5 rounded-xl bg-purple-500/10 hover:bg-purple-500 hover:text-white text-purple-600 dark:text-purple-400 text-[10px] font-bold tracking-wide border border-purple-500/25 transition flex items-center gap-1.5 shrink-0 z-10 shadow-2xs group/btn"
+                              className="cta-btn-outline h-8 px-2.5 rounded-xl bg-purple-500/10 hover:bg-purple-500 hover:text-white text-purple-600 dark:text-purple-400 text-[10px] font-bold tracking-wide border border-purple-500/25 flex items-center gap-1.5 shrink-0 z-10 shadow-2xs group/btn cursor-pointer"
                               title="Choose variety (Size, Flavor, etc.)"
                             >
                               <Layers className="w-3 h-3 text-purple-500 group-hover/btn:text-white transition-colors" />
@@ -1629,7 +1859,7 @@ const UserPOS = () => {
                             <button
                               type="button"
                               onClick={(e) => openUOMCalculatorForProduct(p, e)}
-                              className="h-8 px-2.5 rounded-xl bg-sky-500/10 hover:bg-sky-500 hover:text-white text-sky-600 dark:text-sky-400 text-[10px] font-bold tracking-wide border border-sky-500/25 transition flex items-center gap-1.5 shrink-0 z-10 shadow-2xs group/btn"
+                              className="cta-btn-outline h-8 px-2.5 rounded-xl bg-sky-500/10 hover:bg-sky-500 hover:text-white text-sky-600 dark:text-sky-400 text-[10px] font-bold tracking-wide border border-sky-500/25 flex items-center gap-1.5 shrink-0 z-10 shadow-2xs group/btn cursor-pointer"
                               title="Calculate fractional dose or sub-unit (e.g. 1 Tablet, Strip, 0.5kg, 250ml)"
                             >
                               <Sparkles className="w-3 h-3 text-sky-500 group-hover/btn:text-white transition-colors" />
@@ -1647,7 +1877,7 @@ const UserPOS = () => {
         </div>
 
         {/* Cart panel */}
-        <div className="w-full xl:w-[400px] 2xl:w-[440px] flex-shrink-0 bg-card border border-border rounded-2xl flex flex-col overflow-hidden shadow-xl min-w-0 xl:sticky xl:top-4 h-auto xl:h-[calc(100vh-5.5rem)] max-h-[calc(100dvh-5rem)] mb-16 xl:mb-0">
+        <div className="w-full xl:w-[400px] 2xl:w-[440px] flex-shrink-0 bg-card border border-border rounded-2xl card-glow-indigo flex flex-col overflow-hidden shadow-xl min-w-0 xl:sticky xl:top-4 h-auto xl:h-[calc(100vh-5.5rem)] max-h-[calc(100dvh-5rem)] mb-16 xl:mb-0">
           {/* Header */}
           <div className="flex items-center justify-between p-3.5 border-b border-border flex-shrink-0 bg-card">
             <div className="flex items-center gap-3">
@@ -1930,14 +2160,48 @@ const UserPOS = () => {
                       <div className="flex items-center justify-between pt-1.5 border-t border-border/50 gap-2">
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => changeQty(l.lineId, -1)}
+                            aria-label={`Decrease quantity for ${l.name}`}
                             className="h-6 w-6 rounded-md bg-muted hover:bg-muted/70 flex items-center justify-center cursor-pointer"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
-                          <span className="w-6 text-center text-sm font-bold">{l.qty}</span>
+                          <input
+                            type="number"
+                            min={isMeasuredLine(l) ? "0.01" : "1"}
+                            step={isMeasuredLine(l) ? "any" : "1"}
+                            inputMode={isMeasuredLine(l) ? "decimal" : "numeric"}
+                            aria-label={`Quantity for ${l.name}`}
+                            data-testid={`pos-qty-input-${l.lineId}`}
+                            value={qtyDrafts[l.lineId] ?? String(l.qty)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setQtyDrafts((prev) => ({ ...prev, [l.lineId]: val }));
+                            }}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onBlur={() => {
+                              if (qtyDrafts[l.lineId] !== undefined) {
+                                setLineQty(l.lineId, qtyDrafts[l.lineId]);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                setLineQty(l.lineId, qtyDrafts[l.lineId] ?? String(l.qty));
+                                e.currentTarget.blur();
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                clearQtyDraft(l.lineId);
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            className="w-12 h-6 text-center text-sm font-bold bg-muted/40 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-sky-500/40 px-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
                           <button
+                            type="button"
                             onClick={() => changeQty(l.lineId, 1)}
+                            aria-label={`Increase quantity for ${l.name}`}
                             className="h-6 w-6 rounded-md bg-muted hover:bg-muted/70 flex items-center justify-center cursor-pointer"
                           >
                             <Plus className="h-3 w-3" />
@@ -1973,7 +2237,7 @@ const UserPOS = () => {
                                   setLineDiscount(l.lineId, l.discountType === "fixed" ? (l.discountPct || 0) : (l.discountAmount || 0), nextType);
                                 }}
                                 className="px-1.5 h-6 text-[10px] font-bold rounded bg-muted hover:bg-muted/80"
-                                title="Toggle % or $"
+                                title={`Toggle % or ${symbol}`}
                               >
                                 {l.discountType === "fixed" ? symbol : "%"}
                               </button>
@@ -2545,7 +2809,7 @@ const UserPOS = () => {
               id="pos-complete-sale-cta"
               onClick={completeTransaction}
               disabled={cart.length === 0 || processing}
-              className="w-full h-12 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-sm disabled:opacity-40 shadow-lg shadow-sky-500/25 transition-all active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+              className="cta-btn w-full h-12 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 font-extrabold text-sm disabled:opacity-40 shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
             >
               {processing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
               Complete Sale &bull; {fmt(grandTotal)}

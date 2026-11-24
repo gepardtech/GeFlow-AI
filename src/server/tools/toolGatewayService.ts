@@ -27,6 +27,9 @@ import { agentRegistryService } from "../agents/agentRegistryService";
 import { agentVersioningService } from "../agents/agentVersioningService";
 import { organizationAuthService, OrganizationRole } from "../auth/organizationAuthService";
 import { businessDataSyncService } from "../team/businessDataSyncService";
+import { referralStorage } from "../referrals/referralStorage";
+import { referralService } from "../referrals/referralService";
+import { agentConfigurationService } from "../configurations/agentConfigurationService";
 
 const DATA_DIR = path.resolve(process.cwd(), "data");
 const GATEWAY_STORE_FILE = path.join(DATA_DIR, "tool_gateway.json");
@@ -42,6 +45,7 @@ export class ToolGatewayService {
   private approvals: Map<string, ToolApprovalRecord> = new Map();
   private auditLogs: ToolAuditRecord[] = [];
   private rateLimitBuckets: Map<string, { count: number; windowStart: number }> = new Map();
+  private consumedApprovalReplays: Set<string> = new Set();
 
   constructor() {
     this.ensureDataDir();
@@ -530,6 +534,63 @@ export class ToolGatewayService {
       }
     }
 
+    // 7.5 Caller Role Restrictions for Financial & Inventory Write Operations
+    if (tool.operation_type === "write") {
+      if (effectiveRole === "member") {
+        return makeErrorResponse(
+          "ORGANIZATION_ACCESS_DENIED",
+          `Role 'member' is read-only and cannot invoke write tool '${toolId}'.`
+        );
+      }
+      if (toolId === "inventory.stock.adjust" && !["owner", "admin", "manager", "inventory"].includes(effectiveRole)) {
+        return makeErrorResponse(
+          "ORGANIZATION_ACCESS_DENIED",
+          `Role '${effectiveRole}' is not authorized to adjust inventory stock.`
+        );
+      }
+      if (toolId === "pos.sale.create" && !["owner", "admin", "manager", "cashier"].includes(effectiveRole)) {
+        return makeErrorResponse(
+          "ORGANIZATION_ACCESS_DENIED",
+          `Role '${effectiveRole}' is not authorized to create POS sales.`
+        );
+      }
+    }
+
+    // 7.6 Effective Agent Configuration & Org-Level Tool Restriction Check
+    if (tool.module_id !== "system" && context.business_id !== "PLATFORM-REFERRALS" && context.business_id !== "platform_referrals") {
+      try {
+        const snapshot = await agentConfigurationService.resolveEffectiveConfiguration({
+          agentId,
+          businessId: context.business_id,
+          caller: {
+            userId: context.actor_id,
+            email: context.actor_email,
+            isPlatformAdmin: context.is_platform_admin,
+          },
+        });
+        const effCfg = snapshot?.effective_configuration;
+        if (effCfg?.general?.enabled_status === false) {
+          return makeErrorResponse("AGENT_INACTIVE", `Agent '${agentId}' is disabled by effective configuration.`);
+        }
+        const restricted = effCfg?.tools?.restricted_tool_ids || [];
+        if (restricted.includes(toolId)) {
+          return makeErrorResponse(
+            "TOOL_NOT_ALLOWED",
+            `Tool '${toolId}' is explicitly restricted by organization/agent configuration.`
+          );
+        }
+        const allowedCfgTools = effCfg?.tools?.allowed_tool_ids || [];
+        if (allowedCfgTools.length > 0 && !allowedCfgTools.includes(toolId)) {
+          return makeErrorResponse(
+            "TOOL_NOT_ALLOWED",
+            `Tool '${toolId}' is not in the effective allowed tools list for agent '${agentId}'.`
+          );
+        }
+      } catch (_cfgErr) {
+        // Non-category-mapped fallback unit handled by earlier category check
+      }
+    }
+
     // 8. Rate Limiting Check
     const agentRateKey = `agent:${agentId}`;
     const bizRateKey = `biz:${context.business_id}`;
@@ -564,10 +625,29 @@ export class ToolGatewayService {
       return makeErrorResponse("RESOURCE_ACCESS_DENIED", resourceCheck.error || "Resource ownership violation.");
     }
 
-    // 12. Human Approval Check
-    const isApprovedRecord = request.approval_id
-      ? this.approvals.get(request.approval_id)?.status === "approved"
-      : false;
+    // 12. Human Approval Check (scoped to org + tool + agent + expiry + single replay)
+    let isApprovedRecord = false;
+    const reqApprovalId = (request as any).approval_id as string | undefined;
+    if (reqApprovalId && !options?.isPreApproved) {
+      const apprRecord = this.approvals.get(String(reqApprovalId).trim());
+      const validMatch =
+        Boolean(apprRecord) &&
+        apprRecord!.status === "approved" &&
+        apprRecord!.business_id === context.business_id &&
+        apprRecord!.tool_id === toolId &&
+        apprRecord!.agent_id === agentId &&
+        new Date() <= new Date(apprRecord!.expires_at) &&
+        !this.consumedApprovalReplays.has(apprRecord!.id);
+
+      if (!validMatch) {
+        return makeErrorResponse(
+          "APPROVAL_INVALID",
+          "Approval ID is invalid, expired, already consumed, or scoped to a different organization/agent/tool."
+        );
+      }
+      this.consumedApprovalReplays.add(apprRecord!.id);
+      isApprovedRecord = true;
+    }
 
     if (!options?.isPreApproved && !isApprovedRecord && tool.approval_policy.requires_approval) {
       const criteria = tool.approval_policy.approval_criteria;
@@ -707,24 +787,61 @@ export class ToolGatewayService {
     params: Record<string, any>,
     businessId: string
   ): Promise<{ valid: boolean; error?: string }> {
+    if (tool.module_id === "referrals") {
+      return { valid: true };
+    }
     const bizData = businessDataSyncService.getBusinessData(businessId, "manager");
+    const allStores = (businessDataSyncService as any).store?.businesses || (businessDataSyncService as any).units || {};
 
-    // Check productId
+    const checkForeignProduct = (prodId: string): string | null => {
+      const existsLocally = bizData.products.some((p) => p.id === prodId);
+      if (existsLocally) return null;
+      for (const [otherBizId, unit] of Object.entries<any>(allStores)) {
+        if (otherBizId !== businessId && Array.isArray(unit.products)) {
+          if (unit.products.some((p: any) => p.id === prodId)) {
+            return `Product '${prodId}' belongs to another organization. Cross-tenant access denied.`;
+          }
+        }
+      }
+      return null;
+    };
+
+    // Check top-level productId
     if (params.productId) {
-      const cleanProdId = String(params.productId).trim();
-      const product = bizData.products.find((p) => p.id === cleanProdId);
-      if (!product) {
-        // If not found in memory, ensure it doesn't belong to another business
-        const allStores = (businessDataSyncService as any).store?.businesses || (businessDataSyncService as any).units || {};
-        for (const [otherBizId, unit] of Object.entries<any>(allStores)) {
-          if (otherBizId !== businessId && Array.isArray(unit.products)) {
-            const foundInOther = unit.products.some((p: any) => p.id === cleanProdId);
-            if (foundInOther) {
-              return {
-                valid: false,
-                error: `Product '${cleanProdId}' belongs to another organization. Cross-tenant access denied.`,
-              };
-            }
+      const foreignErr = checkForeignProduct(String(params.productId).trim());
+      if (foreignErr) return { valid: false, error: foreignErr };
+    }
+
+    // Check stock adjustment integrity
+    if (tool.tool_id === "inventory.stock.adjust") {
+      const delta = Number(params.deltaQuantity);
+      if (!Number.isFinite(delta) || delta <= 0) {
+        return { valid: false, error: "Invalid stock adjustment: deltaQuantity must be a positive finite number." };
+      }
+    }
+
+    // Check POS sale financial & item ownership integrity
+    if (tool.tool_id === "pos.sale.create") {
+      if (params.sale && Number(params.sale.total) < 0) {
+        return { valid: false, error: "Invalid financial operation: sale total cannot be negative." };
+      }
+      if (Array.isArray(params.items)) {
+        for (const item of params.items) {
+          if (!item || typeof item !== "object") {
+            return { valid: false, error: "Invalid sale line item payload." };
+          }
+          const pid = item.productId || item.product_id || item.id;
+          if (pid) {
+            const foreignErr = checkForeignProduct(String(pid).trim());
+            if (foreignErr) return { valid: false, error: foreignErr };
+          }
+          const qty = Number(item.quantity ?? item.qty ?? 1);
+          if (!Number.isFinite(qty) || qty <= 0) {
+            return { valid: false, error: "Invalid sale quantity: must be greater than zero." };
+          }
+          const price = item.retail_price ?? item.unit_price ?? item.price;
+          if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
+            return { valid: false, error: "Invalid financial price: item price cannot be negative." };
           }
         }
       }
@@ -881,6 +998,188 @@ export class ToolGatewayService {
             low_stock_alerts_count: lowStockCount,
             generated_at: new Date().toISOString(),
           },
+        };
+      }
+
+      case "referrals.application.assess": {
+        const apps = referralStorage.getAllApplications();
+        const filtered = params.applicationId
+          ? apps.filter((a) => a.id === params.applicationId)
+          : params.statusFilter === "pending"
+          ? apps.filter((a) => a.status === "pending")
+          : apps;
+
+        const assessments = await Promise.all(
+          filtered.slice(0, 50).map(async (app) => {
+            const sub = await referralService.resolveUserSubscription(app.userId, { email: app.email });
+            const alerts = referralStorage.getAllRiskAlerts().filter((r) => r.userId === app.userId && r.status !== "dismissed");
+            const recommendation = !sub.isPaidEligible
+              ? "recommend_reject_ineligible_plan"
+              : alerts.some((a) => a.severity === "high" || a.severity === "critical")
+              ? "recommend_hold_risk_review"
+              : "ready_for_human_approval";
+            return {
+              applicationId: app.id,
+              userId: app.userId,
+              email: app.email,
+              currentStatus: app.status,
+              verifiedSubscriptionPlan: sub.plan,
+              verifiedSubscriptionStatus: sub.status,
+              isPlanEligible: sub.isPaidEligible,
+              openRiskAlerts: alerts.length,
+              recommendation,
+              requiresHumanDecision: true,
+            };
+          })
+        );
+        return {
+          totalScanned: filtered.length,
+          assessments,
+          disclaimer: "Advisory assessment only. Final approval/rejection must be executed by a human administrator.",
+        };
+      }
+
+      case "referrals.risk.screen": {
+        const alerts = referralStorage.getAllRiskAlerts();
+        const attributions = referralStorage.getAllAttributions();
+        const withdrawals = referralStorage.getAllWithdrawals();
+        const failedWithdrawalsByUser = new Map<string, number>();
+        for (const w of withdrawals) {
+          if (w.status === "failed") {
+            failedWithdrawalsByUser.set(w.userId, (failedWithdrawalsByUser.get(w.userId) || 0) + 1);
+          }
+        }
+        const repeatFailedUsers = Array.from(failedWithdrawalsByUser.entries())
+          .filter(([, count]) => count >= 2)
+          .map(([userId, failedCount]) => ({ userId, failedCount }));
+
+        const selfRefAlerts = alerts.filter((a) => a.category === "self_referral");
+        const targetAlerts = params.userId ? alerts.filter((a) => a.userId === params.userId || a.relatedUserId === params.userId) : alerts;
+
+        return {
+          scope: params.scope || "all",
+          totalAttributions: attributions.length,
+          openRiskAlertsCount: targetAlerts.filter((a) => a.status === "open" || a.status === "escalated").length,
+          selfReferralAttempts: selfRefAlerts.length,
+          repeatFailedWithdrawalUsers: repeatFailedUsers,
+          findings: targetAlerts.slice(0, 25).map((a) => ({
+            alertId: a.id,
+            userId: a.userId,
+            category: a.category,
+            severity: a.severity,
+            status: a.status,
+            description: a.description,
+          })),
+        };
+      }
+
+      case "referrals.commission.audit": {
+        const config = referralStorage.getActiveConfig();
+        const allTx = referralStorage.getAllCommissionTransactions();
+        const filteredTx = params.userId ? allTx.filter((c) => c.referrerUserId === params.userId) : allTx;
+        const wallets = referralStorage.getAllWallets();
+        const targetWallets = params.userId ? wallets.filter((w) => w.userId === params.userId) : wallets;
+
+        const reconciliations = targetWallets.map((w) => {
+          const rec = referralService.reconcileWallet(w.userId);
+          return {
+            userId: w.userId,
+            matched: rec.matched,
+            discrepancies: rec.discrepancies,
+            availableCents: rec.computed.availableCents,
+            pendingCents: rec.computed.pendingCents,
+          };
+        });
+
+        const nowMs = Date.now();
+        const overduePending = filteredTx.filter(
+          (c) => c.status === "pending" && new Date(c.holdUntil).getTime() <= nowMs
+        );
+        const negativeWallets = reconciliations.filter((r) => r.availableCents < 0);
+
+        return {
+          audit: {
+            configVersion: config.version,
+            transactionsAudited: filteredTx.length,
+            overduePendingReleases: overduePending.length,
+            walletsChecked: reconciliations.length,
+            discrepanciesDetected: reconciliations.filter((r) => !r.matched).length,
+            negativeAvailableWallets: negativeWallets.length,
+            reconciliations: reconciliations.slice(0, 30),
+          },
+          disclaimer: "Read-only financial audit. Agent cannot modify balances or override commission rules.",
+        };
+      }
+
+      case "referrals.withdrawal.screen": {
+        const config = referralStorage.getActiveConfig();
+        const withdrawals = referralStorage.getAllWithdrawals();
+        const target = params.withdrawalId
+          ? withdrawals.filter((w) => w.id === params.withdrawalId)
+          : withdrawals;
+        const openQueue = target.filter((w) =>
+          ["requested", "under_verification", "approved", "processing", "failed"].includes(w.status)
+        );
+        const nowMs = Date.now();
+
+        const queueItems = openQueue.slice(0, 40).map((w) => {
+          const recon = referralService.reconcileWallet(w.userId);
+          const openAlerts = referralStorage
+            .getAllRiskAlerts()
+            .filter((r) => r.userId === w.userId && (r.status === "open" || r.status === "escalated")).length;
+          const slaBreached = new Date(w.expectedProcessingDate).getTime() < nowMs && w.status !== "paid";
+          const withinBounds =
+            w.amountCents >= config.withdrawals.minAmountCents &&
+            w.amountCents <= config.withdrawals.maxAmountCents;
+
+          return {
+            withdrawalId: w.id,
+            userId: w.userId,
+            amountCents: w.amountCents,
+            status: w.status,
+            withinMinMaxBounds: withinBounds,
+            ledgerMatched: recon.matched,
+            openRiskAlerts: openAlerts,
+            uncertainState: Boolean(w.uncertainState),
+            slaDeadline: w.expectedProcessingDate,
+            slaBreached,
+            recommendedAction: w.uncertainState
+              ? "require_manual_reconciliation_proof"
+              : openAlerts > 0
+              ? "hold_and_investigate_risk"
+              : "ready_for_admin_verification",
+          };
+        });
+
+        return {
+          queueReport: {
+            totalActiveQueue: openQueue.length,
+            uncertainCount: queueItems.filter((i) => i.uncertainState).length,
+            slaBreachedCount: queueItems.filter((i) => i.slaBreached).length,
+            items: queueItems,
+          },
+          disclaimer: "Pre-screening only. Agent cannot unilaterally mark payouts as paid.",
+        };
+      }
+
+      case "referrals.escalate.human": {
+        const alert = referralService.createRiskAlert({
+          userId: String(params.userId),
+          category: "unusual_referral_activity",
+          riskScore: params.severity === "critical" ? 95 : params.severity === "high" ? 80 : 55,
+          severity: params.severity || "high",
+          triggeredRule: `agent_escalation:${context.agent_id}`,
+          description: `[${context.agent_id}] Escalation for human review: ${params.summary}`,
+          evidenceReferences: [context.request_id || context.correlation_id || "agent_run"],
+          aiAssessment: `Flagged by operational agent ${context.agent_id} for human administrator verification.`,
+        });
+        alert.status = "escalated";
+        referralStorage.saveRiskAlert(alert);
+        return {
+          alertId: alert.id,
+          status: alert.status,
+          escalatedBy: context.agent_id,
+          userId: alert.userId,
         };
       }
 

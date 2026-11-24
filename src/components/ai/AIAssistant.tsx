@@ -28,16 +28,18 @@ import {
   Clock,
   ChevronRight,
   ChevronLeft,
-  PanelLeftClose,
   PanelLeft,
   ShieldAlert,
+  RefreshCw,
 } from "lucide-react";
 import {
   AIMode,
   AIChatMessage,
   AIChatSession,
+  ResolvedAgentContext,
+  resolveActiveAgentContext,
+  sendAgentAssistantMessage,
   fetchLiveBusinessAnalytics,
-  generateLocalBusinessAnalysis,
   loadStoredAISessions,
   saveStoredAISessions,
   createNewAISession,
@@ -83,6 +85,7 @@ const SUPPORTED_LANGUAGES: LanguageOption[] = [
   { id: "persian", label: "فارسی (Persian / Farsi)", flag: "فارسی", badge: "فارسی" },
   { id: "pashto", label: "پښتو (Pashto)", flag: "🇦🇫", badge: "پښتو" },
   { id: "punjabi", label: "پنجابی / ਪੰਜਾਬੀ (Punjabi)", flag: "🇵🇰", badge: "پنجابی" },
+  { id: "roman_punjabi", label: "Roman Punjabi (Punjabi in English)", flag: "🇵🇰", badge: "Roman Punjabi" },
   { id: "sindhi", label: "سنڌي (Sindhi)", flag: "🇵🇰", badge: "سنڌي" },
   { id: "tamil", label: "தமிழ் (Tamil)", flag: "🇮🇳", badge: "தமிழ்" },
   { id: "telugu", label: "తెలుగు (Telugu)", flag: "🇮🇳", badge: "తెలుగు" },
@@ -212,7 +215,7 @@ interface Props {
 }
 
 const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
-  const { activeId, businesses } = useActiveBusiness();
+  const { activeId, businesses, workspaceMode } = useActiveBusiness();
   const { plan, planId } = usePlan();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -233,11 +236,32 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [executionStage, setExecutionStage] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [liveAnalytics, setLiveAnalytics] = useState<BusinessAnalyticsContext | null>(null);
 
+  // Step 19: Controlled backend agent context & error/retry state
+  const [agentContext, setAgentContext] = useState<ResolvedAgentContext | null>(null);
+  const [agentContextLoading, setAgentContextLoading] = useState<boolean>(false);
+  const [requestError, setRequestError] = useState<{
+    message: string;
+    code?: string;
+    retryable?: boolean;
+    query: string;
+    idempotencyKey: string;
+  } | null>(null);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const activeBizIdRef = useRef<string | null>(activeId);
+  const contextSeqRef = useRef<number>(0);
+  const contextAbortRef = useRef<AbortController | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const inFlightSubmitRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    activeBizIdRef.current = activeId;
+  }, [activeId]);
 
   const activeBiz = businesses.find((b) => b.id === activeId);
   const chatLimit = getPlanChatLimit(planId);
@@ -267,12 +291,21 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
     }
   }, [planId, mode]);
 
-  // Load user, sessions, and auto-open new chat on login
+  // Load user & sessions strictly isolated to active business
   useEffect(() => {
+    let cancelled = false;
+    const targetBizId = activeId;
+    setRequestError(null);
+    setExecutionStage(null);
+    setLoading(false);
+    inFlightSubmitRef.current = false;
+    chatAbortRef.current?.abort();
+
     supabase.auth.getUser().then(({ data: { user } }) => {
+      if (cancelled || activeBizIdRef.current !== targetBizId) return;
       if (user) {
         setCurrentUserId(user.id);
-        const stored = loadStoredAISessions(activeId, user.id);
+        const stored = loadStoredAISessions(targetBizId, user.id);
         const limit = getPlanChatLimit(planId);
 
         // Check if user came after a fresh login session
@@ -280,14 +313,13 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
         const hasSessionStarted = sessionStorage.getItem(sessionKey);
 
         if (!hasSessionStarted) {
-          // New login detected! Open a brand new chat if under plan limit
           sessionStorage.setItem(sessionKey, "true");
           if (stored.length < limit) {
-            const fresh = createNewAISession("New Chat", "analyst", activeId);
+            const fresh = createNewAISession("New Chat", "analyst", targetBizId);
             const updated = [fresh, ...stored];
             setSessions(updated);
             setActiveSessionId(fresh.id);
-            saveStoredAISessions(updated, activeId, user.id);
+            saveStoredAISessions(updated, targetBizId, user.id);
             return;
           }
         }
@@ -296,24 +328,102 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
           setSessions(stored);
           setActiveSessionId(stored[0].id);
         } else {
-          // Initialize first session
-          const initial = createNewAISession("New Chat", "analyst", activeId);
+          const initial = createNewAISession("New Chat", "analyst", targetBizId);
           setSessions([initial]);
           setActiveSessionId(initial.id);
-          saveStoredAISessions([initial], activeId, user.id);
+          saveStoredAISessions([initial], targetBizId, user.id);
         }
       }
     });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeId, planId]);
 
-  // Refresh live analytics data when dialog opens or active business changes
+  const refreshAgentContext = useCallback(
+    async (targetBusinessId: string | null) => {
+      const seq = ++contextSeqRef.current;
+      contextAbortRef.current?.abort();
+
+      if (!targetBusinessId) {
+        setAgentContextLoading(false);
+        setAgentContext({
+          success: false,
+          httpStatus: 400,
+          availability_status: "unavailable",
+          availability_code: "INVALID_BUSINESS_CONTEXT",
+          availability_reason: "Select or register an active store business to connect its specialized AI agent.",
+          business: null,
+          actor: null,
+          agent: null,
+          resolved_at: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const controller = new AbortController();
+      contextAbortRef.current = controller;
+      setAgentContextLoading(true);
+      setAgentContext(null);
+
+      try {
+        const resolved = await resolveActiveAgentContext(targetBusinessId, controller.signal);
+        if (contextSeqRef.current !== seq || activeBizIdRef.current !== targetBusinessId) {
+          return;
+        }
+        setAgentContext(resolved);
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
+        if (contextSeqRef.current !== seq || activeBizIdRef.current !== targetBusinessId) {
+          return;
+        }
+        setAgentContext({
+          success: false,
+          httpStatus: 503,
+          availability_status: "temporarily_unavailable",
+          availability_code: "TEMPORARY_RUNTIME_ERROR",
+          availability_reason: err?.message || "Unable to reach agent resolution service.",
+          business: null,
+          actor: null,
+          agent: null,
+          resolved_at: new Date().toISOString(),
+        });
+      } finally {
+        if (contextSeqRef.current === seq && activeBizIdRef.current === targetBusinessId) {
+          setAgentContextLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  // Refresh controlled agent context & live analytics when dialog opens, business switches, or workspace mode changes
   useEffect(() => {
-    if (open && activeId) {
-      fetchLiveBusinessAnalytics(activeId).then((ctx) => {
-        setLiveAnalytics(ctx);
+    if (!open) return;
+    refreshAgentContext(activeId);
+
+    if (activeId) {
+      const targetBiz = activeId;
+      fetchLiveBusinessAnalytics(targetBiz).then((ctx) => {
+        if (activeBizIdRef.current === targetBiz) {
+          setLiveAnalytics(ctx);
+        }
       });
+    } else {
+      setLiveAnalytics(null);
     }
-  }, [open, activeId]);
+
+    const handleBusinessSwitch = () => {
+      setRequestError(null);
+      refreshAgentContext(activeBizIdRef.current);
+    };
+    window.addEventListener("geflow:business-changed", handleBusinessSwitch);
+    return () => {
+      window.removeEventListener("geflow:business-changed", handleBusinessSwitch);
+      contextAbortRef.current?.abort();
+    };
+  }, [open, activeId, workspaceMode, refreshAgentContext]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -397,51 +507,84 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
     setMode(selectedMode);
   };
 
+  const isAgentBlocked =
+    !agentContextLoading &&
+    agentContext !== null &&
+    (agentContext.availability_status === "unavailable" ||
+      agentContext.availability_status === "access_restricted");
+
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, retryIdempotencyKey?: string) => {
       const content = text.trim();
-      if (!content || loading) return;
+      if (!content || loading || inFlightSubmitRef.current) return;
 
-      const userMsg: AIChatMessage = {
-        role: "user",
-        content,
-        timestamp: new Date().toISOString(),
-      };
-
-      const currentMsgs = activeSession?.messages || [];
-      const nextMessages = [...currentMsgs, userMsg];
-
-      // Update session title dynamically from first message
-      let newTitle = activeSession?.title || "Business Inquiry";
-      if (currentMsgs.length === 0 || newTitle === "New Chat" || newTitle === "New Business Query") {
-        newTitle = content.length > 32 ? `${content.substring(0, 32)}…` : content;
+      const requestBusinessId = activeId;
+      if (!requestBusinessId) {
+        setRequestError({
+          message: "No active business selected. Switch to an active store before messaging GeFlow AI.",
+          code: "INVALID_BUSINESS_CONTEXT",
+          retryable: false,
+          query: content,
+          idempotencyKey: retryIdempotencyKey || `ui_${Date.now()}`,
+        });
+        return;
       }
 
-      // Optimistically update sessions
-      const targetSessionId = activeSession?.id || `chat_${Date.now()}`;
-      const updatedSessions = sessions.map((s) => {
-        if (s.id === targetSessionId) {
-          return {
-            ...s,
-            title: newTitle,
-            updatedAt: new Date().toISOString(),
-            messages: nextMessages,
-          };
-        }
-        return s;
-      });
+      if (agentContextLoading || isAgentBlocked) {
+        return;
+      }
 
-      setSessions(updatedSessions);
-      setInput("");
+      inFlightSubmitRef.current = true;
+      const isRetry = Boolean(retryIdempotencyKey);
+      const idempotencyKey =
+        retryIdempotencyKey || `ui_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      const currentMsgs = activeSession?.messages || [];
+      let nextMessages = currentMsgs;
+      let newTitle = activeSession?.title || "Business Inquiry";
+      const targetSessionId = activeSession?.id || `chat_${Date.now()}`;
+
+      if (!isRetry) {
+        const userMsg: AIChatMessage = {
+          role: "user",
+          content,
+          timestamp: new Date().toISOString(),
+        };
+        nextMessages = [...currentMsgs, userMsg];
+        if (currentMsgs.length === 0 || newTitle === "New Chat" || newTitle === "New Business Query") {
+          newTitle = content.length > 32 ? `${content.substring(0, 32)}…` : content;
+        }
+
+        setSessions((prev) => {
+          const updated = prev.map((s) =>
+            s.id === targetSessionId
+              ? {
+                  ...s,
+                  title: newTitle,
+                  updatedAt: new Date().toISOString(),
+                  messages: nextMessages,
+                }
+              : s
+          );
+          saveStoredAISessions(updated, requestBusinessId, currentUserId);
+          return updated;
+        });
+        setInput("");
+      }
+
+      setRequestError(null);
       setLoading(true);
+      setExecutionStage(
+        agentContext?.agent?.agent_name
+          ? `Validating authorization & routing to ${agentContext.agent.agent_name}…`
+          : "Validating organization access & resolving category agent…"
+      );
+
+      chatAbortRef.current?.abort();
+      const chatController = new AbortController();
+      chatAbortRef.current = chatController;
 
       try {
-        let currentCtx = liveAnalytics;
-        if (!currentCtx && activeId) {
-          currentCtx = await fetchLiveBusinessAnalytics(activeId);
-          setLiveAnalytics(currentCtx);
-        }
-
         let effectiveLanguage = "english";
         const isExplicitDropdown =
           selectedLanguage && selectedLanguage !== "english" && selectedLanguage !== "auto";
@@ -449,138 +592,110 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
         if (isExplicitDropdown) {
           effectiveLanguage = selectedLanguage;
         } else {
-          const detectedMsgLang = detectQueryLanguage(content);
+          const detectedMsgLang = detectQueryLanguage(content, nextMessages);
           if (detectedMsgLang && detectedMsgLang !== "english" && detectedMsgLang !== "other") {
             effectiveLanguage = detectedMsgLang;
-          } else {
-            effectiveLanguage = "english";
           }
         }
 
-        // Try Server AI Assistant API endpoint
-        let replyText = "";
-        let succeededRemotely = false;
+        const result = await sendAgentAssistantMessage({
+          businessId: requestBusinessId,
+          messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
+          mode,
+          selectedLanguage: effectiveLanguage,
+          idempotencyKey,
+          requestedAgentId: agentContext?.agent?.agent_id,
+          signal: chatController.signal,
+        });
 
-        try {
-          const apiRes = await fetch("/api/ai/assistant", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
-              mode,
-              businessId: activeId ?? "",
-              planId,
-              selectedLanguage: effectiveLanguage,
-              businessContext: currentCtx
-                ? {
-                    businessName: currentCtx.business.name,
-                    currency: currentCtx.business.currency,
-                    taxRate: currentCtx.business.taxRate,
-                    totalProducts: currentCtx.inventory.totalProducts,
-                    lowStockCount: currentCtx.inventory.lowStockCount,
-                    outOfStockCount: currentCtx.inventory.outOfStockCount,
-                    todayRevenue: currentCtx.sales.todayRevenue,
-                    todaySalesCount: currentCtx.sales.todayTransactions,
-                    monthRevenue: currentCtx.sales.monthRevenue,
-                    monthProfit: currentCtx.sales.monthProfit,
-                  }
-                : {
-                    businessName: activeBiz?.business_name || "Your Store",
-                    currency: activeBiz?.currency || "PKR",
-                  },
-            }),
+        // Guard against race conditions if user switched active business mid-flight
+        if (activeBizIdRef.current !== requestBusinessId) {
+          return;
+        }
+
+        if (result.context) {
+          setAgentContext(result.context);
+        }
+
+        if (!result.success || !result.reply) {
+          setRequestError({
+            message: result.error || "Unable to complete agent request.",
+            code: result.code,
+            retryable: Boolean(result.retryable),
+            query: content,
+            idempotencyKey,
           });
-
-          if (apiRes.ok) {
-            const data = await apiRes.json();
-            if (data?.reply && typeof data.reply === "string") {
-              replyText = data.reply.trim();
-              succeededRemotely = true;
-            }
-          }
-        } catch (apiErr) {
-          console.debug("Server AI assistant API attempt bypassed:", apiErr);
+          return;
         }
 
-        // Try Edge function if server API did not return
-        if (!succeededRemotely) {
-          try {
-            const { data, error } = await supabase.functions.invoke("geflow-ai-assistant", {
-              body: {
-                messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
-                mode,
-                businessId: activeId ?? "",
-                planId,
-                selectedLanguage: effectiveLanguage,
-              },
-            });
-
-            if (!error && data?.reply && typeof data.reply === "string") {
-              replyText = data.reply.trim();
-              succeededRemotely = true;
-            }
-          } catch (edgeErr) {
-            console.debug("Edge function invocation bypassed:", edgeErr);
-          }
-        }
-
-        // Fallback: execute high-precision plan-aware local analysis
-        if (!succeededRemotely || !replyText) {
-          replyText = generateLocalBusinessAnalysis(
-            content,
-            mode,
-            currentCtx,
-            planId,
-            activeBiz?.currency || "PKR",
-            effectiveLanguage
-          );
-        }
-
-        const formattedReply = formatToProfessionalBullets(replyText);
-
+        const formattedReply = formatToProfessionalBullets(result.reply) || result.reply.trim();
         const assistantMsg: AIChatMessage = {
           role: "assistant",
           content: formattedReply,
           timestamp: new Date().toISOString(),
           meta: {
             language: effectiveLanguage,
-            model: `GeFlow AI Agent (${planId.toUpperCase()})`,
+            model: result.agentName
+              ? `${result.agentName} (${result.agentId || "Agent"})`
+              : `GeFlow AI Agent (${planId.toUpperCase()})`,
+            agentId: result.agentId,
+            agentName: result.agentName,
+            categoryId: result.categoryId,
+            correlationId: result.correlation_id,
           },
         };
 
-        const finalMessages = [...nextMessages, assistantMsg];
-
-        const finalizedSessions = sessions.map((s) => {
-          if (s.id === targetSessionId) {
-            return {
-              ...s,
-              title: newTitle,
-              updatedAt: new Date().toISOString(),
-              messages: finalMessages,
-            };
-          }
-          return s;
+        setSessions((prev) => {
+          const updated = prev.map((s) => {
+            if (s.id === targetSessionId) {
+              const baseMsgs = s.messages.length >= nextMessages.length ? s.messages : nextMessages;
+              return {
+                ...s,
+                title: newTitle,
+                updatedAt: new Date().toISOString(),
+                messages: [...baseMsgs, assistantMsg],
+              };
+            }
+            return s;
+          });
+          saveStoredAISessions(updated, requestBusinessId, currentUserId);
+          return updated;
         });
-
-        setSessions(finalizedSessions);
-        saveStoredAISessions(finalizedSessions, activeId, currentUserId);
       } catch (err: any) {
-        console.error("AI Agent failure:", err);
-        const fallbackMsg: AIChatMessage = {
-          role: "assistant",
-          content: "### ⚡ Executive Diagnostic Alert\n\n• **Status**: Live connection refreshed.\n• **Action**: Store metrics verified. Please re-enter your business query.",
-          timestamp: new Date().toISOString(),
-        };
-        const finalMessages = [...nextMessages, fallbackMsg];
-        const finalizedSessions = sessions.map((s) => (s.id === targetSessionId ? { ...s, messages: finalMessages } : s));
-        setSessions(finalizedSessions);
-        saveStoredAISessions(finalizedSessions, activeId, currentUserId);
+        if (err?.name === "AbortError") {
+          return;
+        }
+        if (activeBizIdRef.current !== requestBusinessId) {
+          return;
+        }
+        setRequestError({
+          message: err?.message || "A temporary error occurred while contacting the GeFlow AI agent.",
+          code: "TEMPORARY_RUNTIME_ERROR",
+          retryable: true,
+          query: content,
+          idempotencyKey,
+        });
       } finally {
-        setLoading(false);
-        setTimeout(() => inputRef.current?.focus(), 100);
+        inFlightSubmitRef.current = false;
+        if (activeBizIdRef.current === requestBusinessId) {
+          setLoading(false);
+          setExecutionStage(null);
+          setTimeout(() => inputRef.current?.focus(), 100);
+        }
       }
     },
-    [loading, activeSession, sessions, liveAnalytics, activeId, mode, currentUserId, planId, selectedLanguage, activeBiz]
+    [
+      loading,
+      activeId,
+      agentContextLoading,
+      isAgentBlocked,
+      activeSession,
+      selectedLanguage,
+      mode,
+      agentContext,
+      currentUserId,
+      planId,
+    ]
   );
 
   const activeMode = MODES.find((m) => m.id === mode) || MODES[0];
@@ -602,6 +717,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        data-ai-demo="true"
         className="max-w-4xl p-0 overflow-hidden h-[88vh] flex flex-col gap-0 border-border bg-card shadow-2xl"
         onPointerDownOutside={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
@@ -620,7 +736,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               onClick={() => setShowHistory((prev) => !prev)}
               className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
                 showHistory
-                  ? "bg-primary/10 border-primary/30 text-primary"
+                  ? "bg-primary/10 border-primary/30 text-sky-600 dark:text-sky-400"
                   : "bg-background border-border text-muted-foreground hover:text-foreground"
               }`}
               title={showHistory ? "Hide chat history" : "Show chat history"}
@@ -641,18 +757,57 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                 <p className="font-extrabold text-sm sm:text-base leading-tight text-foreground">
                   GeFlow Business AI Agent
                 </p>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
-                  Autonomous Agent
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 flex items-center gap-1">
-                  <Crown className="w-3 h-3 text-primary" />
+                {agentContextLoading ? (
+                  <span
+                    data-testid="agent-status-badge"
+                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-muted text-muted-foreground border border-border flex items-center gap-1"
+                  >
+                    <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                    Checking Agent…
+                  </span>
+                ) : agentContext?.availability_status === "available" && agentContext.agent ? (
+                  <span
+                    data-testid="agent-status-badge"
+                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                  >
+                    {agentContext.agent.agent_id} • Available
+                  </span>
+                ) : agentContext?.availability_status === "access_restricted" ? (
+                  <span
+                    data-testid="agent-status-badge"
+                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-destructive/10 text-destructive border border-destructive/20"
+                  >
+                    Access Restricted
+                  </span>
+                ) : agentContext?.availability_status === "temporarily_unavailable" ? (
+                  <span
+                    data-testid="agent-status-badge"
+                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+                  >
+                    Temporarily Unavailable
+                  </span>
+                ) : (
+                  <span
+                    data-testid="agent-status-badge"
+                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
+                  >
+                    {agentContext?.agent?.agent_id ? `${agentContext.agent.agent_id} • Unavailable` : "Unavailable"}
+                  </span>
+                )}
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-sky-600 dark:text-sky-400 border border-primary/20 flex items-center gap-1">
+                  <Crown className="w-3 h-3 text-sky-500" />
                   {plan?.label || "Free"} Plan
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground flex items-center gap-2 truncate mt-0.5">
                 <span className="flex items-center gap-1 font-medium truncate">
                   <Building2 className="h-3 w-3 text-sky-500 flex-shrink-0" />
-                  {activeBiz?.business_name ?? "Workspace Store"}
+                  {agentContext?.business?.name || activeBiz?.business_name || "Workspace Store"}
+                  {agentContext?.agent?.agent_name && (
+                    <span className="text-muted-foreground/80">
+                      {" "}• {agentContext.agent.agent_name}
+                    </span>
+                  )}
                 </span>
                 {liveAnalytics?.business && (
                   <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] text-muted-foreground/80 font-mono">
@@ -670,7 +825,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               type="button"
               onClick={handleCreateNewChat}
               disabled={isAtChatLimit}
-              className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 disabled:opacity-40 transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="h-8 px-3 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold disabled:opacity-40 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
               title={isAtChatLimit ? "Chat limit reached for plan" : "Start a new conversation"}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -892,6 +1047,50 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               })}
             </div>
 
+            {/* Agent Availability / Access Restriction Banner */}
+            {!agentContextLoading &&
+              agentContext &&
+              agentContext.availability_status !== "available" && (
+                <div
+                  data-testid="agent-availability-banner"
+                  className={`mx-3 mt-2.5 rounded-xl border px-3 py-2.5 text-xs flex items-start justify-between gap-2 ${
+                    agentContext.availability_status === "access_restricted"
+                      ? "bg-destructive/10 border-destructive/25 text-destructive"
+                      : "bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-200"
+                  }`}
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    {agentContext.availability_status === "access_restricted" ? (
+                      <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-bold">
+                        {agentContext.availability_status === "access_restricted"
+                          ? "Agent Access Restricted"
+                          : agentContext.availability_status === "temporarily_unavailable"
+                          ? "Agent Temporarily Unavailable"
+                          : `${agentContext.agent?.agent_name || "Category AI Agent"} Unavailable`}
+                      </p>
+                      <p className="text-[11px] opacity-90 mt-0.5 break-words">
+                        {agentContext.availability_reason}
+                      </p>
+                    </div>
+                  </div>
+                  {agentContext.availability_status === "temporarily_unavailable" && (
+                    <button
+                      type="button"
+                      onClick={() => refreshAgentContext(activeId)}
+                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background/80 border border-border text-[11px] font-bold hover:bg-background transition cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Recheck
+                    </button>
+                  )}
+                </div>
+              )}
+
             {/* Messages list */}
             <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
               {messages.length === 0 ? (
@@ -904,7 +1103,10 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                   </p>
                   <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-md">
                     Autonomous operations, real-time margins, kitchen workflow management, and inventory analytics for{" "}
-                    <span className="font-semibold text-foreground">{activeBiz?.business_name || "Your Store"}</span>.
+                    <span className="font-semibold text-foreground">
+                      {agentContext?.business?.name || activeBiz?.business_name || "Your Store"}
+                    </span>
+                    .
                   </p>
 
                   <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
@@ -912,12 +1114,13 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                       <button
                         key={s}
                         type="button"
+                        disabled={loading || agentContextLoading || isAgentBlocked}
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
                           send(s);
                         }}
-                        className="text-left text-xs px-3.5 py-3 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary/5 transition-all text-foreground font-medium shadow-xs flex items-center justify-between group"
+                        className="text-left text-xs px-3.5 py-3 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary/5 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-foreground font-medium shadow-xs flex items-center justify-between group"
                       >
                         <span className="line-clamp-2">{s}</span>
                         <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary shrink-0 ml-2" />
@@ -960,23 +1163,57 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               )}
 
               {loading && (
-                <div className="flex gap-3">
+                <div className="flex gap-3" data-testid="agent-loading-indicator">
                   <div className="h-8 w-8 rounded-lg flex items-center justify-center bg-gradient-to-br from-violet-500 to-sky-400 text-white flex-shrink-0">
                     <Bot className="h-4 w-4" />
                   </div>
                   <div className="rounded-2xl px-4 py-3 bg-card border border-border flex items-center gap-2.5 text-sm text-muted-foreground shadow-xs">
                     <Loader2 className="h-4 w-4 animate-spin text-primary" />
                     <span>
-                      {selectedLanguage === "roman_urdu"
-                        ? "Dukan ka live hisab aur rules analyze kar raha hoon…"
-                        : selectedLanguage === "urdu"
-                        ? "دکان کے قواعد اور لائیو حساب کتاب کا تجزیہ ہو رہا ہے…"
-                        : "Analyzing store ledger and formulating executive business directives…"}
+                      {executionStage ||
+                        (selectedLanguage === "roman_urdu"
+                          ? "Dukan ka live hisab aur rules analyze kar raha hoon…"
+                          : selectedLanguage === "urdu"
+                          ? "دکان کے قواعد اور لائیو حساب کتاب کا تجزیہ ہو رہا ہے…"
+                          : "Analyzing store ledger and formulating executive business directives…")}
                     </span>
                   </div>
                 </div>
               )}
             </div>
+
+            {/* Request Error Banner with Safe Idempotent Retry */}
+            {requestError && (
+              <div
+                data-testid="agent-request-error"
+                className="mx-3 mb-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span className="truncate font-medium">{requestError.message}</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {requestError.retryable && !loading && (
+                    <button
+                      type="button"
+                      onClick={() => send(requestError.query, requestError.idempotencyKey)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-destructive text-destructive-foreground text-[11px] font-bold hover:opacity-90 transition cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Retry
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setRequestError(null)}
+                    className="p-1 rounded hover:bg-destructive/15 cursor-pointer"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Composer */}
             <div className="border-t border-border p-3 bg-card shrink-0">
@@ -999,13 +1236,18 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                       send(input);
                     }
                   }}
+                  disabled={agentContextLoading || isAgentBlocked}
                   rows={1}
-                  placeholder={currentPlaceholder}
-                  className="flex-1 bg-transparent resize-none max-h-32 px-2 py-2 text-sm text-foreground focus:outline-none placeholder:text-muted-foreground"
+                  placeholder={
+                    isAgentBlocked
+                      ? agentContext?.availability_reason || "Agent unavailable for this business."
+                      : currentPlaceholder
+                  }
+                  className="flex-1 bg-transparent resize-none max-h-32 px-2 py-2 text-sm text-foreground focus:outline-none placeholder:text-muted-foreground disabled:opacity-60"
                 />
                 <button
                   type="submit"
-                  disabled={loading || !input.trim()}
+                  disabled={loading || agentContextLoading || isAgentBlocked || !input.trim()}
                   className="h-10 w-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:opacity-90 active:scale-95 transition-all flex-shrink-0 cursor-pointer shadow-xs"
                   title="Send query to Business AI Agent"
                 >
@@ -1014,7 +1256,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               </form>
               <div className="flex items-center justify-between mt-2 px-1 text-[10px] text-muted-foreground">
                 <span className="flex items-center gap-1">
-                  <span>GeFlow Enterprise Agent</span>
+                  <span>{agentContext?.agent?.agent_name || "GeFlow Enterprise Agent"}</span>
                   <span>&bull;</span>
                   <span>Session: {activeSession?.title || "Active"}</span>
                 </span>

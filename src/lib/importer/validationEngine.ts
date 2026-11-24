@@ -7,6 +7,10 @@ import {
   normalizePrice,
   normalizeQuantity,
 } from "./normalizationEngine";
+import {
+  isExplicitChildType,
+  parseAttributesString,
+} from "./variationGroupingEngine";
 
 export interface CategoryLookupItem {
   id: string;
@@ -65,11 +69,24 @@ export const processAndValidateRows = ({
   const alertIdx = colByField.get("min_stock_alert");
   const catIdx = colByField.get("category");
   const subcatIdx = colByField.get("subcategory");
+  const uomIdx = colByField.get("uom");
+  const pkgIdx = colByField.get("packaging");
+  const packSizeIdx = colByField.get("pack_size");
+  const strengthIdx = colByField.get("strength");
+  const brandIdx = colByField.get("brand");
   const barcodeIdx = colByField.get("barcode");
   const batchIdx = colByField.get("batch_number");
   const expiryIdx = colByField.get("expiry_date");
   const imagesIdx = colByField.get("images");
   const statusIdx = colByField.get("status");
+  const typeIdx = colByField.get("product_type");
+  const parentSkuIdx = colByField.get("parent_sku");
+  const parentNameIdx = colByField.get("parent_name");
+  const varNameIdx = colByField.get("variation_name");
+  const attrsIdx = colByField.get("attributes");
+  const sizeIdx = colByField.get("size");
+  const colorIdx = colByField.get("color");
+  const taxIdx = colByField.get("tax");
 
   for (let r = 0; r < dataRows.length; r++) {
     const row = dataRows[r];
@@ -86,9 +103,43 @@ export const processAndValidateRows = ({
       raw[m.uploadedHeader] = row[m.columnIndex] ?? "";
     });
 
-    // 1. Product Name (Required)
+    // Variety / Variation metadata
+    const rawType = typeIdx !== undefined ? (row[typeIdx] || "").trim().toLowerCase() : "";
+    const rawParentSku = parentSkuIdx !== undefined ? (row[parentSkuIdx] || "").trim() : "";
+    const rawParentName = parentNameIdx !== undefined ? (row[parentNameIdx] || "").trim() : "";
+    const rawVariationName = varNameIdx !== undefined ? (row[varNameIdx] || "").trim() : "";
+    const rawAttrs = attrsIdx !== undefined ? (row[attrsIdx] || "").trim() : "";
+    const rawSize = sizeIdx !== undefined ? (row[sizeIdx] || "").trim() : "";
+    const rawColor = colorIdx !== undefined ? (row[colorIdx] || "").trim() : "";
+
+    const parsedAttrs: Record<string, string> = {
+      ...parseAttributesString(rawAttrs),
+    };
+    if (rawSize) parsedAttrs["Size"] = rawSize;
+    if (rawColor) parsedAttrs["Color"] = rawColor;
+
+    const isChildRow =
+      isExplicitChildType(rawType) ||
+      Boolean(rawParentSku) ||
+      Boolean(rawParentName);
+
+    if (isExplicitChildType(rawType) && !rawParentSku && !rawParentName) {
+      errors.push("Variation row must specify a Parent SKU or Parent Name reference");
+    }
+
+    // 1. Product Name (Required for parent/simple rows; synthesized for child variations if omitted)
     const rawName = nameIdx !== undefined ? row[nameIdx] : "";
-    const cleanName = (rawName || "").trim();
+    let cleanName = (rawName || "").trim();
+    if (!cleanName && isChildRow) {
+      const derivedVarLabel =
+        rawVariationName || Object.values(parsedAttrs).join(" / ");
+      const parentRef = rawParentName || rawParentSku;
+      if (parentRef && derivedVarLabel) {
+        cleanName = `${parentRef} - ${derivedVarLabel}`;
+      } else if (derivedVarLabel) {
+        cleanName = derivedVarLabel;
+      }
+    }
     if (!cleanName) {
       errors.push("Product Name is required");
     }
@@ -186,6 +237,18 @@ export const processAndValidateRows = ({
       }
     }
 
+    // UOM, Packaging, Pack Size, Strength, Brand, Tax
+    const stockUnit = uomIdx !== undefined ? (row[uomIdx] || "").trim().toLowerCase() || null : null;
+    const packageType = pkgIdx !== undefined ? (row[pkgIdx] || "").trim() || null : null;
+    const rawPackSize = packSizeIdx !== undefined ? (row[packSizeIdx] || "").trim() : "";
+    const parsedPackSize = rawPackSize ? parseInt(rawPackSize, 10) : null;
+    const cleanPackSize = parsedPackSize && !isNaN(parsedPackSize) && parsedPackSize > 0 ? parsedPackSize : null;
+    const cleanStrength = strengthIdx !== undefined ? (row[strengthIdx] || "").trim() || null : null;
+    const cleanBrand = brandIdx !== undefined ? (row[brandIdx] || "").trim() || null : null;
+    const rawTax = taxIdx !== undefined ? (row[taxIdx] || "").trim() : "";
+    const taxRes = rawTax ? normalizePrice(rawTax.replace(/%/g, "")) : { value: 0, isValid: true };
+    const cleanTax = rawTax && taxRes.isValid ? taxRes.value : null;
+
     // 11. MetaData / Extra JSON
     const metadata_json: Record<string, any> = {};
     for (const col of metadataCols) {
@@ -200,7 +263,7 @@ export const processAndValidateRows = ({
     let status: RowStatus = "ready";
     if (errors.length > 0) {
       status = "error";
-    } else if (warnings.length > 0 || (rawCat && !categoryId)) {
+    } else if (warnings.length > 0 || (rawCat && !categoryId && !isChildRow)) {
       status = "review";
     }
 
@@ -216,6 +279,11 @@ export const processAndValidateRows = ({
         category_name: categoryName,
         subcategory_id: subcategoryId,
         subcategory_name: subcategoryName,
+        stock_unit: stockUnit,
+        package_type: packageType,
+        pack_size: cleanPackSize,
+        strength: cleanStrength,
+        brand: cleanBrand,
         purchase_cost: costRes.value,
         retail_price: priceRes.value,
         discount_price: discRes.value,
@@ -227,6 +295,12 @@ export const processAndValidateRows = ({
         status: finalStatus,
         images: imagesRes.value,
         metadata_json,
+        product_type: rawType || (isChildRow ? "variation" : "simple"),
+        parent_sku: rawParentSku || null,
+        parent_name: rawParentName || null,
+        variation_name: rawVariationName || (Object.keys(parsedAttrs).length > 0 ? Object.values(parsedAttrs).join(" / ") : null),
+        attributes: parsedAttrs,
+        tax: cleanTax,
       },
       status,
       errors,

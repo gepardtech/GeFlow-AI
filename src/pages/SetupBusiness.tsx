@@ -23,13 +23,16 @@ import {
 } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
 import { usePlanLimits } from "@/hooks/usePlanLimits";
-import { CURRENCY_SYMBOLS } from "@/lib/currency";
+import { FullWorkspaceSkeleton } from "@/components/ui/PageSkeletons";
+import { CURRENCY_SYMBOLS, refreshBusinessMoney } from "@/lib/currency";
 
 interface Category {
   id: string;
   name: string;
   industry_type: string;
   currency: string;
+  default_tax?: number | null;
+  stock_alert_limit?: number | null;
 }
 
 const Step = ({
@@ -128,7 +131,7 @@ const SetupBusiness = () => {
       const [{ data: cats }, { count }] = await Promise.all([
         supabase
           .from("business_categories")
-          .select("id, name, industry_type, currency")
+          .select("id, name, industry_type, currency, default_tax, stock_alert_limit")
           .eq("status", "active")
           .order("name"),
         supabase
@@ -169,11 +172,20 @@ const SetupBusiness = () => {
     }
 
     setBusy(true);
+    const selectedCat = categories.find((c) => c.id === categoryId);
     const chosenCurrency = (
       currency ||
-      categories.find((c) => c.id === categoryId)?.currency ||
+      selectedCat?.currency ||
       "USD"
     ).toUpperCase();
+    const chosenTax =
+      selectedCat?.default_tax !== undefined && selectedCat?.default_tax !== null
+        ? Number(selectedCat.default_tax) || 0
+        : 0;
+    const chosenStockAlert =
+      selectedCat?.stock_alert_limit !== undefined && selectedCat?.stock_alert_limit !== null
+        ? Number(selectedCat.stock_alert_limit) || 10
+        : 10;
 
     const payload: Record<string, unknown> = {
       owner_user_id: userId,
@@ -181,6 +193,8 @@ const SetupBusiness = () => {
       business_address: address.trim() || null,
       currency: chosenCurrency,
       base_currency: chosenCurrency,
+      default_tax: chosenTax,
+      stock_alert_limit: chosenStockAlert,
     };
     if (categoryId && categoryId.trim()) {
       payload.category_id = categoryId;
@@ -235,8 +249,8 @@ const SetupBusiness = () => {
         status: "active",
         currency: chosenCurrency,
         base_currency: chosenCurrency,
-        default_tax: 0,
-        stock_alert_limit: 10,
+        default_tax: chosenTax,
+        stock_alert_limit: chosenStockAlert,
         category_id: categoryId || null,
         owner_user_id: userId,
       };
@@ -250,13 +264,27 @@ const SetupBusiness = () => {
         }
         localStorage.setItem("geflow_cached_owned_businesses", JSON.stringify(list));
         localStorage.setItem("geflow_owned_businesses", JSON.stringify(list));
+        localStorage.setItem(
+          `geflow_settings_${createdBizId}`,
+          JSON.stringify({
+            businessName: name.trim(),
+            businessAddress: address.trim(),
+            currency: chosenCurrency,
+            enableTaxCalculation: chosenTax > 0,
+            defaultTaxRate: chosenTax,
+            lowStockThreshold: chosenStockAlert,
+          })
+        );
       } catch {
         /* ignore */
       }
     }
 
+    await refreshBusinessMoney();
     window.dispatchEvent(new CustomEvent("panel:refresh"));
-    window.dispatchEvent(new CustomEvent("geflow:business-updated"));
+    window.dispatchEvent(new CustomEvent("geflow:business-changed", { detail: { id: createdBizId, currency: chosenCurrency } }));
+    window.dispatchEvent(new CustomEvent("geflow:business-updated", { detail: { id: createdBizId, currency: chosenCurrency } }));
+    window.dispatchEvent(new CustomEvent("geflow:currency-changed", { detail: { currency: chosenCurrency } }));
     setBizCount((c) => c + 1);
     setStep(3);
 
@@ -272,11 +300,7 @@ const SetupBusiness = () => {
   };
 
   if (planLoading || limitsLoading || !userId) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin" />
-      </div>
-    );
+    return <FullWorkspaceSkeleton title="Preparing Business Setup..." />;
   }
 
   const displayName = fullName?.split(" ")[0] || "there";

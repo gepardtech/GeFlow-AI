@@ -62,10 +62,16 @@ const safeSupabaseFetch: typeof fetch = async (input, init) => {
       return makeMockResponse({ success: true, data: [] });
     }
     if (url.includes("/functions/v1/paypal-payments")) {
-      return makeMockResponse({
-        orderId: "demo_paypal_order",
-        status: "COMPLETED",
-      });
+      return new Response(
+        JSON.stringify({
+          error: "payment_gateway_unavailable",
+          message: "Payment verification gateway is unavailable.",
+        }),
+        {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
     }
 
     if (

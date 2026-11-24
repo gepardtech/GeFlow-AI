@@ -137,6 +137,9 @@ export interface CafeChatRequest {
   query: string;
   task_type?: string;
   language?: string;
+  mode?: "analyst" | "knowledge";
+  conversation_history?: Array<{ role: string; content: string }>;
+  date_range?: { from?: string; to?: string };
   product_id?: string;
   variant_name?: string;
   timeframe?: "today" | "this_week" | "this_month" | "all_time";

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Component, ReactNode, useState } from "react";
 import {
   PayPalButtons,
   PayPalCardFieldsProvider,
@@ -6,14 +6,16 @@ import {
   PayPalExpiryField,
   PayPalCVVField,
   usePayPalCardFields,
+  usePayPalScriptReducer,
 } from "@paypal/react-paypal-js";
-import { ArrowRight, ShieldCheck, Lock } from "lucide-react";
+import { ArrowRight, ShieldCheck, Lock, Loader2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
 export interface CaptureResult {
   status: string;
+  orderId?: string;
   plan: string;
   cycle: string;
   amount: number;
@@ -29,6 +31,9 @@ interface Props {
   cycle: string;
   amount: number;
   couponCode?: string | null;
+  referralCode?: string | null;
+  email?: string;
+  fullName?: string;
   /** Creates/authenticates the account. Must resolve true before payment starts. */
   ensureAuth: () => Promise<boolean>;
   onSuccess: (result: CaptureResult) => void;
@@ -36,107 +41,87 @@ interface Props {
   priceLabel: string;
 }
 
-const createOrder = async (plan: string, cycle: string, amount: number, coupon?: string | null, actions?: any) => {
-  try {
-    const { data, error } = await supabase.functions.invoke("paypal-payments", {
-      body: { action: "create", plan, cycle, amount, currency: "USD", coupon },
-    });
-    if (!error && data?.id) return data.id as string;
-    if (data?.error) console.warn("Edge function create failed:", data.error);
-  } catch (err) {
-    console.warn("Edge function create threw:", err);
+async function getBearerToken(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const token = data?.session?.access_token;
+  if (!token) {
+    throw new Error("Please sign in to your account before completing payment.");
   }
+  return token;
+}
 
-  // Fallback to PayPal Client Actions if Edge function is unreachable
-  if (actions?.order) {
-    return actions.order.create({
-      intent: "CAPTURE",
-      purchase_units: [{
-        description: `GeFlow ${plan} plan (${cycle})`,
-        amount: {
-          currency_code: "USD",
-          value: Math.max(amount, 0.01).toFixed(2),
-        },
-      }],
-      application_context: {
-        shipping_preference: "NO_SHIPPING",
-        user_action: "PAY_NOW",
-        brand_name: "GeFlow",
-      },
-    });
+const createOrder = async (
+  plan: string,
+  cycle: string,
+  coupon?: string | null,
+  referralCode?: string | null,
+  fullName?: string
+): Promise<string> => {
+  const token = await getBearerToken();
+  const res = await fetch("/api/checkout/create-order", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      plan,
+      cycle,
+      couponCode: coupon || null,
+      referralCode: referralCode || null,
+      fullName: fullName || undefined,
+      currency: "USD",
+    }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.success || !json?.orderId) {
+    throw new Error(json?.error || "Could not create verified checkout order. Please try again.");
   }
-  throw new Error("Could not start PayPal payment. Please check your credentials.");
+  return json.orderId as string;
 };
 
-const captureOrder = async (orderId: string, plan: string, cycle: string, amount: number, actions?: any): Promise<CaptureResult> => {
-  try {
-    const { data, error } = await supabase.functions.invoke("paypal-payments", {
-      body: { action: "capture", orderId, plan, cycle },
-    });
-    if (!error && data && !data.error && (data.status === "COMPLETED" || data.status === "APPROVED")) {
-      return data as CaptureResult;
-    }
-    if (data?.error) console.warn("Edge function capture failed:", data.error);
-  } catch (err) {
-    console.warn("Edge function capture threw:", err);
-  }
-
-  // Client-side fallback capture
-  let captureData: any = null;
-  if (actions?.order) {
-    captureData = await actions.order.capture();
+const captureOrder = async (
+  orderId: string,
+  plan: string,
+  cycle: string,
+  referralCode?: string | null,
+  fullName?: string
+): Promise<CaptureResult> => {
+  const token = await getBearerToken();
+  const res = await fetch("/api/checkout/verify-payment", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      orderId,
+      plan,
+      cycle,
+      referralCode: referralCode || null,
+      fullName: fullName || undefined,
+    }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.success || json?.status !== "COMPLETED") {
+    throw new Error(json?.error || "Payment verification failed. No plan changes were made.");
   }
 
   const { data: { user } } = await supabase.auth.getUser();
-  const payerEmail = captureData?.payer?.email_address ?? user?.email ?? "";
-  const invoiceNumber = `INV-${(orderId || Date.now().toString()).slice(-8).toUpperCase()}`;
-
-  // Update profile plan in Supabase
-  if (user) {
-    await supabase.from("profiles").update({
-      plan,
-      status: "active",
-      last_active: new Date().toISOString(),
-    } as any).eq("user_id", user.id);
-
-    const next = new Date();
-    if (cycle === "monthly") next.setMonth(next.getMonth() + 1);
-    else if (cycle === "yearly") next.setFullYear(next.getFullYear() + 1);
-
-    await supabase.from("subscriptions").insert({
-      owner_user_id: user.id,
-      tier: plan,
-      cycle,
-      status: "active",
-      amount,
-      next_billing_date: cycle === "lifetime" ? null : next.toISOString(),
-    } as any);
-
-    await supabase.from("invoices").insert({
-      invoice_number: invoiceNumber,
-      owner_user_id: user.id,
-      client_name: (user.user_metadata?.full_name as string) || payerEmail || "Customer",
-      billing_email: user.email || payerEmail,
-      plan,
-      payment_method: "PayPal",
-      amount,
-      status: "paid",
-    } as any);
-  }
-
   const { count } = user
     ? await supabase.from("businesses").select("id", { count: "exact", head: true }).eq("owner_user_id", user.id)
     : { count: 0 };
 
   return {
     status: "COMPLETED",
-    plan,
-    cycle,
-    amount,
-    currency: "USD",
-    method: `PayPal (${payerEmail || "Verified"})`,
-    payerEmail,
-    invoiceNumber,
+    orderId: json.orderId || orderId,
+    plan: json.plan || plan,
+    cycle: json.cycle || cycle,
+    amount: Number(json.amount || 0),
+    currency: json.currency || "USD",
+    method: json.method || "PayPal",
+    payerEmail: json.payerEmail || user?.email || "",
+    invoiceNumber: json.invoiceNumber || `INV-${orderId.slice(-8).toUpperCase()}`,
     hasBusiness: (count ?? 0) > 0,
   };
 };
@@ -170,7 +155,7 @@ const CardSubmit = ({ ctaLabel, priceLabel, busy, setBusy }: {
         type="button"
         onClick={submit}
         disabled={busy}
-        className="cta-btn w-full h-14 rounded-full text-sm font-bold tracking-wider gap-2 bg-primary text-primary-foreground hover:bg-primary shadow-lg shadow-primary/25 transition-all duration-300 active:scale-[0.99]"
+        className="cta-btn w-full h-14 rounded-full text-sm font-bold tracking-wider gap-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 shadow-lg shadow-sky-500/25 active:scale-[0.99]"
       >
         {busy ? (
           "PROCESSING TRANSACTION..."
@@ -183,29 +168,104 @@ const CardSubmit = ({ ctaLabel, priceLabel, busy, setBusy }: {
         )}
       </Button>
       <div className="flex items-center justify-center gap-2 text-[11px] font-semibold text-muted-foreground tracking-wider">
-        <ShieldCheck className="h-4 w-4 text-primary flex-shrink-0" />
+        <ShieldCheck className="h-4 w-4 text-sky-500 flex-shrink-0" />
         <span>PCI-DSS LEVEL 1 COMPLIANT • 256-BIT SSL ENCRYPTED</span>
       </div>
     </div>
   );
 };
 
+class PayPalSectionErrorBoundary extends Component<
+  { children: ReactNode; fallbackMessage: string },
+  { hasError: boolean; errorMsg: string }
+> {
+  state = { hasError: false, errorMsg: "" };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, errorMsg: error?.message || "PayPal checkout could not be initialized." };
+  }
+
+  componentDidCatch(error: Error) {
+    console.warn("PayPal payment widget notice:", error?.message || error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2.5">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-semibold">Payment form unavailable</p>
+            <p>{this.props.fallbackMessage}</p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 /* ------------------------------ Card section ------------------------------ */
-export const PayPalCardSection = ({ plan, cycle, amount, couponCode, ensureAuth, onSuccess, ctaLabel, priceLabel }: Props) => {
+export const PayPalCardSection = ({
+  plan,
+  cycle,
+  couponCode,
+  referralCode,
+  fullName,
+  ensureAuth,
+  onSuccess,
+  ctaLabel,
+  priceLabel,
+}: Props) => {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
+  const [{ isPending, isRejected, isResolved }] = usePayPalScriptReducer();
+
+  if (isPending || !isResolved && !isRejected) {
+    return (
+      <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
+        <span>Loading secure card checkout...</span>
+      </div>
+    );
+  }
+
+  if (isRejected) {
+    return (
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2.5">
+        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold">Unable to connect to PayPal checkout</p>
+          <p className="mt-0.5">Verify your PayPal Client ID in Admin → Payment Settings or check your connection.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isResolved && typeof window !== "undefined" && !(window as any).paypal?.CardFields) {
+    return (
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2.5">
+        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold">Direct Card Fields unavailable on this PayPal account</p>
+          <p className="mt-0.5">Switch to "Pay with PayPal" above to pay with your debit/credit card or PayPal wallet safely.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
+    <PayPalSectionErrorBoundary fallbackMessage="Card payment fields could not initialize. Please switch to 'Pay with PayPal' or verify your gateway credentials.">
     <div className="space-y-4">
       <PayPalCardFieldsProvider
         createOrder={async () => {
           const ok = await ensureAuth();
           if (!ok) throw new Error("Account details are required");
-          return createOrder(plan, cycle, amount, couponCode);
+          return createOrder(plan, cycle, couponCode, referralCode, fullName);
         }}
-        onApprove={async (data, actions) => {
+        onApprove={async (data) => {
           try {
-            const result = await captureOrder(data.orderID, plan, cycle, amount, actions);
+            const result = await captureOrder(data.orderID, plan, cycle, referralCode, fullName);
             onSuccess(result);
           } catch (e) {
             toast({ title: "Payment failed", description: (e as Error).message, variant: "destructive" });
@@ -257,6 +317,7 @@ export const PayPalCardSection = ({ plan, cycle, amount, couponCode, ensureAuth,
         <CardSubmit ctaLabel={ctaLabel} priceLabel={priceLabel} busy={busy} setBusy={setBusy} />
       </PayPalCardFieldsProvider>
     </div>
+    </PayPalSectionErrorBoundary>
   );
 };
 
@@ -264,17 +325,40 @@ export const PayPalCardSection = ({ plan, cycle, amount, couponCode, ensureAuth,
 export const PayPalWalletSection = ({
   plan,
   cycle,
-  amount,
   couponCode,
+  referralCode,
+  fullName,
   ensureAuth,
   onSuccess,
   payerEmail,
-  ctaLabel,
   priceLabel,
 }: Props & { payerEmail?: string }) => {
   const { toast } = useToast();
+  const [{ isPending, isRejected }] = usePayPalScriptReducer();
+
+  if (isPending) {
+    return (
+      <div className="py-8 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin text-sky-500" />
+        <span>Connecting to PayPal...</span>
+      </div>
+    );
+  }
+
+  if (isRejected) {
+    return (
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2.5">
+        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold">PayPal checkout unavailable</p>
+          <p className="mt-0.5">Verify your PayPal REST Client ID in Admin → Payment Settings or disable ad-blockers for PayPal.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
+    <PayPalSectionErrorBoundary fallbackMessage="PayPal Instant Checkout could not be rendered. Please check gateway configuration in Admin → Payment Settings.">
     <div className="space-y-4 pt-1">
       <div className="rounded-2xl border border-border/80 bg-card/60 dark:bg-card/40 backdrop-blur-sm p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-3 pb-3 border-b border-border/60">
@@ -302,18 +386,24 @@ export const PayPalWalletSection = ({
         <div className="paypal-btn-wrapper relative z-10 w-full min-h-[48px]">
           <PayPalButtons
             style={{ layout: "vertical", shape: "pill", color: "gold", height: 48, label: "paypal" }}
-            createOrder={async (data, actions) => {
+            createOrder={async () => {
               const ok = await ensureAuth();
               if (!ok) throw new Error("Account details are required");
-              return createOrder(plan, cycle, amount, couponCode, actions);
+              return createOrder(plan, cycle, couponCode, referralCode, fullName);
             }}
-            onApprove={async (data, actions) => {
+            onApprove={async (data) => {
               try {
-                const result = await captureOrder(data.orderID, plan, cycle, amount, actions);
+                const result = await captureOrder(data.orderID, plan, cycle, referralCode, fullName);
                 onSuccess(result);
               } catch (e) {
                 toast({ title: "Payment failed", description: (e as Error).message, variant: "destructive" });
               }
+            }}
+            onCancel={() => {
+              toast({
+                title: "Payment cancelled",
+                description: "No charges were made and your plan remains unchanged.",
+              });
             }}
             onError={(err) => {
               toast({ title: "PayPal error", description: String((err as any)?.message ?? err), variant: "destructive" });
@@ -331,6 +421,7 @@ export const PayPalWalletSection = ({
         <span>PCI-DSS LEVEL 1 COMPLIANT • 256-BIT SSL ENCRYPTED</span>
       </div>
     </div>
+    </PayPalSectionErrorBoundary>
   );
 };
 

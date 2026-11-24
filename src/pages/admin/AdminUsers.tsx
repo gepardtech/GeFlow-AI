@@ -153,17 +153,25 @@ const callAdmin = async (body: Record<string, unknown>) => {
       }
       if (plan) {
         try {
-          const cleanP = String(plan).toLowerCase();
+          const cleanP = String(plan).toLowerCase().trim();
           const isLifetime = cleanP === "lifetime" || cleanP === "unlimited" || cleanP.includes("lifetime");
+          const isYearly = cleanP.includes("yearly") || cleanP.includes("annual");
           const subTier = cleanP.includes("standard") ? "standard" : (cleanP === "free" ? "free" : "premium");
+          const subCycle = isLifetime ? "lifetime" : isYearly ? "yearly" : "monthly";
+          const nowIso = new Date().toISOString();
+          await supabase
+            .from("subscriptions")
+            .update({ status: "superseded", updated_at: nowIso })
+            .eq("owner_user_id", user_id)
+            .in("status", ["active", "trialing"]);
           await supabase.from("subscriptions").insert({
             owner_user_id: user_id,
             tier: subTier,
-            cycle: isLifetime ? "lifetime" : "monthly",
-            status: "active",
-            source: "admin_manual",
-            payment_method: null,
-            created_at: new Date().toISOString(),
+            cycle: subCycle,
+            status: status === "suspended" ? "suspended" : "active",
+            amount: 0,
+            created_at: nowIso,
+            updated_at: nowIso,
           });
         } catch {
           /* ignore subscription insert error */
@@ -314,6 +322,7 @@ const AdminUsers = () => {
     const channel = supabase
       .channel(`admin_users_realtime_${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "subscriptions" }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "user_roles" }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "businesses" }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "products" }, load)
@@ -350,7 +359,10 @@ const AdminUsers = () => {
 
   const totalUsers = users.length;
   const activeUsers = users.filter((u) => u.status === "active").length;
-  const premiumUsers = users.filter((u) => ["premium", "unlimited", "lifetime", "premium_lifetime"].includes(u.plan)).length;
+  const premiumUsers = users.filter((u) => {
+    const p = String(u.plan || "").toLowerCase();
+    return p.includes("premium") || p.includes("lifetime") || p === "unlimited";
+  }).length;
   const suspendedCount = users.filter((u) => u.status === "suspended").length;
 
   // Quick actions on profile row
@@ -385,11 +397,11 @@ const AdminUsers = () => {
     };
   }, [users]);
 
-  const StatPill = ({ label, value, icon: Icon, accent }: any) => (
-    <div className={`bg-card border border-border rounded-2xl p-5 hover:-translate-y-1 hover:shadow-xl ${accent} transition-all`}>
+  const StatPill = ({ label, value, icon: Icon, accent = "card-glow-sky", iconBg = "bg-sky-500/15 text-sky-500", delayClass = "stagger-1" }: any) => (
+    <div className={`glass-card ${accent} animate-enter ${delayClass} p-5 group`}>
       <div className="flex items-start justify-between mb-3">
         <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-        <div className="h-8 w-8 rounded-lg bg-muted/60 flex items-center justify-center"><Icon className="h-4 w-4" /></div>
+        <div className={`h-9 w-9 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform ${iconBg}`}><Icon className="h-4 w-4" /></div>
       </div>
       <p className="text-3xl font-bold">{value}</p>
     </div>
@@ -498,9 +510,13 @@ const AdminUsers = () => {
     try {
       await callAdmin({ action: "updateStatus", user_id: suspendUser.user_id, status: next });
       toast({ title: next === "suspended" ? "Account suspended" : "Account activated" });
+      load();
     } catch {
       const ok = await updateProfile(suspendUser.user_id, { status: next });
-      if (ok) toast({ title: next === "suspended" ? "Account suspended" : "Account activated" });
+      if (ok) {
+        toast({ title: next === "suspended" ? "Account suspended" : "Account activated" });
+        load();
+      }
     }
     setSuspendUser(null); setBusy(false);
   };
@@ -537,7 +553,7 @@ const AdminUsers = () => {
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="h-10 px-4 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted transition">
+              <button className="cta-btn-outline h-10 px-4 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2">
                 <Filter className="h-4 w-4" /> Filter
                 {(planFilter !== "all" || statusFilter !== "all") && (
                   <span className="h-2 w-2 rounded-full bg-sky-500" />
@@ -574,7 +590,7 @@ const AdminUsers = () => {
 
           <button
             onClick={() => setAddOpen(true)}
-            className="h-10 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-500 text-white text-sm font-bold inline-flex items-center gap-2 hover:shadow-lg hover:shadow-sky-500/30 hover:-translate-y-0.5 transition-all"
+            className="cta-btn h-10 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-sm font-bold inline-flex items-center gap-2 shadow-md shadow-sky-500/25"
           >
             <UserPlus className="h-4 w-4" /> Add New User
           </button>
@@ -582,13 +598,13 @@ const AdminUsers = () => {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatPill label="Total Users" value={totalUsers} icon={UsersIcon} accent="hover:shadow-blue-500/15" />
-        <StatPill label="Active Users" value={activeUsers} icon={UserCheck} accent="hover:shadow-emerald-500/15" />
-        <StatPill label="Premium Users" value={premiumUsers} icon={Star} accent="hover:shadow-purple-500/15" />
-        <StatPill label="Suspended" value={suspendedCount} icon={ShieldAlert} accent="hover:shadow-rose-500/15" />
+        <StatPill label="Total Users" value={totalUsers} icon={UsersIcon} accent="card-glow-sky" iconBg="bg-sky-500/15 text-sky-500" delayClass="stagger-1" />
+        <StatPill label="Active Users" value={activeUsers} icon={UserCheck} accent="card-glow-emerald" iconBg="bg-emerald-500/15 text-emerald-500" delayClass="stagger-2" />
+        <StatPill label="Premium Users" value={premiumUsers} icon={Star} accent="card-glow-violet" iconBg="bg-violet-500/15 text-violet-500" delayClass="stagger-3" />
+        <StatPill label="Suspended" value={suspendedCount} icon={ShieldAlert} accent="card-glow-rose" iconBg="bg-rose-500/15 text-rose-500" delayClass="stagger-4" />
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-sky overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -629,7 +645,9 @@ const AdminUsers = () => {
                       </span>
                     </td>
                     <td className="px-4 py-4">
-                      <span className={`text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full uppercase ${PLAN_STYLES[u.plan] || PLAN_STYLES.free}`}>{u.plan}</span>
+                      <span className={`text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full uppercase ${PLAN_STYLES[u.plan] || PLAN_STYLES.free}`}>
+                        {PLAN_LABELS[u.plan] || u.plan}
+                      </span>
                     </td>
                     <td className="px-4 py-4">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold capitalize">
@@ -732,7 +750,7 @@ const AdminUsers = () => {
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                <div className="bg-muted/40 rounded-xl p-3"><p className="text-[10px] font-bold tracking-widest text-muted-foreground">PLAN</p><p className="font-bold capitalize mt-1 text-sm">{viewUser.plan}</p></div>
+                <div className="bg-muted/40 rounded-xl p-3"><p className="text-[10px] font-bold tracking-widest text-muted-foreground">PLAN</p><p className="font-bold capitalize mt-1 text-sm">{PLAN_LABELS[viewUser.plan] || viewUser.plan}</p></div>
                 <div className="bg-muted/40 rounded-xl p-3"><p className="text-[10px] font-bold tracking-widest text-muted-foreground">STATUS</p><p className="font-bold capitalize mt-1 text-sm">{viewUser.status}</p></div>
                 <div className="bg-muted/40 rounded-xl p-3"><p className="text-[10px] font-bold tracking-widest text-muted-foreground">INVENTORY</p><p className="font-bold mt-1 text-sm text-primary">{viewUser.listed_products} items</p></div>
                 <div className="bg-muted/40 rounded-xl p-3"><p className="text-[10px] font-bold tracking-widest text-muted-foreground">STORES</p><p className="font-bold mt-1 text-sm">{viewUser.business_count ?? (viewUser.businesses?.length || 0)}</p></div>

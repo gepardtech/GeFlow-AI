@@ -54,14 +54,26 @@ interface Settings {
 }
 
 /** Credential fields per gateway — mirrors what each provider hands out. */
-const FIELDS: Record<string, { public: { key: string; label: string }[]; secret: { key: string; label: string }[] }> = {
+const FIELDS: Record<
+  string,
+  {
+    public: { key: string; label: string; placeholder?: string }[];
+    secret: { key: string; label: string; placeholder?: string }[];
+  }
+> = {
   paypal: {
-    public: [{ key: "client_id", label: "Client ID" }],
-    secret: [{ key: "secret", label: "Secret Key" }, { key: "webhook_id", label: "Webhook ID" }],
+    public: [{ key: "client_id", label: "Client ID", placeholder: "PayPal REST Client ID" }],
+    secret: [
+      { key: "secret", label: "Secret Key", placeholder: "PayPal REST Secret Key" },
+      { key: "webhook_id", label: "Webhook ID", placeholder: "PayPal Webhook ID" },
+    ],
   },
   stripe: {
-    public: [{ key: "publishable_key", label: "Publishable Key" }],
-    secret: [{ key: "secret_key", label: "Secret Key" }, { key: "webhook_secret", label: "Webhook Secret" }],
+    public: [{ key: "publishable_key", label: "Publishable Key", placeholder: "pk_live_... or pk_test_..." }],
+    secret: [
+      { key: "secret_key", label: "Secret Key", placeholder: "sk_live_... or sk_test_..." },
+      { key: "webhook_secret", label: "Webhook Secret", placeholder: "whsec_..." },
+    ],
   },
   jazzcash: {
     public: [{ key: "merchant_id", label: "Merchant ID" }],
@@ -81,8 +93,14 @@ const ICONS: Record<string, typeof Wallet> = {
   paypal: Wallet, stripe: CreditCard, jazzcash: Banknote, razorpay: Plug, bank: Landmark,
 };
 
-const DEFAULT_PAYPAL_CLIENT_ID = "BAAxlkvHkBSK_FKe9MeTzSTeTyQGBrs3nTkbrWKlwRBgoy6iBFxfQtHQknHKoneEY_D-B22eJ1bjkX-LRo";
-const DEFAULT_PAYPAL_SECRET = "ENRaMOQHAN9R0m0zXhwNadzlveYSr4FHoxpM3NwytUwpOQ1ywPNHv9iZHco5GlG03r-kxYelpFSplgLK";
+const getAuthHeaders = async (includeJson = false): Promise<Record<string, string>> => {
+  const { data } = await supabase.auth.getSession();
+  const token = data?.session?.access_token;
+  return {
+    ...(includeJson ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+};
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="flex items-center justify-between py-2.5">
@@ -115,34 +133,46 @@ const AdminPayments = () => {
   });
 
   const load = useCallback(async () => {
+    const authHeaders = await getAuthHeaders();
+    let apiGateways: Gateway[] | null = null;
+    let apiSettings: Settings | null = null;
     let apiTransactions: TransactionItem[] = [];
+
     try {
-      const txRes = await fetch("/api/admin/payment-transactions");
-      const txJson = await txRes.json();
-      if (txJson.success && Array.isArray(txJson.transactions)) {
-        apiTransactions = txJson.transactions;
+      const [cfgRes, txRes] = await Promise.all([
+        fetch("/api/admin/payment-settings", { headers: authHeaders }),
+        fetch("/api/admin/payment-transactions", { headers: authHeaders }),
+      ]);
+      if (cfgRes.ok) {
+        const cfgJson = await cfgRes.json();
+        if (cfgJson.success) {
+          if (Array.isArray(cfgJson.gateways)) apiGateways = cfgJson.gateways;
+          if (cfgJson.settings && typeof cfgJson.settings === "object") apiSettings = cfgJson.settings;
+        }
+      }
+      if (txRes.ok) {
+        const txJson = await txRes.json();
+        if (txJson.success && Array.isArray(txJson.transactions)) {
+          apiTransactions = txJson.transactions;
+        }
       }
     } catch {
-      // Fallback to direct supabase query
+      // Fallback handled below
     }
 
-    const [{ data: gs }, { data: st }, { data: tx }] = await Promise.all([
-      supabase.from("payment_gateways").select("*").order("sort_order", { ascending: true }),
-      supabase.from("payment_settings").select("*").limit(1).maybeSingle(),
-      apiTransactions.length === 0
-        ? supabase.from("payment_transactions").select("*").order("created_at", { ascending: false }).limit(100)
-        : Promise.resolve({ data: apiTransactions }),
+    const [
+      { data: gs },
+      { data: st },
+      { data: tx },
+    ] = await Promise.all([
+      apiGateways ? Promise.resolve({ data: apiGateways }) : supabase.from("payment_gateways").select("*").order("sort_order", { ascending: true }),
+      apiSettings ? Promise.resolve({ data: apiSettings }) : supabase.from("payment_settings").select("*").limit(1).maybeSingle(),
+      apiTransactions.length > 0
+        ? Promise.resolve({ data: apiTransactions })
+        : supabase.from("payment_transactions").select("*").order("created_at", { ascending: false }).limit(100),
     ]);
-    const list = ((gs as unknown as Gateway[]) ?? []).map((g) => {
-      if (g.gateway_key === "paypal") {
-        const pub = { ...g.public_config };
-        const cred = { ...g.credentials };
-        if (!pub.client_id) pub.client_id = DEFAULT_PAYPAL_CLIENT_ID;
-        if (!cred.secret) cred.secret = DEFAULT_PAYPAL_SECRET;
-        return { ...g, public_config: pub, credentials: cred };
-      }
-      return g;
-    });
+
+    const list = (gs as unknown as Gateway[]) ?? [];
     setGateways(list);
     setSettings((st as unknown as Settings) ?? null);
     const txData = (tx as TransactionItem[]) ?? apiTransactions ?? [];
@@ -158,8 +188,8 @@ const AdminPayments = () => {
 
   useEffect(() => {
     load();
-    const ch = supabase.channel(`admin_payments_rt_${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "payment_gateways" }, load)
+    const ch = supabase
+      .channel(`admin_payments_tx_${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "payment_transactions" }, load)
       .subscribe();
     return () => { supabase.removeChannel(ch); };
@@ -171,9 +201,10 @@ const AdminPayments = () => {
   const saveAll = async () => {
     setSaving(true);
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/admin/payment-settings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           gateways,
           settings,
@@ -183,8 +214,19 @@ const AdminPayments = () => {
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to save payment settings");
       }
-      toast({ title: "Payment settings saved", description: "Gateways are now live on checkout and synced with pricing." });
-      load();
+      if (Array.isArray(json.gateways)) {
+        setGateways(json.gateways);
+      }
+      if (json.settings && typeof json.settings === "object") {
+        setSettings(json.settings);
+      }
+      try {
+        localStorage.setItem("geflow_payment_gateways_sync", String(Date.now()));
+        window.dispatchEvent(new Event("geflow:payment-gateways-updated"));
+      } catch {
+        /* ignore */
+      }
+      toast({ title: "Payment settings saved", description: "Gateways are now synced with Checkout and pricing." });
     } catch (err: any) {
       toast({ title: "Save failed", description: err.message, variant: "destructive" });
     } finally {
@@ -192,17 +234,53 @@ const AdminPayments = () => {
     }
   };
 
-  const testConnection = async () => {
+  const testConnection = async (targetGatewayKey?: string) => {
+    const activeGateway = targetGatewayKey || (open === "stripe" ? "stripe" : "paypal");
     setTesting(true);
-    const { data, error } = await supabase.functions.invoke("paypal-payments", {
-      body: { action: "create", plan: "standard", cycle: "monthly", amount: 1, currency: "USD" },
-    });
-    setTesting(false);
-    if (error || data?.error) {
-      toast({ title: "PayPal connection failed", description: data?.error || error?.message, variant: "destructive" });
-      return;
+    try {
+      const headers = await getAuthHeaders(true);
+      if (activeGateway === "stripe") {
+        const stripeGw = gateways.find((g) => g.gateway_key === "stripe");
+        const res = await fetch("/api/admin/payment-gateways/stripe/test", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            mode: stripeGw?.mode,
+            publishable_key: stripeGw?.public_config?.publishable_key,
+            secret_key: stripeGw?.credentials?.secret_key,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || `HTTP ${res.status}`);
+        }
+        toast({ title: "Stripe connected", description: json.message || "Stripe credentials verified — checkout is ready." });
+      } else {
+        const paypalGw = gateways.find((g) => g.gateway_key === "paypal");
+        const res = await fetch("/api/admin/payment-gateways/paypal/test", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            mode: paypalGw?.mode,
+            client_id: paypalGw?.public_config?.client_id,
+            secret: paypalGw?.credentials?.secret || paypalGw?.credentials?.client_secret,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || `HTTP ${res.status}`);
+        }
+        toast({ title: "PayPal connected", description: json.message || "Credentials verified — checkout is ready." });
+      }
+    } catch (err: any) {
+      toast({
+        title: `${activeGateway === "stripe" ? "Stripe" : "PayPal"} connection failed`,
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setTesting(false);
     }
-    toast({ title: "PayPal connected", description: "Credentials verified — checkout is ready." });
   };
 
   const submitAddTx = async () => {
@@ -212,9 +290,10 @@ const AdminPayments = () => {
     }
     setSaving(true);
     try {
+      const headers = await getAuthHeaders(true);
       const res = await fetch("/api/admin/payment-transactions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(addTxForm),
       });
       const json = await res.json();
@@ -242,7 +321,8 @@ const AdminPayments = () => {
 
   const deleteTx = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/payment-transactions/${id}`, { method: "DELETE" });
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/admin/payment-transactions/${id}`, { method: "DELETE", headers });
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to delete transaction");
@@ -284,13 +364,13 @@ const AdminPayments = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search settings..." className="h-10 w-full sm:w-64" />
-          <Button variant="outline" className="h-10 gap-2 font-bold" onClick={testConnection} disabled={testing}>
+          <Button variant="outline" className="h-10 gap-2 font-bold" onClick={() => testConnection()} disabled={testing}>
             {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plug className="h-4 w-4" />} Test Connection
           </Button>
           <Button asChild variant="outline" className="h-10 gap-2 font-bold">
             <Link to="/admin/billing/invoices"><ArrowRight className="h-4 w-4" /> View Billing</Link>
           </Button>
-          <Button onClick={saveAll} disabled={saving} className="h-10 gap-2 font-bold">
+          <Button onClick={saveAll} disabled={saving} className="cta-btn h-10 gap-2 font-bold bg-sky-500 hover:bg-sky-600 text-white">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save Changes
           </Button>
         </div>
@@ -299,7 +379,7 @@ const AdminPayments = () => {
       <div className="grid xl:grid-cols-[1fr_380px] gap-6">
         {/* LEFT — gateways */}
         <div className="space-y-6">
-          <section className="premium-card p-6">
+          <section className="premium-card card-glow-sky p-6">
             <h2 className="text-2xl font-bold">Payment Gateways</h2>
             <p className="text-sm text-muted-foreground mb-5">Enable and configure your payment providers.</p>
 
@@ -346,7 +426,7 @@ const AdminPayments = () => {
                                 <Input
                                   value={g.public_config?.[f.key] ?? ""}
                                   onChange={(e) => patchGateway(g.id, { public_config: { ...g.public_config, [f.key]: e.target.value } })}
-                                  placeholder={f.label}
+                                  placeholder={f.placeholder || f.label}
                                   className="h-11"
                                 />
                               </div>
@@ -361,7 +441,7 @@ const AdminPayments = () => {
                                       type={reveal[rk] ? "text" : "password"}
                                       value={g.credentials?.[f.key] ?? ""}
                                       onChange={(e) => patchGateway(g.id, { credentials: { ...g.credentials, [f.key]: e.target.value } })}
-                                      placeholder="••••••••••••••••"
+                                      placeholder={f.placeholder || "••••••••••••••••"}
                                       className="h-11 pr-11"
                                     />
                                     <button type="button" onClick={() => setReveal((r) => ({ ...r, [rk]: !r[rk] }))}
@@ -392,20 +472,47 @@ const AdminPayments = () => {
                                 <Input
                                   value={g.webhook_url ?? ""}
                                   onChange={(e) => patchGateway(g.id, { webhook_url: e.target.value })}
-                                  placeholder={`https://api.geflowai.com/webhooks/${g.gateway_key}`}
+                                  placeholder={
+                                    typeof window !== "undefined"
+                                      ? `${window.location.origin}/api/webhooks/${g.gateway_key}`
+                                      : `/api/webhooks/${g.gateway_key}`
+                                  }
                                   className="h-11 pr-11"
                                 />
                                 <button type="button"
-                                  onClick={() => { navigator.clipboard.writeText(g.webhook_url ?? ""); toast({ title: "Copied", description: "Webhook URL copied." }); }}
+                                  onClick={() => { navigator.clipboard.writeText(g.webhook_url || (typeof window !== "undefined" ? `${window.location.origin}/api/webhooks/${g.gateway_key}` : `/api/webhooks/${g.gateway_key}`)); toast({ title: "Copied", description: "Webhook URL copied." }); }}
                                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                                   <Copy className="h-4 w-4" />
                                 </button>
                               </div>
                             </div>
-                            {g.gateway_key === "paypal" && (
-                              <Button type="button" variant="outline" className="h-10 font-bold" onClick={testConnection} disabled={testing}>
+                            {(g.gateway_key === "paypal" || g.gateway_key === "stripe") && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="h-10 font-bold"
+                                onClick={() => testConnection(g.gateway_key)}
+                                disabled={testing}
+                              >
                                 {testing ? "Verifying..." : "Verify Credentials"}
                               </Button>
+                            )}
+                            {g.gateway_key === "stripe" && (
+                              <div className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                                String(g.credentials?.secret_key || "").startsWith("whsec_")
+                                  ? "border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                                  : g.enabled && g.public_config?.publishable_key && g.credentials?.secret_key
+                                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              }`}>
+                                {String(g.credentials?.secret_key || "").startsWith("whsec_")
+                                  ? "A whsec_ Webhook Secret is in Secret Key. Move it to Webhook Secret and paste sk_live_... / sk_test_... into Secret Key."
+                                  : g.enabled && g.public_config?.publishable_key && g.credentials?.secret_key
+                                  ? "Synced with Checkout → Secure Payment → Pay with Card."
+                                  : !g.credentials?.secret_key
+                                  ? "Checkout → Pay with Card syncs to Stripe as soon as Secret Key (sk_live_... or sk_test_...) is added and Enable Stripe is turned on."
+                                  : "Toggle Enable Stripe ON and click Save Changes to activate Stripe on Checkout → Pay with Card."}
+                              </div>
                             )}
                           </div>
                         </div>
@@ -418,13 +525,13 @@ const AdminPayments = () => {
           </section>
 
           {/* Realtime Original Payment Transactions */}
-          <section className="premium-card p-6">
+          <section className="premium-card card-glow-indigo p-6">
             <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
               <div>
                 <h2 className="text-2xl font-bold">Payment Transactions</h2>
                 <p className="text-sm text-muted-foreground">Original real-time records from payment_transactions collection.</p>
               </div>
-              <Button onClick={() => setOpenAddTx(true)} className="h-10 px-4 rounded-xl gap-2 font-bold bg-gradient-to-r from-sky-500 to-blue-500 text-white">
+              <Button onClick={() => setOpenAddTx(true)} className="cta-btn h-10 px-4 rounded-xl gap-2 font-bold bg-gradient-to-r from-sky-500 to-blue-600 text-white">
                 <Plus className="h-4 w-4" /> Record Payment
               </Button>
             </div>
@@ -487,7 +594,7 @@ const AdminPayments = () => {
 
           <div className="grid md:grid-cols-2 gap-6">
             {/* Invoice branding */}
-            <section className="premium-card p-6">
+            <section className="premium-card card-glow-violet p-6">
               <h2 className="text-2xl font-bold">Invoice Branding</h2>
               <p className="text-sm text-muted-foreground mb-4">Customize the look of your invoices and receipts.</p>
               <Row label="Include branding on invoices">
@@ -512,7 +619,7 @@ const AdminPayments = () => {
             </section>
 
             {/* Advanced */}
-            <section className="premium-card p-6">
+            <section className="premium-card card-glow-amber p-6">
               <h2 className="text-2xl font-bold">Advanced Settings</h2>
               <p className="text-sm text-muted-foreground mb-4">Fine-tune system-level payment behaviors.</p>
               <Row label="Enable Multi-Gateway Failover">
@@ -533,7 +640,7 @@ const AdminPayments = () => {
 
         {/* RIGHT — status / payouts */}
         <div className="space-y-6">
-          <section className="premium-card p-6">
+          <section className="premium-card card-glow-emerald p-6">
             <h2 className="text-2xl font-bold">Real-Time Payment Status</h2>
             <p className="text-sm text-muted-foreground mb-4">Monitor the health of your payment infrastructure.</p>
             <div className="space-y-3 text-sm">
@@ -562,7 +669,7 @@ const AdminPayments = () => {
           </section>
 
           {/* Withdrawals */}
-          <section className="premium-card p-6">
+          <section className="premium-card card-glow-sky p-6">
             <h2 className="text-2xl font-bold">Withdrawals &amp; Payouts</h2>
             <p className="text-sm text-muted-foreground mb-4">Where your platform revenue is settled.</p>
             <div className="space-y-3">
@@ -610,7 +717,7 @@ const AdminPayments = () => {
           </section>
 
           {/* Failed payments */}
-          <section className="premium-card p-6">
+          <section className="premium-card card-glow-amber p-6">
             <h2 className="text-2xl font-bold">Failed Payment Handling</h2>
             <Row label="Retry failed payments">
               <Switch checked={!!settings?.retry_failed} onCheckedChange={(v) => set({ retry_failed: v })} />
@@ -633,7 +740,7 @@ const AdminPayments = () => {
           </section>
 
           {/* Refunds */}
-          <section className="premium-card p-6">
+          <section className="premium-card card-glow-rose p-6">
             <h2 className="text-2xl font-bold">Refunds</h2>
             <Row label="Enable Refunds">
               <Switch checked={!!settings?.enable_refunds} onCheckedChange={(v) => set({ enable_refunds: v })} />

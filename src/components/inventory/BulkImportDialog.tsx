@@ -20,6 +20,7 @@ import {
   correlateWithExistingDatabaseProducts,
 } from "@/lib/importer/duplicateEngine";
 import { executeProductImport } from "@/lib/importer/importExecutionEngine";
+import { arrangeSimilarProductsIntoVariants } from "@/lib/importer/aiVariantClusteringEngine";
 import { StepUpload } from "./importer/StepUpload";
 import { StepMapping } from "./importer/StepMapping";
 import { StepReview } from "./importer/StepReview";
@@ -191,19 +192,45 @@ export const BulkImportDialog = ({
       setStep(3);
     } catch (err: any) {
       console.warn("AI pipeline encountered an issue, falling back to standard validator:", err);
-      // Deterministic fallback
+      // Deterministic fallback including variant clustering
       const fallbackNormalized = processAndValidateRows({
         mappings,
         dataRows,
         headerRowIndex: headerRowIdx,
         existingCategories: categories,
       });
-      const withInFile = detectInFileDuplicates(fallbackNormalized);
+      const arrangedFallback = await arrangeSimilarProductsIntoVariants(fallbackNormalized, {
+        businessContext: businessCatalogContext,
+        useServerAI: false,
+      });
+      const withInFile = detectInFileDuplicates(arrangedFallback.products);
       const withDb = await correlateWithExistingDatabaseProducts(withInFile, businessId);
 
       setProducts(withDb);
       setIsAiAnalyzing(false);
       setStep(3);
+    }
+  };
+
+  // Manual re-run of AI variant arrangement in Step 3
+  const handleAutoGroupSimilar = async (currentProducts: NormalizedProduct[]) => {
+    const arranged = await arrangeSimilarProductsIntoVariants(currentProducts, {
+      businessContext: businessCatalogContext,
+      useServerAI: true,
+    });
+    const withInFile = detectInFileDuplicates(arranged.products);
+    const withDb = await correlateWithExistingDatabaseProducts(withInFile, businessId);
+    setProducts(withDb);
+    if (arranged.groupsCreated > 0) {
+      toast({
+        title: "Variants grouped",
+        description: `Arranged ${arranged.groupedVariantRows} rows into ${arranged.groupsCreated} variable product(s).`,
+      });
+    } else {
+      toast({
+        title: "No new groups detected",
+        description: "All similar variant products are already grouped or unique.",
+      });
     }
   };
 
@@ -375,6 +402,7 @@ export const BulkImportDialog = ({
                   categories={categories}
                   industryType={industryType}
                   onProductsChange={setProducts}
+                  onAutoGroupSimilar={handleAutoGroupSimilar}
                   onBack={() => setStep(2)}
                   onStartImport={handleStartImport}
                 />

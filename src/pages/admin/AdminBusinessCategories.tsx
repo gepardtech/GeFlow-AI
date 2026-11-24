@@ -294,12 +294,12 @@ const AdminBusinessCategories = () => {
           <p className="text-sm text-muted-foreground">Define real-world business models and provision specialized module payloads.</p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
-          <Button variant="outline" asChild className="h-10 px-4 rounded-xl border-border text-xs font-semibold hover:bg-muted">
+          <Button variant="outline" asChild className="cta-btn-outline h-10 px-4 rounded-xl text-xs font-semibold">
             <Link to="/admin/business-categories/uom">
               <Scale className="h-4 w-4 mr-2 text-primary" /> Manage UoMs
             </Link>
           </Button>
-          <Button onClick={openCreate} className="h-10 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-500 hover:opacity-90 text-white font-bold shadow-lg shadow-sky-500/30">
+          <Button onClick={openCreate} className="cta-btn h-10 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:opacity-95 text-white font-bold shadow-lg shadow-sky-500/30">
             <Plus className="h-4 w-4 mr-2" /> Add New Category
           </Button>
         </div>
@@ -317,7 +317,7 @@ const AdminBusinessCategories = () => {
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="h-12 px-5 rounded-xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted">
+            <button className="cta-btn-outline h-12 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2">
               <Filter className="h-4 w-4 text-sky-500" /> Filter Matrix
               {(statusFilter !== "all" || industryFilter !== "all") && <span className="h-2 w-2 rounded-full bg-sky-500" />}
             </button>
@@ -348,7 +348,7 @@ const AdminBusinessCategories = () => {
         </DropdownMenu>
       </div>
 
-      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="premium-card card-glow-sky rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -534,8 +534,8 @@ const AdminBusinessCategories = () => {
           </div>
 
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setOpenForm(false)} disabled={busy}>Discard Blueprint</Button>
-            <Button onClick={submit} disabled={busy} className="bg-gradient-to-r from-sky-500 to-blue-500 text-white">
+            <Button variant="outline" onClick={() => setOpenForm(false)} disabled={busy} className="cta-btn-outline">Discard Blueprint</Button>
+            <Button onClick={submit} disabled={busy} className="cta-btn bg-gradient-to-r from-sky-500 to-blue-600 text-white">
               {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {editing ? "Save Changes" : "Commit Category Logic"}
             </Button>

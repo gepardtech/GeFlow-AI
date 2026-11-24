@@ -117,6 +117,29 @@ export const AuthCallback = () => {
         }
 
         // Standard auth success routing
+        if (session?.user?.id) {
+          try {
+            const pendingRef = localStorage.getItem("geflow_referral_code")?.trim().toUpperCase();
+            if (pendingRef) {
+              await fetch("/api/referrals/attribute", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  ...(session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+                },
+                body: JSON.stringify({
+                  referredUserId: session.user.id,
+                  referredEmail: session.user.email || undefined,
+                  referralCode: pendingRef,
+                  source: "link",
+                }),
+              }).catch(() => {});
+            }
+          } catch {
+            /* non-fatal */
+          }
+        }
+
         setStatusTitle("Authentication Confirmed! 🎉");
         setStatusMessage("Setting up your workspace dashboard...");
 

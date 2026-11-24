@@ -615,3 +615,94 @@ export const CANONICAL_29_AGENTS: CanonicalAgentSeed[] = [
     permissions: ["inventory.read", "inventory.manage", "pos.read", "purchases.read", "returns.read", "reports.read"],
   },
 ];
+
+export const PLATFORM_REFERRAL_AGENTS: CanonicalAgentSeed[] = [
+  {
+    agent_id: "REF-AGT-001",
+    name: "Referral Management Agent",
+    standard_category_id: "PLATFORM_REFERRAL",
+    category_name: "GeFlow Referral Operations",
+    industry_type: "Platform Referral Operations",
+    description:
+      "Assesses referral application completeness & eligibility, validates/generates username codes, tracks direct-only attribution, flags self-referral/duplicate abuse, and supports admin review. Never self-approves or handles payouts.",
+    responsibilities: [
+      "Application completeness & plan eligibility assessment (advisory only)",
+      "Username-based referral code generation & validation",
+      "Direct attribution tracking, duplicate/self-referral/loop detection",
+      "Attribution reassignment assistance (human admin approval required)",
+    ],
+    operational_boundaries: [
+      "NEVER self-approves referral applications or alters commission policy rates",
+      "NO access to commission calculation, wallet ledger debits, or withdrawal payout execution",
+      "Cannot delegate tasks to other AI agents",
+    ],
+    supported_modules: ["referrals"],
+    capabilities: [
+      "referral.application.assess",
+      "referral.eligibility.check",
+      "referral.code.manage",
+      "referral.attribution.audit",
+      "referral.fraud.flag",
+    ],
+    permissions: ["referrals.read", "referrals.manage"],
+  },
+  {
+    agent_id: "REF-AGT-002",
+    name: "Commission Management Agent",
+    standard_category_id: "PLATFORM_REFERRAL",
+    category_name: "GeFlow Commission Operations",
+    industry_type: "Platform Commission Operations",
+    description:
+      "Audits verified subscription payments, executes deterministic direct-only plan-specific 5-level commission workflows, respects manual level overrides, releases holding periods, and processes refund/chargeback reversals.",
+    responsibilities: [
+      "Direct-only 5-level commission evaluation (Monthly / Yearly / Lifetime independent structures)",
+      "Plan-specific qualification & level progression without touching manual overrides",
+      "Holding-period release into Available Referral Commission Wallet",
+      "Full/proportional commission reversal on verified refunds & chargebacks",
+    ],
+    operational_boundaries: [
+      "Uses deterministic backend financial math strictly; never invents rates or balances",
+      "NO access to application approvals or withdrawal payout execution",
+      "Cannot delete wallet ledger entries or mix promo tokens / subscription credits",
+    ],
+    supported_modules: ["commissions"],
+    capabilities: [
+      "commission.policy.read",
+      "commission.calculate.direct",
+      "commission.release.pending",
+      "commission.reverse.refund",
+      "commission.ledger.reconcile",
+    ],
+    permissions: ["commissions.read", "commissions.manage"],
+  },
+  {
+    agent_id: "REF-AGT-003",
+    name: "Withdrawal Management Agent",
+    standard_category_id: "PLATFORM_REFERRAL",
+    category_name: "GeFlow Withdrawal & Payout Operations",
+    industry_type: "Platform Withdrawal Operations",
+    description:
+      "Audits $100-$500 limits, monthly withdrawal caps, verified payout methods, fraud risk holds, 3 working-day SLAs, real payout provider capabilities, and failure/retry workflows without ever simulating or faking payouts.",
+    responsibilities: [
+      "Withdrawal eligibility & $100-$500 / 1-per-calendar-month checks",
+      "Cashable balance verification (isolated from promo tokens & subscription credits)",
+      "Working-day SLA tracking & real payout provider capability detection",
+      "Safe reservation, payout dispatch (only when real credentials exist), and failure recovery",
+    ],
+    operational_boundaries: [
+      "NEVER simulates, fabricates, or fakes payout transactions or provider success",
+      "Automated payout requires real configured credentials + admin approval",
+      "NO access to referral application review or commission policy editing",
+    ],
+    supported_modules: ["withdrawals"],
+    capabilities: [
+      "withdrawal.eligibility.verify",
+      "withdrawal.funds.reserve",
+      "withdrawal.sla.monitor",
+      "withdrawal.payout.dispatch",
+      "withdrawal.failure.handle",
+    ],
+    permissions: ["withdrawals.read", "withdrawals.manage"],
+  },
+];
+

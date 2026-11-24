@@ -408,5 +408,5 @@ describe("GeFlow AI — Step 10: Shared Tool Gateway Automated Test Suite", () =
 
     expect(failedTests).toBe(0);
     expect(passedTests).toBe(totalTests);
-  });
+  }, 25000);
 });

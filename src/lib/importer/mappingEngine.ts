@@ -177,9 +177,22 @@ export const analyzeColumnMappings = (
     "min_stock_alert",
     "category",
     "subcategory",
+    "uom",
+    "packaging",
+    "pack_size",
+    "strength",
+    "brand",
     "barcode",
     "batch_number",
     "expiry_date",
+    "product_type",
+    "parent_sku",
+    "parent_name",
+    "variation_name",
+    "attributes",
+    "size",
+    "color",
+    "tax",
   ];
 
   const conflictFields: CanonicalField[] = [];

@@ -299,7 +299,7 @@ const AdminBillingPricing = () => {
           <h2 className="text-xl font-bold">Pricing Plans</h2>
           <p className="text-sm text-muted-foreground">Edit tiers shown on the landing page, checkout and user upgrade screens.</p>
         </div>
-        <Button onClick={openCreate} className="h-11 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold">
+        <Button onClick={openCreate} className="cta-btn h-11 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-md shadow-sky-500/25">
           <Plus className="h-4 w-4 mr-2" /> New Plan
         </Button>
       </div>
@@ -315,7 +315,7 @@ const AdminBillingPricing = () => {
       )}
 
       {/* Lifetime Registration Offer Configuration Banner */}
-      <div className="bg-card border border-amber-500/30 rounded-2xl p-4 sm:p-5 mb-6 shadow-xs">
+      <div className="premium-card card-glow-amber border-amber-500/30 rounded-2xl p-4 sm:p-5 mb-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -354,7 +354,7 @@ const AdminBillingPricing = () => {
             <Button
               onClick={saveLifetimeLimits}
               disabled={savingLimits}
-              className="col-span-2 sm:col-span-1 h-9 sm:h-10 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs"
+              className="cta-btn col-span-2 sm:col-span-1 h-9 sm:h-10 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-md shadow-amber-500/25"
             >
               {savingLimits ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Limits"}
             </Button>
@@ -365,13 +365,15 @@ const AdminBillingPricing = () => {
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
         {loading ? (
           <div className="col-span-full p-12 text-center"><Loader2 className="h-5 w-5 animate-spin mx-auto text-muted-foreground" /></div>
-        ) : rows.map((r) => {
+        ) : rows.map((r, idx) => {
           const planKey = r.plan_key.toLowerCase();
           const hasLifetimeLimit = planKey === "standard" || planKey === "premium";
           const limit = planKey === "standard" ? lifetimeLimits.standard : planKey === "premium" ? lifetimeLimits.premium : null;
           const claimed = planKey === "standard" ? lifetimeCounts.standard : planKey === "premium" ? lifetimeCounts.premium : 0;
+          const glow = r.is_popular ? "card-glow-sky" : planKey === "premium" ? "card-glow-violet" : "card-glow-emerald";
+          const stagger = idx === 0 ? "stagger-1" : idx === 1 ? "stagger-2" : "stagger-3";
           return (
-          <div key={r.id} className={`bg-card border ${r.is_popular ? "border-sky-400 shadow-lg shadow-sky-400/10" : "border-border"} rounded-2xl p-6 relative`}>
+          <div key={r.id} className={`premium-card ${glow} animate-enter ${stagger} ${r.is_popular ? "border-sky-400" : ""} rounded-2xl p-6 relative`}>
             {r.is_popular && <span className="absolute top-4 right-4 inline-flex items-center gap-1 text-[10px] font-bold tracking-widest text-sky-500 bg-sky-400/15 px-2 py-1 rounded-full"><Star className="h-3 w-3" /> POPULAR</span>}
             <p className="text-[10px] font-mono tracking-widest text-muted-foreground">{r.plan_key.toUpperCase()}</p>
             <h3 className="text-2xl font-bold mt-1">{r.name}</h3>
@@ -444,7 +446,7 @@ const AdminBillingPricing = () => {
             return (
               <div
                 key={`mobile_card_${key}`}
-                className="bg-card border border-border/90 rounded-2xl p-4 sm:p-5 shadow-xs relative flex flex-col justify-between gap-4 min-w-0"
+                className="premium-card card-glow-amber rounded-2xl p-4 sm:p-5 relative flex flex-col justify-between gap-4 min-w-0"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -506,7 +508,7 @@ const AdminBillingPricing = () => {
 
                 <Button
                   onClick={() => openLifetimeEdit(key)}
-                  className="w-full h-10 rounded-xl font-bold text-xs bg-muted hover:bg-muted/80 text-foreground border border-border transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                  className="cta-btn-outline w-full h-10 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Pencil className="h-3.5 w-3.5 text-sky-500" />
                   <span>Edit {r?.name || key.toUpperCase()} Lifetime Details</span>
@@ -517,7 +519,7 @@ const AdminBillingPricing = () => {
         </div>
 
         {/* Desktop Table Layout (screens lg and above) with Horizontal Scroll Safety */}
-        <div className="hidden lg:block bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
+        <div className="hidden lg:block premium-card card-glow-amber rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm min-w-[720px]">
               <thead>
@@ -700,7 +702,7 @@ const AdminBillingPricing = () => {
             <Button
               onClick={submitLifetimeEdit}
               disabled={busy}
-              className="w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold"
+              className="cta-btn w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Lifetime Settings & Badge"}
             </Button>
@@ -769,7 +771,7 @@ const AdminBillingPricing = () => {
                 </Field>
               </div>
             </div>
-            <Button onClick={submit} disabled={busy} className="w-full h-11 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold">
+            <Button onClick={submit} disabled={busy} className="cta-btn w-full h-11 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? "Save Changes" : "Create Plan"}
             </Button>
           </div>

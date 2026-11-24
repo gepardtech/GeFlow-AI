@@ -348,7 +348,7 @@
       }
     ],
     "product_id": "cafe_cappuccino_01",
-    "updated_at": "2026-11-07T15:47:54.828Z",
+    "updated_at": "2026-11-21T14:32:05.228Z",
     "business_id": "biz_cafe_artisan_01",
     "product_type": "variable"
   },
@@ -400,7 +400,7 @@
       }
     ],
     "product_id": "cafe_cappuccino",
-    "updated_at": "2026-11-08T16:07:10.438Z",
+    "updated_at": "2026-11-21T15:12:37.818Z",
     "product_type": "variable"
   },
   "cafe_latte": {
@@ -451,7 +451,343 @@
       }
     ],
     "product_id": "cafe_latte",
-    "updated_at": "2026-11-08T16:07:10.439Z",
+    "updated_at": "2026-11-21T15:12:37.820Z",
     "product_type": "variable"
+  },
+  "57496c2c-2c0e-42c0-a002-dc7c3b04b8b3": {
+    "variants": [
+      {
+        "id": "var_tshirt_001_small_black_1",
+        "sku": "TSHIRT-001-S-BLK",
+        "name": "Small / Black",
+        "active": true,
+        "barcode": "8901234567901",
+        "parent_id": "57496c2c-2c0e-42c0-a002-dc7c3b04b8b3",
+        "attributes": {
+          "Size": "Small",
+          "Color": "Black"
+        },
+        "stock_units": 15,
+        "retail_price": 25,
+        "purchase_cost": 10
+      },
+      {
+        "id": "var_tshirt_001_medium_black_2",
+        "sku": "TSHIRT-001-M-BLK",
+        "name": "Medium / Black",
+        "active": true,
+        "barcode": "8901234567902",
+        "parent_id": "57496c2c-2c0e-42c0-a002-dc7c3b04b8b3",
+        "attributes": {
+          "Size": "Medium",
+          "Color": "Black"
+        },
+        "stock_units": 20,
+        "retail_price": 25,
+        "purchase_cost": 10
+      },
+      {
+        "id": "var_tshirt_001_large_black_3",
+        "sku": "TSHIRT-001-L-BLK",
+        "name": "Large / Black",
+        "active": true,
+        "barcode": "8901234567903",
+        "parent_id": "57496c2c-2c0e-42c0-a002-dc7c3b04b8b3",
+        "attributes": {
+          "Size": "Large",
+          "Color": "Black"
+        },
+        "stock_units": 10,
+        "retail_price": 28,
+        "purchase_cost": 11
+      },
+      {
+        "id": "var_tshirt_001_medium_white_4",
+        "sku": "TSHIRT-001-M-WHT",
+        "name": "Medium / White",
+        "active": true,
+        "barcode": "8901234567904",
+        "parent_id": "57496c2c-2c0e-42c0-a002-dc7c3b04b8b3",
+        "attributes": {
+          "Size": "Medium",
+          "Color": "White"
+        },
+        "stock_units": 4,
+        "retail_price": 25,
+        "purchase_cost": 10
+      }
+    ],
+    "modifiers": [],
+    "attributes": [
+      {
+        "id": "attr_size_1",
+        "name": "Size",
+        "values": [
+          "Small",
+          "Medium",
+          "Large"
+        ],
+        "inputType": "pills",
+        "affectsPrice": true,
+        "generatesVariants": true
+      },
+      {
+        "id": "attr_color_2",
+        "name": "Color",
+        "values": [
+          "Black",
+          "White"
+        ],
+        "inputType": "color",
+        "affectsPrice": true,
+        "generatesVariants": true
+      }
+    ],
+    "product_id": "57496c2c-2c0e-42c0-a002-dc7c3b04b8b3",
+    "updated_at": "2026-11-17T20:01:18.225Z",
+    "business_id": "6b2ccea0-922c-4c71-b29b-b1ec18044752",
+    "product_type": "variable"
+  },
+  "ff_zinger_01": {
+    "variants": [
+      {
+        "id": "var_zinger_double",
+        "sku": "ZNG-DBL",
+        "name": "Double Patty",
+        "active": true,
+        "parent_id": "ff_zinger_01",
+        "attributes": {
+          "Size": "Double"
+        },
+        "stock_units": 20,
+        "retail_price": 8.5,
+        "purchase_cost": 3.2
+      }
+    ],
+    "modifiers": [
+      {
+        "id": "mod_cheese",
+        "name": "Extra Toppings",
+        "options": [
+          {
+            "id": "opt_cheddar",
+            "name": "Cheddar Slice",
+            "price": 0.75
+          }
+        ],
+        "required": false
+      }
+    ],
+    "attributes": [],
+    "product_id": "ff_zinger_01",
+    "updated_at": "2026-11-19T18:31:53.233Z",
+    "business_id": "biz_fastfood_qsr_01",
+    "bundle_items": [
+      {
+        "uom": "g",
+        "name": "Raw Chicken Fillet",
+        "quantity": 200,
+        "product_id": "ff_ing_chicken_01"
+      },
+      {
+        "uom": "pcs",
+        "name": "Burger Box Wrapper",
+        "quantity": 1,
+        "product_id": "ff_pkg_box_01"
+      }
+    ],
+    "product_type": "recipe"
+  },
+  "ff_combo_01": {
+    "variants": [],
+    "modifiers": [],
+    "attributes": [],
+    "product_id": "ff_combo_01",
+    "updated_at": "2026-11-19T18:31:53.235Z",
+    "business_id": "biz_fastfood_qsr_01",
+    "bundle_items": [
+      {
+        "name": "Crispy Zinger Burger",
+        "quantity": 1,
+        "product_id": "ff_zinger_01"
+      },
+      {
+        "name": "Large French Fries",
+        "quantity": 1,
+        "product_id": "ff_fries_01"
+      },
+      {
+        "name": "Chilled Cola Drink",
+        "quantity": 1,
+        "product_id": "ff_cola_01"
+      }
+    ],
+    "product_type": "bundle"
+  },
+  "calc_burger_01": {
+    "variants": [],
+    "modifiers": [],
+    "attributes": [],
+    "product_id": "calc_burger_01",
+    "updated_at": "2026-11-19T18:09:23.300Z",
+    "business_id": "biz_fastfood_calc_01",
+    "bundle_items": [
+      {
+        "uom": "g",
+        "name": "Fresh Beef Patty Mince",
+        "quantity": 250,
+        "product_id": "calc_ing_beef_01"
+      },
+      {
+        "uom": "g",
+        "name": "Cheddar Cheese Slices",
+        "quantity": 50,
+        "product_id": "calc_ing_cheese_01"
+      },
+      {
+        "uom": "pcs",
+        "name": "Clamshell Burger Box",
+        "quantity": 1,
+        "product_id": "calc_pkg_box_01"
+      }
+    ],
+    "product_type": "recipe"
+  },
+  "calc_combo_01": {
+    "variants": [],
+    "modifiers": [],
+    "attributes": [],
+    "product_id": "calc_combo_01",
+    "updated_at": "2026-11-19T18:09:23.301Z",
+    "business_id": "biz_fastfood_calc_01",
+    "bundle_items": [
+      {
+        "name": "Smash Beef Burger",
+        "quantity": 1,
+        "product_id": "calc_burger_01"
+      },
+      {
+        "name": "Crispy Fries Regular",
+        "quantity": 1,
+        "product_id": "calc_fries_01"
+      },
+      {
+        "name": "Fountain Soda",
+        "quantity": 1,
+        "product_id": "calc_drink_01"
+      }
+    ],
+    "product_type": "bundle"
+  },
+  "c7da2ca0-533d-4796-8701-b7afdd05661a": {
+    "variants": [
+      {
+        "id": "var_tshirt_001_small_black_1",
+        "sku": "TSHIRT-001-S-BLK",
+        "name": "Small / Black",
+        "active": true,
+        "barcode": "8901234567901",
+        "parent_id": "c7da2ca0-533d-4796-8701-b7afdd05661a",
+        "attributes": {
+          "Size": "Small",
+          "Color": "Black"
+        },
+        "stock_units": 15,
+        "retail_price": 25,
+        "purchase_cost": 10
+      },
+      {
+        "id": "var_tshirt_001_medium_black_2",
+        "sku": "TSHIRT-001-M-BLK",
+        "name": "Medium / Black",
+        "active": true,
+        "barcode": "8901234567902",
+        "parent_id": "c7da2ca0-533d-4796-8701-b7afdd05661a",
+        "attributes": {
+          "Size": "Medium",
+          "Color": "Black"
+        },
+        "stock_units": 20,
+        "retail_price": 25,
+        "purchase_cost": 10
+      },
+      {
+        "id": "var_tshirt_001_large_black_3",
+        "sku": "TSHIRT-001-L-BLK",
+        "name": "Large / Black",
+        "active": true,
+        "barcode": "8901234567903",
+        "parent_id": "c7da2ca0-533d-4796-8701-b7afdd05661a",
+        "attributes": {
+          "Size": "Large",
+          "Color": "Black"
+        },
+        "stock_units": 10,
+        "retail_price": 28,
+        "purchase_cost": 11
+      },
+      {
+        "id": "var_tshirt_001_medium_white_4",
+        "sku": "TSHIRT-001-M-WHT",
+        "name": "Medium / White",
+        "active": true,
+        "barcode": "8901234567904",
+        "parent_id": "c7da2ca0-533d-4796-8701-b7afdd05661a",
+        "attributes": {
+          "Size": "Medium",
+          "Color": "White"
+        },
+        "stock_units": 4,
+        "retail_price": 25,
+        "purchase_cost": 10
+      }
+    ],
+    "modifiers": [],
+    "attributes": [
+      {
+        "id": "attr_size_1",
+        "name": "Size",
+        "values": [
+          "Small",
+          "Medium",
+          "Large"
+        ],
+        "inputType": "pills",
+        "affectsPrice": true,
+        "generatesVariants": true
+      },
+      {
+        "id": "attr_color_2",
+        "name": "Color",
+        "values": [
+          "Black",
+          "White"
+        ],
+        "inputType": "color",
+        "affectsPrice": true,
+        "generatesVariants": true
+      }
+    ],
+    "product_id": "c7da2ca0-533d-4796-8701-b7afdd05661a",
+    "updated_at": "2026-11-20T17:47:56.625Z",
+    "business_id": "abd5e80f-b0f0-4b9c-9167-d183bb905ed3",
+    "product_type": "variable"
+  },
+  "f58d82bd-3e56-47c7-8bce-6b32b429d240": {
+    "variants": [],
+    "modifiers": [],
+    "attributes": [],
+    "product_id": "f58d82bd-3e56-47c7-8bce-6b32b429d240",
+    "updated_at": "2026-11-23T16:00:44.707Z",
+    "business_id": "abd5e80f-b0f0-4b9c-9167-d183bb905ed3",
+    "weight_unit": "g",
+    "product_type": "simple",
+    "quick_presets": [
+      250,
+      500,
+      750,
+      1000
+    ],
+    "price_per_base_unit": 150
   }
 }
