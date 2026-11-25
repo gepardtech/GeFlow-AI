@@ -3,8 +3,11 @@ import { supabase } from "@/integrations/supabase/client";
 import PanelLayout from "@/components/PanelLayout";
 import BillingTabs from "@/components/BillingTabs";
 import { ADMIN_NAV, ADMIN_IDENTITY } from "@/lib/panelNav";
-import { Search, Download, MoreVertical, Loader2, DollarSign, Users, TrendingUp, Activity } from "lucide-react";
+import { Search, Download, MoreVertical, DollarSign, Users, TrendingUp, Activity, RefreshCw, ShieldAlert } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, PieChart, Pie, Cell } from "recharts";
 import { useToast } from "@/hooks/use-toast";
 import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
@@ -30,9 +33,34 @@ const AdminBillingSubscriptions = () => {
   const [rows, setRows] = useState<SubRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [lifecycleOverview, setLifecycleOverview] = useState<any>(null);
+  const [sweepBusy, setSweepBusy] = useState(false);
+  const [selectedRow, setSelectedRow] = useState<SubRow | null>(null);
+  const [reviewReason, setReviewReason] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+
+  const loadLifecycleOverview = useCallback(async () => {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/admin/subscriptions/lifecycle", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success) setLifecycleOverview(json);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const load = useCallback(async () => {
-    const { data: subs } = await supabase.from("subscriptions").select("*").order("created_at", { ascending: false });
+    const [{ data: subs }] = await Promise.all([
+      supabase.from("subscriptions").select("*").order("created_at", { ascending: false }),
+      loadLifecycleOverview(),
+    ]);
     const list = (subs ?? []) as any[];
     if (list.length === 0) { setRows([]); setLoading(false); return; }
     const ownerIds = Array.from(new Set(list.map((s) => s.owner_user_id)));
@@ -45,7 +73,7 @@ const AdminBillingSubscriptions = () => {
     const bMap = new Map((biz ?? []).map((b: any) => [b.id, b]));
     setRows(list.map((s) => ({ ...s, owner: pMap.get(s.owner_user_id) ?? null, business: s.business_id ? bMap.get(s.business_id) ?? null : null })));
     setLoading(false);
-  }, []);
+  }, [loadLifecycleOverview]);
 
   useEffect(() => {
     load();
@@ -53,6 +81,72 @@ const AdminBillingSubscriptions = () => {
       .on("postgres_changes", { event: "*", schema: "public", table: "subscriptions" }, load).subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [load]);
+
+  const handleRunRecoverySweep = async () => {
+    setSweepBusy(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Admin session required.");
+      const res = await fetch("/api/admin/subscriptions/run-lifecycle", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) throw new Error(json?.error || "Sweep failed");
+      const r = json.run || {};
+      toast({
+        title: "Lifecycle Recovery Sweep Completed",
+        description: `Evaluated: ${r.evaluatedCount ?? 0} • Auto-renewed: ${r.autoRenewSucceeded ?? 0} • Expired: ${r.expiredCount ?? 0} • Reminders: ${r.remindersDispatched ?? 0}`,
+      });
+      await load();
+    } catch (err: any) {
+      toast({ title: "Sweep Failed", description: err?.message || "Could not run lifecycle sweep.", variant: "destructive" });
+    } finally {
+      setSweepBusy(false);
+    }
+  };
+
+  const handleAdminReviewAction = async (action: "re_evaluate" | "force_expire_to_free" | "grant_complimentary") => {
+    if (!selectedRow) return;
+    if (!reviewReason.trim()) {
+      toast({ title: "Audit Reason Required", description: "Provide an audit reason for administrative subscription changes.", variant: "destructive" });
+      return;
+    }
+    setReviewBusy(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Admin session required.");
+      const res = await fetch(`/api/admin/subscriptions/${encodeURIComponent(selectedRow.owner_user_id)}/review`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action,
+          plan: selectedRow.tier === "standard" ? "standard" : "premium",
+          cycle: selectedRow.cycle === "yearly" ? "yearly" : "monthly",
+          reason: reviewReason.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) throw new Error(json?.error || "Action failed");
+      toast({ title: "Lifecycle Review Applied", description: `Action ${action} completed and logged.` });
+      setReviewReason("");
+      await load();
+    } catch (err: any) {
+      toast({ title: "Review Failed", description: err?.message || "Action failed.", variant: "destructive" });
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const selectedLifecycleUser = useMemo(() => {
+    if (!selectedRow || !Array.isArray(lifecycleOverview?.users)) return null;
+    return lifecycleOverview.users.find((u: any) => u.userId === selectedRow.owner_user_id) || null;
+  }, [selectedRow, lifecycleOverview]);
 
   const filtered = useMemo(() => rows.filter((r) => {
     if (!search) return true;
@@ -79,7 +173,6 @@ const AdminBillingSubscriptions = () => {
   }, [rows]);
 
   const revenueData = useMemo(() => {
-    // Use amounts grouped by month from subscriptions; fallback small series
     const byMonth: Record<string, number> = {};
     rows.forEach((r) => {
       const d = new Date((r as any).created_at ?? new Date());
@@ -103,6 +196,8 @@ const AdminBillingSubscriptions = () => {
     toast({ title: "Ledger exported" });
   };
 
+  const lm = lifecycleOverview?.metrics || {};
+
   return (
     <PanelLayout navItems={ADMIN_NAV} {...ADMIN_IDENTITY} isAdmin>
       <BillingTabs />
@@ -113,12 +208,16 @@ const AdminBillingSubscriptions = () => {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search subscriptions..."
             className="h-12 w-full pl-11 pr-4 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30" />
         </div>
+        <button onClick={handleRunRecoverySweep} disabled={sweepBusy} className="cta-btn-outline h-12 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2">
+          <RefreshCw className={`h-4 w-4 text-emerald-500 ${sweepBusy ? "animate-spin" : ""}`} />
+          {sweepBusy ? "Running Sweep..." : "Run Lifecycle Sweep"}
+        </button>
         <button onClick={exportLedger} className="cta-btn-outline h-12 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2">
           <Download className="h-4 w-4 text-sky-500" /> Export Ledger
         </button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         {[
           { k: "MRR", v: `$${stats.mrr.toLocaleString()}`, Icon: DollarSign, cls: "card-glow-sky stagger-1", iconCls: "bg-sky-500/15 text-sky-500" },
           { k: "ACTIVE SUBS", v: stats.active.toLocaleString(), Icon: Users, cls: "card-glow-emerald stagger-2", iconCls: "bg-emerald-500/15 text-emerald-500" },
@@ -136,6 +235,24 @@ const AdminBillingSubscriptions = () => {
           </div>
         ))}
       </div>
+
+      {lifecycleOverview && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+          {[
+            { label: "ACTIVE MONTHLY", val: lm.activeMonthly ?? 0 },
+            { label: "ACTIVE YEARLY", val: lm.activeYearly ?? 0 },
+            { label: "LIFETIME VIP", val: lm.activeLifetime ?? 0 },
+            { label: "EXPIRING ≤7D", val: lm.expiringSoon ?? 0 },
+            { label: "EXPIRED / FREE", val: (lm.expired ?? 0) + (lm.downgradedToFree ?? 0) },
+            { label: "FAILED / 3DS", val: (lm.failedRenewals ?? 0) + (lm.awaitingCustomerAction ?? 0) },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl bg-card border border-border/80 px-4 py-3">
+              <p className="text-[10px] font-bold tracking-wider text-muted-foreground">{item.label}</p>
+              <p className="text-xl font-black mt-1">{item.val}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 mb-6">
         <div className="premium-card card-glow-sky rounded-2xl p-5">
@@ -202,12 +319,12 @@ const AdminBillingSubscriptions = () => {
                   </td>
                   <td className="px-4 py-4 capitalize">{r.cycle}</td>
                   <td className="px-4 py-4">
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${r.status === "active" ? "text-emerald-500" : r.status === "cancelled" ? "text-rose-500" : "text-amber-500"}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${r.status === "active" ? "bg-emerald-500" : r.status === "cancelled" ? "bg-rose-500" : "bg-amber-500"}`} />
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${r.status === "active" ? "text-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "text-rose-500" : "text-amber-500"}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${r.status === "active" ? "bg-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "bg-rose-500" : "bg-amber-500"}`} />
                       {r.status[0].toUpperCase() + r.status.slice(1)}
                     </span>
                   </td>
-                  <td className="px-4 py-4 text-muted-foreground">{r.next_billing_date ?? "N/A"}</td>
+                  <td className="px-4 py-4 text-muted-foreground">{r.next_billing_date ? new Date(r.next_billing_date).toLocaleDateString() : "N/A"}</td>
                   <td className="px-4 py-4 text-right font-bold">${Number(r.amount).toFixed(2)}</td>
                   <td className="px-6 py-4 text-right">
                     <DropdownMenu>
@@ -215,7 +332,7 @@ const AdminBillingSubscriptions = () => {
                         <button className="h-8 w-8 rounded-lg hover:bg-muted inline-flex items-center justify-center"><MoreVertical className="h-4 w-4" /></button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => toast({ title: "View not implemented" })}>View Details</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setSelectedRow(r)}>View Lifecycle Details</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </td>
@@ -225,6 +342,80 @@ const AdminBillingSubscriptions = () => {
           </table>
         </div>
       </div>
+
+      <Dialog open={Boolean(selectedRow)} onOpenChange={(open) => { if (!open) setSelectedRow(null); }}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl p-6">
+          <DialogHeader>
+            <DialogTitle>Subscription Lifecycle Detail</DialogTitle>
+            <DialogDescription>
+              {selectedRow?.owner?.full_name || selectedRow?.owner_user_id} ({selectedRow?.owner?.email || "—"})
+            </DialogDescription>
+          </DialogHeader>
+          {selectedRow && (
+            <div className="space-y-4 text-xs pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-xl bg-muted/30 border border-border/60">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Tier / Cycle</span>
+                  <span className="font-bold uppercase">{selectedLifecycleUser?.plan || selectedRow.tier} ({selectedLifecycleUser?.cycle || selectedRow.cycle})</span>
+                </div>
+                <div className="p-3 rounded-xl bg-muted/30 border border-border/60">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Lifecycle Status</span>
+                  <span className="font-bold uppercase">{selectedLifecycleUser?.status || selectedRow.status}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-muted/30 border border-border/60">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Auto-Renew / Consent</span>
+                  <span className="font-bold">{selectedLifecycleUser?.autoRenew ? "Yes" : "No"} / {selectedLifecycleUser?.recurringConsent ? "Consented" : "None"}</span>
+                </div>
+              </div>
+
+              {selectedLifecycleUser?.lastLifecycleError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>Last Error: {selectedLifecycleUser.lastLifecycleError}</span>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <p className="text-[10px] font-bold uppercase text-muted-foreground">Recent Lifecycle Events</p>
+                {(selectedLifecycleUser?.events || []).length === 0 ? (
+                  <p className="text-muted-foreground">No lifecycle audit events recorded yet.</p>
+                ) : (
+                  (selectedLifecycleUser.events as any[]).slice(0, 8).map((ev) => (
+                    <div key={ev.id} className="p-2.5 rounded-lg bg-muted/20 border border-border/50 flex justify-between gap-2">
+                      <div>
+                        <span className="font-bold uppercase">{String(ev.eventType).replace(/_/g, " ")}</span>
+                        <span className="text-muted-foreground"> — {ev.reason}</span>
+                      </div>
+                      <span className="text-muted-foreground shrink-0">{new Date(ev.createdAt).toLocaleDateString()}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-border space-y-3">
+                <p className="text-[10px] font-bold uppercase text-muted-foreground">Audited Admin Review (Never Forges Payments)</p>
+                <Input
+                  value={reviewReason}
+                  onChange={(e) => setReviewReason(e.target.value)}
+                  placeholder="Required audit reason (e.g. Verified customer support ticket #104)"
+                  className="h-10 text-xs"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={reviewBusy} onClick={() => handleAdminReviewAction("re_evaluate")}>
+                    Re-Evaluate Lifecycle
+                  </Button>
+                  <Button size="sm" variant="destructive" disabled={reviewBusy} onClick={() => handleAdminReviewAction("force_expire_to_free")}>
+                    Force Expire to Free
+                  </Button>
+                  <Button size="sm" variant="secondary" disabled={reviewBusy} onClick={() => handleAdminReviewAction("grant_complimentary")}>
+                    Grant Complimentary ($0 Manual)
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </PanelLayout>
   );
 };

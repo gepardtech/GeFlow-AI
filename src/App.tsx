@@ -118,6 +118,7 @@ const AdminFeatures = lazyWithRetry(() => import("./pages/admin/AdminFeatures"))
 const AdminAnalytics = lazyWithRetry(() => import("./pages/admin/AdminAnalytics"));
 const AdminSupport = lazyWithRetry(() => import("./pages/admin/AdminSupport"));
 const AdminSettings = lazyWithRetry(() => import("./pages/admin/AdminSettings"));
+const AdminMobileNavigation = lazyWithRetry(() => import("./pages/admin/AdminMobileNavigation"));
 const AdminPlanLimits = lazyWithRetry(() => import("./pages/admin/AdminPlanLimits"));
 const AdminNotifications = lazyWithRetry(() => import("./pages/admin/AdminNotifications"));
 const AdminLogs = lazyWithRetry(() => import("./pages/admin/AdminLogs"));
@@ -274,6 +275,7 @@ const App = () => (
                       <Route path="/admin/notifications" element={<AdminGuard><AdminNotifications /></AdminGuard>} />
                       <Route path="/admin/newsletter" element={<AdminGuard><AdminNewsletter /></AdminGuard>} />
                       <Route path="/admin/settings" element={<AdminGuard><AdminSettings /></AdminGuard>} />
+                      <Route path="/admin/settings/mobile-navigation" element={<AdminGuard><AdminMobileNavigation /></AdminGuard>} />
                       <Route path="/admin/profile" element={<AdminGuard><AdminProfile /></AdminGuard>} />
                       <Route path="/admin/referrals" element={<AdminGuard><AdminReferrals /></AdminGuard>} />
                       <Route path="/admin/referrals/overview" element={<AdminGuard><AdminReferralOverview /></AdminGuard>} />

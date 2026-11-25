@@ -28,6 +28,7 @@ interface StripeCardSectionProps {
   onSuccess: (result: CaptureResult) => void;
   ctaLabel: string;
   priceLabel: string;
+  isRenewal?: boolean;
 }
 
 const stripePromiseCache = new Map<string, Promise<Stripe | null>>();
@@ -121,6 +122,7 @@ const StripeCardForm = ({
   onSuccess,
   ctaLabel,
   priceLabel,
+  isRenewal = false,
   stripeLoadFailed,
 }: Omit<StripeCardSectionProps, "publishableKey"> & { stripeLoadFailed: boolean }) => {
   const stripe = useStripe();
@@ -134,7 +136,9 @@ const StripeCardForm = ({
   const [expiryComplete, setExpiryComplete] = useState(false);
   const [cvcComplete, setCvcComplete] = useState(false);
   const [cardHolderName, setCardHolderName] = useState(fullName || "");
+  const [recurringConsent, setRecurringConsent] = useState(false);
   const [cardError, setCardError] = useState<string | null>(null);
+  const isRecurringCycle = cycle !== "lifetime";
 
   useEffect(() => {
     if (fullName && !cardHolderName) {
@@ -263,6 +267,9 @@ const StripeCardForm = ({
           referralCode: referralCode || null,
           fullName: effectiveName,
           currency: "USD",
+          isRenewal: Boolean(isRenewal),
+          recurringConsent: isRecurringCycle ? recurringConsent : false,
+          consentSource: isRecurringCycle && recurringConsent ? "stripe_checkout_checkbox" : null,
         }),
       });
       const createJson = await createRes.json().catch(() => ({}));
@@ -442,6 +449,21 @@ const StripeCardForm = ({
           </div>
         </div>
       </div>
+
+      {isRecurringCycle && (
+        <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#0d1526]/80 px-3.5 py-3 text-xs cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={recurringConsent}
+            onChange={(e) => setRecurringConsent(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-sky-500 focus:ring-sky-500"
+          />
+          <span className="text-slate-700 dark:text-slate-300 leading-relaxed">
+            <strong className="text-slate-900 dark:text-slate-100">Authorize automatic recurring renewals</strong> on this card for future{" "}
+            <span className="uppercase font-semibold">{cycle}</span> billing cycles. Optional — if unchecked, your plan will expire at period end until you renew manually.
+          </span>
+        </label>
+      )}
 
       {cardError && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-600 dark:text-rose-400 flex items-start gap-2">

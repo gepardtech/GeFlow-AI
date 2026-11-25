@@ -322,18 +322,13 @@ export class ReferralService {
       if (email.toLowerCase() === "gepardwebs@gmail.com") isAdmin = true;
       if (isAdmin) hasSubEvidence = true;
 
-      if (!prof || !prof.plan || !email || !fullName) {
+      if (!prof || !email || !fullName) {
         try {
           const { data: authRes } = await serverSupabase.auth.admin.getUserById(userId);
           if (authRes?.user) {
             if (authRes.user.email) email = authRes.user.email;
             if (authRes.user.user_metadata?.full_name && !fullName) {
               fullName = String(authRes.user.user_metadata.full_name);
-            }
-            if (!sub && authRes.user.user_metadata?.plan) {
-              rawPlan = String(authRes.user.user_metadata.plan);
-              subStatus = rawPlan === "free" ? "free" : "active";
-              hasSubEvidence = true;
             }
           }
         } catch {
@@ -346,20 +341,30 @@ export class ReferralService {
         cycle = "lifetime";
         subStatus = "active";
       } else if (prof?.status === "suspended" || prof?.status === "cancelled") {
-        rawPlan = sub?.tier || prof?.plan || "free";
+        rawPlan = "free";
         cycle = sub?.cycle || "";
         subStatus = prof.status;
-      } else if (sub && (sub.status === "active" || sub.status === "trialing" || sub.status === "paid")) {
-        rawPlan = sub.tier || prof?.plan || "free";
-        cycle = sub.cycle || "";
-        subStatus = "active";
-      } else if (prof?.plan && prof.plan !== "free") {
-        rawPlan = prof.plan;
-        subStatus = "active";
-      } else if (sub && sub.status !== "active") {
-        rawPlan = sub.tier || "free";
-        cycle = sub.cycle || "";
-        subStatus = sub.status || "inactive";
+      } else if (sub) {
+        const subCycle = String(sub.cycle || "").toLowerCase();
+        const subTier = String(sub.tier || "").toLowerCase();
+        const isLifetimeSub = subCycle === "lifetime" || subTier.includes("lifetime");
+        const endMs = sub.next_billing_date ? new Date(sub.next_billing_date).getTime() : NaN;
+        const isTimeExpired = !isLifetimeSub && Number.isFinite(endMs) && endMs <= Date.now();
+        const isSubActive = sub.status === "active" || sub.status === "trialing" || sub.status === "paid";
+
+        if (isSubActive && !isTimeExpired) {
+          rawPlan = sub.tier || "free";
+          cycle = sub.cycle || "";
+          subStatus = "active";
+        } else {
+          rawPlan = "free";
+          cycle = sub.cycle || "";
+          subStatus = isTimeExpired ? "expired" : sub.status || "expired";
+        }
+      } else {
+        // No subscriptions row: never elevate from stale profiles.plan or user_metadata.plan
+        rawPlan = "free";
+        subStatus = "free";
       }
       foundLiveRecord = hasSubEvidence;
     } catch {

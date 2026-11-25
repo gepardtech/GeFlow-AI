@@ -136,7 +136,7 @@ const loadImageAsPngDataUrl = (src?: string | null): Promise<{ dataUrl: string; 
 
 export const UserSubscription = () => {
   const [searchParams] = useSearchParams();
-  const { planId, fullName, email, userId } = usePlan();
+  const { planId, fullName, email, userId, refreshPlan } = usePlan();
   const { plans: livePricing, loading: pricingLoading, priceOf, ctaTextOf, badgeOf } = usePricingPlans();
   const { activeBusiness } = useActiveBusiness();
   const { settings } = usePlatformSettings();
@@ -147,6 +147,8 @@ export const UserSubscription = () => {
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [activeSub, setActiveSub] = useState<any>(null);
+  const [lifecycleSummary, setLifecycleSummary] = useState<any>(null);
+  const [isRenewalCheckout, setIsRenewalCheckout] = useState(false);
 
   const {
     paypalClientId,
@@ -279,39 +281,83 @@ export const UserSubscription = () => {
     }
   }, []);
 
-  // Manage Subscription State
-  const [autoRenew, setAutoRenew] = useState(() => {
-    const saved = localStorage.getItem("geflow_autorenew");
-    return saved !== null ? saved === "true" : true;
-  });
+  // Manage Subscription State (Authoritative server state — default false until explicitly authorized)
+  const [autoRenew, setAutoRenew] = useState(false);
   const [savingManage, setSavingManage] = useState(false);
   const [expiryNotificationDismissed, setExpiryNotificationDismissed] = useState(false);
 
-  const handleToggleAutoRenew = (val: boolean) => {
-    setAutoRenew(val);
-    localStorage.setItem("geflow_autorenew", String(val));
-    toast({
-      title: val ? "Auto-Renew Enabled" : "Auto-Renew Paused",
-      description: val
-        ? "Your plan will automatically renew on the next billing date."
-        : "Your plan will not auto-charge. You will be alerted 7 days before expiry.",
-    });
+  const handleToggleAutoRenew = async (val: boolean) => {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Please sign in again to change auto-renewal.");
+
+      const res = await fetch("/api/user/subscription/auto-renew", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          userId,
+          autoRenew: val,
+          recurringConsent: val ? undefined : false,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Could not update auto-renew preference.");
+      }
+
+      setAutoRenew(Boolean(json.subscription?.autoRenew));
+      await loadSubscriptionData();
+      toast({
+        title: val ? "Auto-Renew Enabled" : "Auto-Renew Disabled",
+        description: json.message || (val
+          ? "Your plan will automatically renew on the next billing date."
+          : "Automatic charges are off. Access remains active until your paid period ends."),
+      });
+    } catch (err: any) {
+      toast({
+        title: "Auto-Renew Requirement",
+        description: err?.message || "Could not update auto-renewal.",
+        variant: "destructive",
+      });
+    }
   };
 
-  // Load real subscription & invoice records from Supabase
+  // Load real subscription, lifecycle & invoice records from backend + Supabase
   const loadSubscriptionData = useCallback(async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData?.session?.user;
+      const token = sessionData?.session?.access_token;
       if (!user) return;
 
-      // 1. Fetch user's subscription record
-      const { data: subData } = await supabase
-        .from("subscriptions")
-        .select("*")
-        .eq("owner_user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      // 1. Fetch user's authoritative lifecycle summary + latest subscription row
+      const [{ data: subData }, lifecycleRes] = await Promise.all([
+        supabase
+          .from("subscriptions")
+          .select("*")
+          .eq("owner_user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        token
+          ? fetch(`/api/user/subscription/lifecycle?userId=${encodeURIComponent(user.id)}`, {
+              headers: { Authorization: `Bearer ${token}` },
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      if (lifecycleRes?.success) {
+        setLifecycleSummary(lifecycleRes);
+        if (lifecycleRes.subscription) {
+          setAutoRenew(Boolean(lifecycleRes.subscription.autoRenew));
+        }
+      }
 
       if (subData) {
         setActiveSub(subData);
@@ -439,54 +485,75 @@ export const UserSubscription = () => {
     return 0;
   }, [currentPlanNormalized, activeSub, planPricing]);
 
+  const lifecycleRec = lifecycleSummary?.subscription || null;
+  const effectiveExpiryIso = lifecycleRec?.expiryDate || activeSub?.next_billing_date || null;
+
   const nextAuditDate = useMemo(() => {
-    if (activeSub?.next_billing_date) {
-      const d = new Date(activeSub.next_billing_date);
-      return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
+    if (effectiveExpiryIso) {
+      return new Date(effectiveExpiryIso).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).toUpperCase();
     }
-    const d = new Date();
-    d.setDate(d.getDate() + 30);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase();
-  }, [activeSub]);
+    return "NONE SCHEDULED";
+  }, [effectiveExpiryIso]);
+
+  const localStartDateDisplay = useMemo(() => {
+    const startIso = lifecycleRec?.startDate || activeSub?.created_at || null;
+    if (!startIso) return "—";
+    return new Date(startIso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }, [lifecycleRec?.startDate, activeSub?.created_at]);
+
+  const localExpiryDateDisplay = useMemo(() => {
+    if (currentPlanNormalized === "lifetime" || lifecycleRec?.cycle === "lifetime") return "Perpetual (Never Expires)";
+    if (!effectiveExpiryIso) return "—";
+    return new Date(effectiveExpiryIso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }, [effectiveExpiryIso, currentPlanNormalized, lifecycleRec?.cycle]);
 
   const isAdminManualPlan = useMemo(() => {
     return (
+      lifecycleRec?.source === "admin_manual" ||
       activeSub?.source === "admin_manual" ||
       activeSub?.payment_method === "Admin Manual Assignment" ||
       activeSub?.payment_method === null ||
       activeSub?.payment_method?.toLowerCase()?.includes("admin") ||
       activeSub?.payment_method?.toLowerCase()?.includes("manual")
     );
-  }, [activeSub]);
+  }, [lifecycleRec, activeSub]);
 
   const daysRemaining = useMemo(() => {
-    if (!activeSub?.next_billing_date || currentPlanNormalized === "free" || currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime") {
+    if (!effectiveExpiryIso || currentPlanNormalized === "free" || currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime") {
       return 999;
     }
-    const diff = new Date(activeSub.next_billing_date).getTime() - Date.now();
+    const diff = new Date(effectiveExpiryIso).getTime() - Date.now();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
-  }, [activeSub, currentPlanNormalized]);
+  }, [effectiveExpiryIso, currentPlanNormalized, activeSub]);
 
   const isNearExpiry = daysRemaining <= 7 && daysRemaining >= -30;
-  const isPlanExpired = daysRemaining <= 0;
+  const isPlanExpired = Boolean(lifecycleSummary?.isExpired) || (currentPlanNormalized !== "free" && daysRemaining <= 0);
+  const wasDowngradedOnExpiry =
+    currentPlanNormalized === "free" &&
+    Boolean(lifecycleRec?.previousPaidPlan && (lifecycleRec?.status === "expired" || lifecycleRec?.downgradedAt));
 
-  // Auto-dispatch renewal reminder email & notification when plan is near expiry (once per session)
+  // Auto-dispatch deduplicated in-app renewal reminder when near expiry (authenticated, once per session)
   useEffect(() => {
     if (isNearExpiry && userId && email && !autoRenewalReminderSentRef.current) {
       autoRenewalReminderSentRef.current = true;
-      fetch("/api/user/subscription/send-renewal-reminder", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId,
-          email,
-          plan: currentPlanNormalized,
-          daysRemaining: Math.max(0, daysRemaining),
-          nextBillingDate: activeSub?.next_billing_date || null,
-        }),
+      supabase.auth.getSession().then(({ data }) => {
+        const token = data?.session?.access_token;
+        if (!token) return;
+        fetch("/api/user/subscription/send-renewal-reminder", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ userId }),
+        }).catch(() => {});
       }).catch(() => {});
     }
-  }, [isNearExpiry, userId, email, currentPlanNormalized, daysRemaining, activeSub]);
+  }, [isNearExpiry, userId, email]);
 
   // PDF Generator for Invoices
   const handleDownloadInvoice = async (inv: InvoiceRecord) => {
@@ -857,10 +924,15 @@ export const UserSubscription = () => {
     }
   }, [upgradeModalOpen, selectedPlanKey, selectedCycleForUpgrade, planPricing, priceOf, appliedCouponData?.code, toast]);
 
-  // Open Upgrade Modal
-  const openUpgradeModal = (planKey: string) => {
+  // Open Upgrade or Renewal Modal
+  const openUpgradeModal = (
+    planKey: string,
+    opts?: { isRenewal?: boolean; cycle?: "monthly" | "yearly" | "lifetime" }
+  ) => {
+    const targetCycle = opts?.cycle || billingCycle;
+    setIsRenewalCheckout(Boolean(opts?.isRenewal));
     setSelectedPlanKey(planKey);
-    setSelectedCycleForUpgrade(billingCycle);
+    setSelectedCycleForUpgrade(targetCycle);
     setUpgradeModalOpen(true);
 
     if (!couponApplied) {
@@ -874,10 +946,25 @@ export const UserSubscription = () => {
         }, 50);
       } else if (planKey !== "free" && (upgradeReferralCode.trim() || (userId && !userRemovedReferralRef.current))) {
         setTimeout(() => {
-          handleApplyUpgradeReferral(upgradeReferralCode || undefined, planKey, billingCycle, true);
+          handleApplyUpgradeReferral(upgradeReferralCode || undefined, planKey, targetCycle, true);
         }, 50);
       }
     }
+  };
+
+  const openRenewNowModal = () => {
+    const targetTier =
+      currentPlanNormalized === "standard" || currentPlanNormalized === "premium"
+        ? currentPlanNormalized
+        : lifecycleRec?.previousPaidPlan === "standard"
+        ? "standard"
+        : "premium";
+    const rawCycle =
+      currentPlanNormalized !== "free"
+        ? lifecycleRec?.upcomingCycle || lifecycleRec?.cycle || activeSub?.cycle
+        : lifecycleRec?.previousPaidCycle;
+    const targetCycle: "monthly" | "yearly" = rawCycle === "yearly" ? "yearly" : "monthly";
+    openUpgradeModal(targetTier, { isRenewal: true, cycle: targetCycle });
   };
 
   // Check URL parameters on mount
@@ -981,9 +1068,11 @@ export const UserSubscription = () => {
     });
 
     setUpgradeModalOpen(false);
-    await loadSubscriptionData();
+    setIsRenewalCheckout(false);
+    await Promise.allSettled([loadSubscriptionData(), refreshPlan()]);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("panel:refresh"));
+      window.dispatchEvent(new CustomEvent("geflow:plan-changed"));
     }
   };
 
@@ -1016,6 +1105,7 @@ export const UserSubscription = () => {
 
         const { data: sessionData } = await supabase.auth.getSession();
         const token = sessionData?.session?.access_token;
+        // Security: extract only last4 + card brand on client; never transmit raw full PAN or CVC to display store
         const res = await fetch("/api/user/subscription/payment-method", {
           method: "POST",
           headers: {
@@ -1026,7 +1116,6 @@ export const UserSubscription = () => {
             userId,
             type: "card",
             card: {
-              cardNumber: cleanDigits,
               brand: detectCardBrand(cleanDigits),
               last4: cleanDigits.slice(-4),
               expMonth: mm,
@@ -1139,78 +1228,82 @@ export const UserSubscription = () => {
     }
   };
 
-  // Dispatch Manual Renewal Reminder Email & Notification
+  // Dispatch Manual Renewal Reminder (Authenticated, deduplicated, honest capabilities)
   const handleSendRenewalReminder = async () => {
     if (!userId) return;
     setReminderSending(true);
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Sign in required to send reminder.");
       const res = await fetch("/api/user/subscription/send-renewal-reminder", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId,
-          email: email || "",
-          plan: currentPlanNormalized,
-          daysRemaining: Math.max(0, daysRemaining),
-          nextBillingDate: activeSub?.next_billing_date || null,
-        }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ userId }),
       });
       const json = await res.json();
       if (json.success) {
         setReminderSent(true);
         toast({
-          title: "Renewal Reminder Dispatched",
-          description: `A renewal notice with instructions was dispatched to ${email || "your inbox"}.`,
+          title: json.alreadySent ? "Reminder Already Dispatched" : "Renewal Reminder Recorded",
+          description: json.message || "In-app renewal notice added to your notifications.",
         });
       }
     } catch (e: any) {
-      toast({ title: "Reminder Notice", description: e.message || "Notification recorded." });
+      toast({ title: "Reminder Notice", description: e.message || "Could not dispatch reminder.", variant: "destructive" });
     } finally {
       setReminderSending(false);
     }
   };
 
-  // Manage Subscription Submit
-  const handleSaveManage = () => {
+  // Manage Subscription Submit (persisted server-side)
+  const handleSaveManage = async () => {
     setSavingManage(true);
-    setTimeout(() => {
-      setSavingManage(false);
+    try {
+      await handleToggleAutoRenew(autoRenew);
       setManageModalOpen(false);
-      toast({
-        title: "Subscription Settings Updated",
-        description: autoRenew
-          ? "Automatic renewal active for next billing cycle."
-          : "Auto-renew disabled. Tier will remain active until end of period.",
-      });
-    }, 400);
+    } finally {
+      setSavingManage(false);
+    }
   };
 
-  // Cancel subscription via authenticated server endpoint
+  // Cancel future renewal at period end (preserves already-paid access until expiry date)
   const handleCancelSub = async () => {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;
       if (!token) return;
 
+      const isPaidRecurring = currentPlanNormalized !== "free" && currentPlanNormalized !== "lifetime";
       const res = await fetch("/api/user/plan", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ plan: "free" }),
+        body: JSON.stringify({
+          plan: "free",
+          cancelAtPeriodEnd: isPaidRecurring,
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.success) {
-        throw new Error(json?.error || "Could not cancel subscription.");
+        throw new Error(json?.error || "Could not schedule cancellation.");
       }
 
       toast({
-        title: "Subscription Cancelled",
-        description: "Your workspace has reverted to the Free tier.",
+        title: isPaidRecurring ? "Cancellation Scheduled (Access Preserved)" : "Workspace on Free Tier",
+        description:
+          json.message ||
+          (isPaidRecurring
+            ? `Your paid access stays active through ${nextAuditDate}, then transitions to Free.`
+            : "Your workspace is on the Free tier."),
       });
       setManageModalOpen(false);
-      await loadSubscriptionData();
+      await Promise.allSettled([loadSubscriptionData(), refreshPlan()]);
     } catch (e: any) {
       toast({
         title: "Action Failed",
@@ -1270,6 +1363,50 @@ export const UserSubscription = () => {
     <UserPanelGate pageTitle="Subscription" module="subscription">
       <div className="w-full space-y-10 min-w-0 pb-16">
         {/* ========================================================================= */}
+        {/* EXPIRED / FREE FALLBACK BANNER (WITH DATA PRESERVATION & RENEW NOW CTA)   */}
+        {/* ========================================================================= */}
+        {wasDowngradedOnExpiry && (
+          <div className="glass-card card-glow-amber animate-enter p-5 rounded-2xl border border-rose-500/30 bg-rose-500/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-500 text-white flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-extrabold text-sm text-foreground">
+                    Previous {String(lifecycleRec?.previousPaidPlan || "").toUpperCase()} Subscription Expired — Free Plan Active
+                  </span>
+                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                    FREE FALLBACK ACTIVE
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Your prior paid subscription expired on{" "}
+                  <strong className="text-foreground">
+                    {lifecycleRec?.previousExpiryDate
+                      ? new Date(lifecycleRec.previousExpiryDate).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+                      : "period end"}
+                  </strong>
+                  . All your businesses, products, invoices, and transaction history are safely preserved. Renew anytime to restore paid limits.
+                </p>
+                {lifecycleRec?.lastLifecycleError && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-300 font-semibold">
+                    Notice: {lifecycleRec.lastLifecycleError}
+                  </p>
+                )}
+              </div>
+            </div>
+            <Button
+              size="sm"
+              onClick={openRenewNowModal}
+              className="cta-btn h-10 px-5 text-xs font-extrabold rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 gap-1.5 shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Renew Now
+            </Button>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
         {/* EXPIRY & RENEWAL NOTIFICATION SYSTEM (AUTO-SYNCED)                        */}
         {/* ========================================================================= */}
         {!expiryNotificationDismissed && (isNearExpiry || (isAdminManualPlan && !paymentCard && currentPlanNormalized !== "free")) && (
@@ -1290,9 +1427,9 @@ export const UserSubscription = () => {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-extrabold text-foreground text-sm">
                     {isAdminManualPlan && !paymentCard
-                      ? "Plan Assigned by Admin — Payment Method Required for Renewal"
+                      ? "Plan Assigned by Admin — Renew via Checkout Before Expiry"
                       : isPlanExpired
-                      ? "Subscription Billing Cycle Due Today"
+                      ? "Subscription Billing Cycle Due"
                       : "Subscription Renewal Notice"}
                   </span>
                   <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md ${
@@ -1306,27 +1443,35 @@ export const UserSubscription = () => {
                 <p className="text-muted-foreground text-xs leading-relaxed">
                   {isAdminManualPlan && !paymentCard ? (
                     <>
-                      Your <strong className="text-foreground capitalize">{currentPlanNormalized} Plan</strong> was manually activated by an administrator. Because no billing method is on file, please link your personal <strong>Credit/Debit Card</strong> or <strong>PayPal</strong> before <strong className="text-foreground">{nextAuditDate}</strong> so your workspace never loses access.
+                      Your <strong className="text-foreground capitalize">{currentPlanNormalized} Plan</strong> was activated by an administrator and ends on{" "}
+                      <strong className="text-foreground">{localExpiryDateDisplay}</strong>. Click <strong>Renew Now</strong> to extend your period securely.
                     </>
                   ) : (
                     <>
-                      Your <strong className="text-foreground capitalize">{currentPlanNormalized} Plan</strong> billing cycle renews on <strong className="text-foreground">{nextAuditDate}</strong>. Auto-renew is currently <span className={autoRenew ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>{autoRenew ? "ENABLED" : "PAUSED"}</span>.
+                      Your <strong className="text-foreground capitalize">{currentPlanNormalized} Plan</strong> ends on{" "}
+                      <strong className="text-foreground">{localExpiryDateDisplay}</strong>. Auto-renew is currently{" "}
+                      <span className={autoRenew ? "text-emerald-500 font-bold" : "text-rose-500 font-bold"}>
+                        {autoRenew ? "ENABLED" : "OFF (MANUAL RENEWAL)"}
+                      </span>.
                     </>
                   )}
                 </p>
+                {lifecycleSummary?.channelCapabilities && !lifecycleSummary.channelCapabilities.emailConfigured && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                    Notification channel status: In-app bell active • Email SMTP not configured.
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0 flex-wrap">
-              {!paymentCard ? (
-                <Button
-                  size="sm"
-                  onClick={() => setCardModalOpen(true)}
-                  className="cta-btn h-9 px-3.5 text-xs font-extrabold rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white border-0 gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" /> Add Payment Method
-                </Button>
-              ) : null}
+              <Button
+                size="sm"
+                onClick={openRenewNowModal}
+                className="cta-btn h-9 px-4 text-xs font-extrabold rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Renew Now
+              </Button>
 
               <Button
                 size="sm"
@@ -1334,7 +1479,7 @@ export const UserSubscription = () => {
                 onClick={handleSendRenewalReminder}
                 disabled={reminderSending}
                 className="cta-btn-outline h-9 px-3 text-xs font-bold rounded-xl gap-1.5"
-                title="Send a renewal reminder email and notification to your account"
+                title="Record an in-app renewal reminder notification"
               >
                 {reminderSending ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1343,7 +1488,7 @@ export const UserSubscription = () => {
                 ) : (
                   <Mail className="w-3.5 h-3.5 text-muted-foreground" />
                 )}
-                <span>{reminderSent ? "Sent to Inbox" : "Send Email Reminder"}</span>
+                <span>{reminderSent ? "Reminder Recorded" : "Send Reminder"}</span>
               </Button>
 
               <Button
@@ -1403,6 +1548,16 @@ export const UserSubscription = () => {
                   <ArrowUpRight className="w-4 h-4 stroke-[2.5]" /> Upgrade Plan
                 </Button>
 
+                {currentPlanNormalized !== "lifetime" && (currentPlanNormalized !== "free" || wasDowngradedOnExpiry) && (
+                  <Button
+                    variant="outline"
+                    onClick={openRenewNowModal}
+                    className="cta-btn-outline h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400 border-sky-500/40 flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-4 h-4" /> Renew Now
+                  </Button>
+                )}
+
                 <Button
                   variant="outline"
                   onClick={() => setManageModalOpen(true)}
@@ -1412,15 +1567,41 @@ export const UserSubscription = () => {
                 </Button>
 
                 {/* Direct Auto-Renew Toggle */}
-                <div className="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-muted/40 border border-border">
-                  <Switch
-                    id="auto-renew-banner-toggle"
-                    checked={autoRenew}
-                    onCheckedChange={handleToggleAutoRenew}
-                  />
-                  <Label htmlFor="auto-renew-banner-toggle" className="text-xs font-bold cursor-pointer">
-                    Auto-Renew {autoRenew ? <span className="text-emerald-500">(On)</span> : <span className="text-muted-foreground">(Off)</span>}
-                  </Label>
+                {currentPlanNormalized !== "free" && currentPlanNormalized !== "lifetime" && (
+                  <div className="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-muted/40 border border-border">
+                    <Switch
+                      id="auto-renew-banner-toggle"
+                      checked={autoRenew}
+                      onCheckedChange={handleToggleAutoRenew}
+                    />
+                    <Label htmlFor="auto-renew-banner-toggle" className="text-xs font-bold cursor-pointer">
+                      Auto-Renew {autoRenew ? <span className="text-emerald-500">(On)</span> : <span className="text-muted-foreground">(Off)</span>}
+                    </Label>
+                  </div>
+                )}
+              </div>
+
+              {/* Start / Expiry / Next Renewal Local Timezone Metadata */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 text-[11px]">
+                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50">
+                  <span className="text-muted-foreground block text-[9px] font-bold uppercase tracking-wider">Started</span>
+                  <span className="font-semibold text-foreground">{localStartDateDisplay}</span>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50">
+                  <span className="text-muted-foreground block text-[9px] font-bold uppercase tracking-wider">Period End / Expiry</span>
+                  <span className="font-semibold text-foreground">{localExpiryDateDisplay}</span>
+                </div>
+                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50">
+                  <span className="text-muted-foreground block text-[9px] font-bold uppercase tracking-wider">Next Renewal</span>
+                  <span className="font-semibold text-foreground">
+                    {lifecycleRec?.cancelAtPeriodEnd
+                      ? "Cancelled at period end"
+                      : autoRenew && lifecycleRec?.nextRenewalDate
+                      ? new Date(lifecycleRec.nextRenewalDate).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+                      : currentPlanNormalized === "lifetime"
+                      ? "Lifetime — No Renewal"
+                      : "Manual Renewal"}
+                  </span>
                 </div>
               </div>
             </div>
@@ -1429,14 +1610,34 @@ export const UserSubscription = () => {
             <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-4 shrink-0">
               {/* Status Pill */}
               <div className="text-left sm:text-right lg:text-right">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 uppercase">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  STATUS: ACTIVE
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider border uppercase ${
+                  lifecycleRec?.cancelAtPeriodEnd
+                    ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                    : lifecycleRec?.status === "requires_action" || lifecycleRec?.status === "past_due"
+                    ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
+                    : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${
+                    lifecycleRec?.cancelAtPeriodEnd
+                      ? "bg-amber-500"
+                      : lifecycleRec?.status === "requires_action" || lifecycleRec?.status === "past_due"
+                      ? "bg-rose-500"
+                      : "bg-emerald-500"
+                  }`} />
+                  {lifecycleRec?.cancelAtPeriodEnd
+                    ? "CANCELLED (ACTIVE UNTIL EXPIRY)"
+                    : lifecycleRec?.status === "requires_action"
+                    ? "3DS ACTION REQUIRED"
+                    : lifecycleRec?.status === "lifetime" || currentPlanNormalized === "lifetime"
+                    ? "LIFETIME VIP"
+                    : `STATUS: ${String(lifecycleRec?.status || (currentPlanNormalized === "free" ? "FREE" : "ACTIVE")).toUpperCase()}`}
                 </span>
                 <p className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground mt-1">
                   {currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime"
                     ? "PERPETUAL VIP ACCESS"
-                    : `NEXT AUDIT: ${nextAuditDate}`}
+                    : currentPlanNormalized === "free"
+                    ? "FREE WORKSPACE TIER"
+                    : `EXPIRES: ${nextAuditDate}`}
                 </p>
               </div>
 
@@ -2175,6 +2376,66 @@ export const UserSubscription = () => {
             </div>
           </div>
         </div>
+
+        {/* ========================================================================= */}
+        {/* SUBSCRIPTION LIFECYCLE & RENEWAL ATTEMPT LOGS                             */}
+        {/* ========================================================================= */}
+        {(lifecycleSummary?.events?.length > 0 || lifecycleSummary?.renewalAttempts?.length > 0) && (
+          <div className="glass-card card-glow-sky animate-enter p-6 rounded-3xl space-y-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h3 className="text-base font-bold text-foreground">Subscription Lifecycle & Renewal History</h3>
+                <p className="text-xs text-muted-foreground">
+                  Authoritative audit trail of activations, renewals, expiry transitions, and payment attempts.
+                </p>
+              </div>
+              {lifecycleSummary?.channelCapabilities && (
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-muted text-muted-foreground border border-border">
+                  In-App Bell: Active • Email Transport: {lifecycleSummary.channelCapabilities.emailConfigured ? "Configured" : "Not Configured"}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="space-y-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Lifecycle Events</p>
+                {(lifecycleSummary?.events || []).slice(0, 6).map((ev: any) => (
+                  <div key={ev.id} className="p-3 rounded-xl bg-muted/30 border border-border/60 flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-foreground uppercase text-[11px]">{String(ev.eventType || "").replace(/_/g, " ")}</p>
+                      <p className="text-[11px] text-muted-foreground">{ev.reason}</p>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground shrink-0">
+                      {new Date(ev.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Auto-Renew Attempts</p>
+                {(lifecycleSummary?.renewalAttempts || []).length === 0 ? (
+                  <p className="text-xs text-muted-foreground p-3 rounded-xl bg-muted/20 border border-border/50">
+                    No off-session auto-renewal charges attempted yet.
+                  </p>
+                ) : (
+                  (lifecycleSummary?.renewalAttempts || []).slice(0, 6).map((att: any) => (
+                    <div key={att.id} className="p-3 rounded-xl bg-muted/30 border border-border/60 flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-foreground text-[11px] uppercase">
+                          {att.provider} • {att.status} ({att.currency} {Number(att.amount || 0).toFixed(2)})
+                        </p>
+                        {att.failureReason && <p className="text-[11px] text-rose-500">{att.failureReason}</p>}
+                      </div>
+                      <span className="text-[10px] text-muted-foreground shrink-0">
+                        {new Date(att.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}
@@ -2476,7 +2737,14 @@ export const UserSubscription = () => {
                       fullName={fullName || undefined}
                       ensureAuth={ensureAuthenticatedForUpgrade}
                       onSuccess={handleUpgradeCheckoutSuccess}
-                      ctaLabel={selectedCycleForUpgrade === "lifetime" ? "COMPLETE LIFETIME PURCHASE" : "COMPLETE UPGRADE PAYMENT"}
+                      isRenewal={isRenewalCheckout}
+                      ctaLabel={
+                        selectedCycleForUpgrade === "lifetime"
+                          ? "COMPLETE LIFETIME PURCHASE"
+                          : isRenewalCheckout
+                          ? "RENEW SUBSCRIPTION NOW"
+                          : "COMPLETE UPGRADE PAYMENT"
+                      }
                       priceLabel={fx(finalUpgradePrice)}
                     />
                   ) : (
@@ -2562,21 +2830,22 @@ export const UserSubscription = () => {
               <Switch checked={autoRenew} onCheckedChange={setAutoRenew} />
             </div>
 
-            {/* Cancel Button */}
+            {/* Cancel Future Renewal at Period End */}
             <div className="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/20 flex items-center justify-between gap-3">
               <div>
-                <p className="font-bold text-rose-500">Decommission Tier</p>
+                <p className="font-bold text-rose-500">Cancel Future Renewal</p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Revert workspace back to the Free plan tier.
+                  Keep your already-paid access until {nextAuditDate}, then transition cleanly to Free.
                 </p>
               </div>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={handleCancelSub}
+                disabled={currentPlanNormalized === "free" || currentPlanNormalized === "lifetime" || Boolean(lifecycleRec?.cancelAtPeriodEnd)}
                 className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-600 shrink-0"
               >
-                Cancel Plan
+                {lifecycleRec?.cancelAtPeriodEnd ? "Scheduled" : "Cancel Plan"}
               </Button>
             </div>
 

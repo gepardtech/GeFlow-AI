@@ -75,7 +75,15 @@ export const ADMIN_NAV: NavItem[] = [
   { label: "Notifications", to: "/admin/notifications", icon: Bell },
   { label: "Newsletter", to: "/admin/newsletter", icon: Mail },
   { label: "Support", to: "/admin/support", icon: LifeBuoy },
-  { label: "Settings", to: "/admin/settings", icon: Settings },
+  {
+    label: "Settings",
+    to: "/admin/settings",
+    icon: Settings,
+    children: [
+      { label: "System Settings", to: "/admin/settings" },
+      { label: "Mobile Navigation", to: "/admin/settings/mobile-navigation" },
+    ],
+  },
   { label: "Profile", to: "/admin/profile", icon: User },
 ];
 

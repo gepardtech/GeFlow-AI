@@ -71,7 +71,25 @@ import {
   resolveAuthoritativePlanQuote,
   verifyAndActivateCheckoutOrder,
 } from "./src/server/subscriptions/checkoutVerificationService";
+import {
+  adminReviewSubscriptionLifecycle,
+  checkServerResourceEntitlement,
+  computePeriodEndUTC,
+  evaluateUserSubscriptionLifecycle,
+  getAdminSubscriptionMonitoringOverview,
+  getNotificationChannelCapabilities,
+  getUserSubscriptionLifecycleSummary,
+  getUserSubscriptionNotifications,
+  markUserSubscriptionNotificationsRead,
+  recordAdminSubscriptionAssignment,
+  runSubscriptionLifecycleScheduler,
+  sendDeduplicatedManualRenewalReminder,
+  startSubscriptionLifecycleScheduler,
+  updateUpcomingRenewalCycle,
+  updateUserAutoRenewPreference,
+} from "./src/server/subscriptions/subscriptionLifecycleService";
 import { detectConversationalLanguage } from "./src/server/ai/languageDetector";
+import { mobileNavigationService } from "./src/server/navigation/mobileNavigationService";
 
 async function requireLegacyAgentAdminPermission(
   req: Request,
@@ -1128,6 +1146,26 @@ app.post("/api/team/add-or-invite-user", async (req: Request, res: Response) => 
       }
     }
 
+    // Enforce authoritative subscription team_members entitlement on realOwnerId
+    if (realOwnerId) {
+      const currentTeam = teamService.getTeamMembers({ ownerId: realOwnerId }) || [];
+      const teamEntitlement = await checkServerResourceEntitlement({
+        userId: realOwnerId,
+        resourceKey: "team_members",
+        currentUsage: currentTeam.length,
+      });
+      if (!teamEntitlement.allowed) {
+        return res.status(403).json({
+          success: false,
+          code: teamEntitlement.code || "FEATURE_LOCKED",
+          effectivePlan: teamEntitlement.effectivePlan,
+          isExpired: teamEntitlement.isExpired,
+          limit: teamEntitlement.limitValue,
+          error: teamEntitlement.reason || "Your current plan does not permit adding team members.",
+        });
+      }
+    }
+
     // 1. Verify if user is registered in Database or Auth
     let existingUserId: string | null = null;
     let existingFullName: string | null = null;
@@ -1893,7 +1931,7 @@ app.get("/api/user/notifications", async (req: Request, res: Response) => {
       }
     }
 
-    // User's own activity (logins, store registrations, AI usage)
+    // User's own activity (logins, store registrations, AI usage) and lifecycle notifications
     if (userId) {
       systemActivityEvents
         .filter((ev) => ev.userId === userId)
@@ -1905,8 +1943,25 @@ app.get("/api/user/notifications", async (req: Request, res: Response) => {
             createdAt: ev.createdAt,
             unread: ev.unread,
             type: ev.type,
+            link: (ev as any).link,
           });
         });
+
+      const subNotifs = getUserSubscriptionNotifications(userId);
+      subNotifs.forEach((sn) => {
+        notifs.push({
+          id: sn.id,
+          title: sn.title,
+          description: sn.description,
+          createdAt: sn.createdAt,
+          unread: sn.unread,
+          type: sn.type,
+          eventType: sn.eventType,
+          reminderType: sn.reminderType,
+          link: sn.link,
+          deliveryStatus: sn.deliveryStatus,
+        });
+      });
     }
 
     // Announcements
@@ -1931,6 +1986,21 @@ app.get("/api/user/notifications", async (req: Request, res: Response) => {
     res.json({ success: true, notifications: notifs.slice(0, 25) });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Mark subscription/lifecycle notifications read for authenticated caller
+app.post("/api/user/notifications/mark-read", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const { notificationId } = req.body || {};
+    const updatedCount = markUserSubscriptionNotificationsRead(authUser.id, notificationId ? String(notificationId) : undefined);
+    return res.json({ success: true, updatedCount });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -2280,6 +2350,44 @@ app.post("/api/user/products/save", async (req: Request, res: Response) => {
         existingProduct: existing,
         error: `"${existing.name}" is already listed in your inventory (Current Stock: ${existing.stock_units}). You cannot add the same product twice. Update its stock or edit it instead.`,
       });
+    }
+
+    // Enforce server-side product quota ONLY for NEW product creation (never block edits to existing products after downgrade)
+    if (!isExistingRecord && resolvedOwnerId) {
+      let currentProductCount = 0;
+      try {
+        const countRes = await serverSupabase
+          .from("products")
+          .select("id", { count: "exact", head: true })
+          .eq("owner_user_id", resolvedOwnerId);
+        if (typeof countRes?.count === "number") {
+          currentProductCount = countRes.count;
+        } else {
+          const bizCountRes = await serverSupabase
+            .from("products")
+            .select("id", { count: "exact", head: true })
+            .eq("business_id", businessId);
+          currentProductCount = Number(bizCountRes?.count || 0);
+        }
+      } catch {
+        currentProductCount = 0;
+      }
+
+      const prodEntitlement = await checkServerResourceEntitlement({
+        userId: resolvedOwnerId,
+        resourceKey: "products",
+        currentUsage: currentProductCount,
+      });
+      if (!prodEntitlement.allowed) {
+        return res.status(403).json({
+          success: false,
+          code: prodEntitlement.code || "PLAN_LIMIT_EXCEEDED",
+          effectivePlan: prodEntitlement.effectivePlan,
+          isExpired: prodEntitlement.isExpired,
+          limit: prodEntitlement.limitValue,
+          error: prodEntitlement.reason || "Product quota exceeded on your current subscription plan.",
+        });
+      }
     }
 
     const productId = isUUID(product.id) ? product.id : crypto.randomUUID();
@@ -4110,7 +4218,7 @@ app.get("/api/user/businesses", async (req: Request, res: Response) => {
 
     // 3. User businesses list is returned as-is (no fake/demo businesses auto-provisioned)
 
-    // 5. Authoritative plan calculation
+    // 5. Authoritative plan calculation via lifecycle engine (blocks expired subscriptions & stale profile/metadata leaks)
     let userPlan = "free";
     let fullName = (user.user_metadata?.full_name as string) || null;
     const isAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
@@ -4119,28 +4227,17 @@ app.get("/api/user/businesses", async (req: Request, res: Response) => {
       userPlan = "lifetime";
     } else {
       try {
-        const [profRes, subRes, bgProfRes, bgSubRes] = await Promise.all([
-          serverSupabase.from("profiles").select("plan, full_name").eq("user_id", user.id).maybeSingle(),
-          serverSupabase.from("subscriptions").select("tier, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-          bgSupabase.from("profiles").select("plan, full_name").eq("user_id", user.id).maybeSingle(),
-          bgSupabase.from("subscriptions").select("tier, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        const [profRes, bgProfRes, lifecycleEval] = await Promise.all([
+          serverSupabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
+          bgSupabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
+          evaluateUserSubscriptionLifecycle(user.id, { email: user.email, processTransitions: true }),
         ]);
         if (profRes.data?.full_name || bgProfRes.data?.full_name) {
           fullName = profRes.data?.full_name || bgProfRes.data?.full_name;
         }
-        const candidates = [
-          subRes.data?.tier,
-          bgSubRes.data?.tier,
-          profRes.data?.plan,
-          bgProfRes.data?.plan,
-          user.user_metadata?.plan
-        ].filter(Boolean).map((s: string) => s.toLowerCase());
-
-        if (candidates.some((c: string) => c.includes("lifetime"))) userPlan = "lifetime";
-        else if (candidates.some((c: string) => c.includes("premium"))) userPlan = "premium";
-        else if (candidates.some((c: string) => c.includes("standard"))) userPlan = "standard";
+        userPlan = lifecycleEval.effectivePlan;
       } catch {
-        /* fallback to free */
+        userPlan = "free";
       }
     }
 
@@ -4161,46 +4258,7 @@ app.get("/api/user/businesses", async (req: Request, res: Response) => {
   }
 });
 
-function resolveCanonicalSubscriptionPlanKey(params: {
-  subscriptionTier?: string | null;
-  subscriptionCycle?: string | null;
-  profilePlan?: string | null;
-  metadataPlan?: string | null;
-}): string {
-  const formatPair = (tierRaw?: string | null, cycleRaw?: string | null): string | null => {
-    const t = String(tierRaw || "").toLowerCase().trim();
-    if (!t) return null;
-    if (t === "free") return "free";
-    if (t.includes("_")) return t;
-    if (t === "lifetime" || t === "unlimited") return "premium_lifetime";
-    const c = String(cycleRaw || "").toLowerCase().trim();
-    const cycle = c === "lifetime" ? "lifetime" : c === "yearly" || c === "annual" ? "yearly" : "monthly";
-    if (t.includes("standard")) return `standard_${cycle}`;
-    if (t.includes("premium")) return `premium_${cycle}`;
-    return t;
-  };
-
-  const fromSub = formatPair(params.subscriptionTier, params.subscriptionCycle);
-  if (fromSub) return fromSub;
-
-  const normalizeSingle = (raw?: string | null): string | null => {
-    const p = String(raw || "").toLowerCase().trim();
-    if (!p) return null;
-    if (p === "free") return "free";
-    if (p === "lifetime" || p === "unlimited") return "premium_lifetime";
-    if (p === "standard") return "standard_monthly";
-    if (p === "premium") return "premium_monthly";
-    return p;
-  };
-
-  return (
-    normalizeSingle(params.profilePlan) ||
-    normalizeSingle(params.metadataPlan) ||
-    "free"
-  );
-}
-
-// Dedicated User Plan Endpoint (Authorized, service-role fallback)
+// Dedicated User Plan Endpoint (Authoritative lifecycle-evaluated plan — never leaks expired/stale profiles.plan)
 app.get("/api/user/plan", async (req: Request, res: Response) => {
   try {
     const user = await getAuthenticatedUser(req);
@@ -4208,63 +4266,47 @@ app.get("/api/user/plan", async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, error: "Unauthorized" });
     }
 
-    let planId = "free";
     let fullName = (user.user_metadata?.full_name as string) || null;
     const isAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
 
-    if (isAdmin) {
-      planId = "lifetime";
-    } else {
-      try {
-        const [profRes, subRes, bgProfRes, bgSubRes] = await Promise.all([
-          serverSupabase.from("profiles").select("plan, full_name").eq("user_id", user.id).maybeSingle(),
-          serverSupabase.from("subscriptions").select("tier, cycle, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-          bgSupabase.from("profiles").select("plan, full_name").eq("user_id", user.id).maybeSingle(),
-          bgSupabase.from("subscriptions").select("tier, cycle, status").eq("owner_user_id", user.id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-        ]);
-        if (profRes.data?.full_name || bgProfRes.data?.full_name) {
-          fullName = profRes.data?.full_name || bgProfRes.data?.full_name;
-        }
-        const activeSub = subRes.data || bgSubRes.data;
-        const rawPlan = resolveCanonicalSubscriptionPlanKey({
-          subscriptionTier: activeSub?.tier,
-          subscriptionCycle: activeSub?.cycle,
-          profilePlan: profRes.data?.plan || bgProfRes.data?.plan,
-          metadataPlan: user.user_metadata?.plan as string | undefined,
-        });
-
-        if (rawPlan.includes("lifetime") || rawPlan === "unlimited") planId = "lifetime";
-        else if (rawPlan.includes("premium")) planId = "premium";
-        else if (rawPlan.includes("standard")) planId = "standard";
-        else planId = "free";
-
-        return res.json({
-          success: true,
-          planId,
-          rawPlan: rawPlan || planId,
-          planCycle: activeSub?.cycle || (rawPlan.includes("lifetime") ? "lifetime" : rawPlan.includes("yearly") ? "yearly" : "monthly"),
-          fullName,
-          email: user.email,
-          userId: user.id,
-          isAdmin,
-        });
-      } catch {
-        /* fallback below */
+    try {
+      const [profRes, bgProfRes] = await Promise.all([
+        serverSupabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
+        bgSupabase.from("profiles").select("full_name").eq("user_id", user.id).maybeSingle(),
+      ]);
+      if (profRes.data?.full_name || bgProfRes.data?.full_name) {
+        fullName = profRes.data?.full_name || bgProfRes.data?.full_name;
       }
+    } catch {
+      /* ignore profile name lookup failure */
     }
 
-    res.json({
+    const lifecycleEval = await evaluateUserSubscriptionLifecycle(user.id, {
+      email: user.email,
+      processTransitions: true,
+    });
+
+    return res.json({
       success: true,
-      planId,
-      rawPlan: planId === "lifetime" ? "premium_lifetime" : planId,
-      planCycle: planId === "lifetime" ? "lifetime" : "monthly",
+      planId: lifecycleEval.effectivePlan,
+      rawPlan: lifecycleEval.rawPlan,
+      planCycle: lifecycleEval.cycle,
+      status: lifecycleEval.record.status,
+      expiryDate: lifecycleEval.record.expiryDate,
+      nextRenewalDate: lifecycleEval.record.nextRenewalDate,
+      cancelAtPeriodEnd: lifecycleEval.record.cancelAtPeriodEnd,
+      autoRenew: lifecycleEval.record.autoRenew,
+      isExpired: lifecycleEval.isExpired,
+      previousPaidPlan: lifecycleEval.record.previousPaidPlan,
+      previousPaidCycle: lifecycleEval.record.previousPaidCycle,
+      previousExpiryDate: lifecycleEval.record.previousExpiryDate,
       fullName,
       email: user.email,
       userId: user.id,
-      isAdmin,
+      isAdmin: isAdmin || lifecycleEval.isAdmin,
     });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -4275,34 +4317,37 @@ app.post("/api/user/plan", async (req: Request, res: Response) => {
     if (!user) {
       return res.status(401).json({ success: false, error: "Unauthorized" });
     }
-    const { plan, period, fullName } = req.body || {};
+    const { plan, period, fullName, cancelAtPeriodEnd, immediate } = req.body || {};
     const requestedPlan = String(plan || "").toLowerCase().trim();
     const isAdminCaller = user.email?.toLowerCase() === "gepardwebs@gmail.com";
 
-    // Resolve current authoritative server plan
-    let currentServerPlan = "free";
-    try {
-      const [{ data: prof }, { data: sub }] = await Promise.all([
-        serverSupabase.from("profiles").select("plan").eq("user_id", user.id).maybeSingle(),
-        serverSupabase
-          .from("subscriptions")
-          .select("tier, status")
-          .eq("owner_user_id", user.id)
-          .eq("status", "active")
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
-      currentServerPlan = String(sub?.tier || prof?.plan || "free").toLowerCase().trim();
-    } catch {
-      currentServerPlan = "free";
-    }
+    // Resolve current authoritative server plan via lifecycle engine
+    const currentEval = await evaluateUserSubscriptionLifecycle(user.id, {
+      email: user.email,
+      processTransitions: true,
+    });
+    const currentServerPlan = currentEval.effectivePlan;
 
     // Security Gate: Non-admin users can NEVER self-grant or switch into any paid or lifetime plan via /api/user/plan.
-    // Only explicit cancellation/downgrade to "free" or profile name updates (keeping currentServerPlan) are permitted.
-    let targetPlan = currentServerPlan || "free";
+    let targetPlan: string = currentServerPlan || "free";
     if (requestedPlan && requestedPlan !== currentServerPlan) {
       if (requestedPlan === "free") {
+        // Respect cancelAtPeriodEnd: preserve already-paid access until period end unless immediate=true
+        if (cancelAtPeriodEnd === true && !immediate && currentServerPlan !== "free" && currentServerPlan !== "lifetime") {
+          const cancelRes = await updateUserAutoRenewPreference({
+            userId: user.id,
+            cancelAtPeriodEnd: true,
+            autoRenew: false,
+          });
+          return res.json({
+            success: true,
+            planId: currentServerPlan,
+            cancelAtPeriodEnd: true,
+            expiryDate: cancelRes.record.expiryDate,
+            message: cancelRes.message,
+            fullName: fullName || user.user_metadata?.full_name || user.email?.split("@")[0] || "User",
+          });
+        }
         targetPlan = "free";
       } else if (isAdminCaller) {
         targetPlan = requestedPlan;
@@ -4347,6 +4392,15 @@ app.post("/api/user/plan", async (req: Request, res: Response) => {
             .update({ status: "cancelled", updated_at: new Date().toISOString() })
             .eq("owner_user_id", user.id)
             .eq("status", "active"),
+          recordAdminSubscriptionAssignment({
+            userId: user.id,
+            plan: "free",
+            cycle: "monthly",
+            status: "active",
+            nextBillingDate: null,
+            adminUserId: user.id,
+            reason: "User reverted workspace immediately to free tier",
+          }),
         ]);
         referralService.syncUserEligibilityOnSubscriptionChange({
           userId: user.id,
@@ -4358,19 +4412,27 @@ app.post("/api/user/plan", async (req: Request, res: Response) => {
         console.warn("Notice updating cancelled subscription record:", subErr);
       }
     } else if (isAdminCaller && period && requestedPlan !== "free") {
-      const nextDate = new Date();
-      if (period === "monthly") nextDate.setMonth(nextDate.getMonth() + 1);
-      else if (period === "yearly") nextDate.setFullYear(nextDate.getFullYear() + 1);
+      const cycleNorm = period === "lifetime" ? "lifetime" : period === "yearly" ? "yearly" : "monthly";
+      const nextDateIso = computePeriodEndUTC(new Date(), cycleNorm);
       const subRow = {
         owner_user_id: user.id,
-        tier: targetPlan,
-        cycle: period || "monthly",
+        tier: targetPlan.includes("standard") ? "standard" : "premium",
+        cycle: cycleNorm,
         status: "active",
-        next_billing_date: period === "lifetime" ? null : nextDate.toISOString(),
+        next_billing_date: nextDateIso,
       };
       await Promise.allSettled([
         serverSupabase.from("subscriptions").insert(subRow),
         bgSupabase.from("subscriptions").insert(subRow),
+        recordAdminSubscriptionAssignment({
+          userId: user.id,
+          plan: cycleNorm === "lifetime" ? "lifetime" : targetPlan.includes("standard") ? "standard" : "premium",
+          cycle: cycleNorm,
+          status: "active",
+          nextBillingDate: nextDateIso,
+          adminUserId: user.id,
+          reason: "Admin direct /api/user/plan assignment",
+        }),
       ]);
     }
 
@@ -4380,7 +4442,7 @@ app.post("/api/user/plan", async (req: Request, res: Response) => {
   }
 });
 
-// Create business endpoint with service-role guarantee (bypasses RLS / trigger failures)
+// Create business endpoint with service-role guarantee (enforces server-side business quota)
 app.post("/api/user/businesses/create", async (req: Request, res: Response) => {
   try {
     const user = await getAuthenticatedUser(req);
@@ -4403,8 +4465,37 @@ app.post("/api/user/businesses/create", async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: "Business name is required." });
     }
 
-    // 1. Ensure owner profile exists so database trigger doesn't raise 'Owner profile not found'
-    const cleanPlan = user.email?.toLowerCase() === "gepardwebs@gmail.com" ? "lifetime" : ((user.user_metadata?.plan as string) || "free");
+    // Check current owned business count against authoritative subscription entitlement
+    let ownedCount = 0;
+    try {
+      const { count } = await serverSupabase
+        .from("businesses")
+        .select("id", { count: "exact", head: true })
+        .eq("owner_user_id", user.id);
+      ownedCount = Number(count || 0);
+    } catch {
+      ownedCount = 0;
+    }
+
+    const bizEntitlement = await checkServerResourceEntitlement({
+      userId: user.id,
+      email: user.email,
+      resourceKey: "businesses",
+      currentUsage: ownedCount,
+    });
+    if (!bizEntitlement.allowed) {
+      return res.status(403).json({
+        success: false,
+        code: bizEntitlement.code || "PLAN_LIMIT_EXCEEDED",
+        effectivePlan: bizEntitlement.effectivePlan,
+        isExpired: bizEntitlement.isExpired,
+        limit: bizEntitlement.limitValue,
+        error: bizEntitlement.reason || "Business branch limit reached for your current subscription plan.",
+      });
+    }
+
+    // 1. Ensure owner profile exists using authoritative evaluated plan (NEVER stale user_metadata.plan)
+    const cleanPlan = bizEntitlement.effectivePlan;
     await Promise.allSettled([
       serverSupabase.from("profiles").upsert({
         user_id: user.id,
@@ -4493,16 +4584,14 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
     const normalizeAdminPlanSelection = (raw: string) => {
       const clean = String(raw || "free").toLowerCase().trim();
       if (clean === "free") {
-        return { canonicalPlan: "free", subTier: "free", subCycle: "monthly", nextBillingDate: null };
+        return { canonicalPlan: "free", subTier: "free", subCycle: "monthly" as const, nextBillingDate: null };
       }
       const isLifetime = clean === "lifetime" || clean === "unlimited" || clean.includes("lifetime");
       const isYearly = !isLifetime && (clean.includes("yearly") || clean.includes("annual"));
       const subTier = clean.includes("standard") ? "standard" : "premium";
-      const subCycle = isLifetime ? "lifetime" : isYearly ? "yearly" : "monthly";
+      const subCycle: "monthly" | "yearly" | "lifetime" = isLifetime ? "lifetime" : isYearly ? "yearly" : "monthly";
       const canonicalPlan = `${subTier}_${subCycle}`;
-      const nextBillingDate = isLifetime
-        ? null
-        : new Date(Date.now() + (isYearly ? 365 : 30) * 24 * 60 * 60 * 1000).toISOString();
+      const nextBillingDate = isLifetime ? null : computePeriodEndUTC(new Date(), subCycle);
       return { canonicalPlan, subTier, subCycle, nextBillingDate };
     };
 
@@ -4609,7 +4698,25 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
           subInsertErr = insErr.message;
           console.error("Failed inserting subscription on admin updateUser:", insErr.message);
         }
-        await clearUserPaymentMethodOnAdminManualUpdate(authUserId).catch(() => {});
+        await Promise.allSettled([
+          clearUserPaymentMethodOnAdminManualUpdate(authUserId),
+          recordAdminSubscriptionAssignment({
+            userId: authUserId,
+            plan:
+              planParsed.canonicalPlan === "free"
+                ? "free"
+                : planParsed.subCycle === "lifetime"
+                ? "lifetime"
+                : planParsed.subTier === "standard"
+                ? "standard"
+                : "premium",
+            cycle: planParsed.subCycle,
+            status: targetSubStatus,
+            nextBillingDate: planParsed.nextBillingDate,
+            adminUserId: user.id,
+            reason: `Admin updateUser assigned ${planParsed.canonicalPlan}`,
+          }),
+        ]);
       }
 
       await Promise.allSettled(bgTasks);
@@ -4698,6 +4805,22 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
           })
         ),
         clearUserPaymentMethodOnAdminManualUpdate(authUserId),
+        recordAdminSubscriptionAssignment({
+          userId: authUserId,
+          plan:
+            planParsed.canonicalPlan === "free"
+              ? "free"
+              : planParsed.subCycle === "lifetime"
+              ? "lifetime"
+              : planParsed.subTier === "standard"
+              ? "standard"
+              : "premium",
+          cycle: planParsed.subCycle,
+          status: "active",
+          nextBillingDate: planParsed.nextBillingDate,
+          adminUserId: user.id,
+          reason: `Admin updatePlan assigned ${planParsed.canonicalPlan}`,
+        }),
       ]);
 
       if (authUserId) {
@@ -8919,7 +9042,7 @@ app.get("/api/checkout/payment-config", async (_req: Request, res: Response) => 
 app.post("/api/checkout/quote", async (req: Request, res: Response) => {
   try {
     const authUser = await getAuthenticatedUser(req);
-    const { plan, cycle, couponCode, referralCode, currency } = req.body || {};
+    const { plan, cycle, couponCode, referralCode, currency, isRenewal } = req.body || {};
     const norm = normalizeCheckoutPlanAndCycle(plan, cycle);
     if (!norm.valid || !norm.plan || !norm.cycle) {
       return res.status(400).json({ success: false, error: norm.error || "Invalid plan or billing cycle." });
@@ -8931,6 +9054,7 @@ app.post("/api/checkout/quote", async (req: Request, res: Response) => {
       couponCode: couponCode || null,
       referralCode: referralCode || null,
       requestedCurrency: currency || "USD",
+      isRenewal: Boolean(isRenewal),
     });
     return res.json({
       success: true,
@@ -8957,7 +9081,7 @@ app.post("/api/checkout/create-order", async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, error: "Authentication required before initiating payment." });
     }
 
-    const { plan, cycle, couponCode, referralCode, currency, fullName, gateway } = req.body || {};
+    const { plan, cycle, couponCode, referralCode, currency, fullName, gateway, isRenewal, recurringConsent, consentSource } = req.body || {};
     const result = await createCheckoutOrder({
       userId: authUser.id,
       email: authUser.email || "",
@@ -8968,6 +9092,9 @@ app.post("/api/checkout/create-order", async (req: Request, res: Response) => {
       referralCode: referralCode || null,
       currency: currency || "USD",
       gateway: gateway === "stripe" ? "stripe" : "paypal",
+      isRenewal: Boolean(isRenewal),
+      recurringConsent: Boolean(recurringConsent),
+      consentSource: consentSource ? String(consentSource) : null,
     });
 
     return res.json({
@@ -9101,47 +9228,290 @@ app.post("/api/webhooks/stripe", async (req: Request, res: Response) => {
   }
 });
 
-// User Subscription Renewal Notification & Email Dispatch
+// User Subscription Renewal Notification (authenticated, deduplicated, honest channel capabilities)
 app.post("/api/user/subscription/send-renewal-reminder", async (req: Request, res: Response) => {
   try {
-    const { userId, email, plan, daysRemaining, nextBillingDate } = req.body || {};
-    if (!userId) return res.status(400).json({ success: false, error: "userId required" });
-
-    const cleanPlan = String(plan || "Standard").toUpperCase();
-    const expiryStr = nextBillingDate ? new Date(nextBillingDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "in a few days";
-
-    // 1. Record an in-app high-priority notification for the user
-    const notif = {
-      id: `renew_rem_${userId}_${Date.now()}`,
-      userId,
-      title: `Action Required: Renew Your ${cleanPlan} Plan`,
-      description: `Your ${cleanPlan} subscription is due to expire in ${daysRemaining ?? 7} day(s) on ${expiryStr}. Please link or verify your payment method to maintain continuous access.`,
-      type: "billing",
-      createdAt: new Date().toISOString(),
-      unread: true,
-    };
-    systemActivityEvents.unshift(notif as any);
-
-    // 2. Also record in notifications table if table exists
-    try {
-      await serverSupabase.from("notifications").insert({
-        user_id: userId,
-        title: notif.title,
-        message: notif.description,
-        type: "billing",
-        read: false,
-        created_at: new Date().toISOString(),
-      });
-    } catch {
-      /* ignore if notifications table lacks columns */
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const { userId } = req.body || {};
+    const targetUserId = userId || authUser.id;
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (targetUserId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot trigger reminders for another user." });
     }
 
-    // 3. Log real email dispatch for the renewal reminder
-    console.log(`[Email Dispatched] Renewal Reminder successfully dispatched to ${email || userId}: Plan ${cleanPlan} expires in ${daysRemaining} day(s) on ${expiryStr}. Direct Renewal Link: /dashboard/subscription`);
+    const result = await sendDeduplicatedManualRenewalReminder({
+      userId: targetUserId,
+      email: authUser.email,
+    });
 
-    return res.json({ success: true, message: "Renewal reminder email and notification sent successfully", notification: notif });
+    return res.json({
+      success: true,
+      sent: result.sent,
+      alreadySent: result.alreadySent,
+      notification: result.notification,
+      channelCapabilities: result.channelCapabilities,
+      message: result.alreadySent
+        ? "A renewal reminder for this billing window was already dispatched."
+        : result.sent
+        ? result.channelCapabilities.emailConfigured
+          ? "In-app and email renewal reminders dispatched."
+          : "In-app renewal reminder recorded. Note: external email SMTP/provider is not configured."
+        : "No renewal reminder needed for this plan.",
+    });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// User Subscription Lifecycle Summary (dates, status, history, attempts, notifications, honest channels)
+app.get("/api/user/subscription/lifecycle", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const targetUserId = (req.query.userId as string) || authUser.id;
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (targetUserId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot access another user's subscription lifecycle." });
+    }
+    const summary = await getUserSubscriptionLifecycleSummary(targetUserId, authUser.email);
+    return res.json({ success: true, ...summary });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// User Auto-Renew & Cancel-at-Period-End Control (authenticated, consent-gated)
+app.post("/api/user/subscription/auto-renew", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const { userId, autoRenew, cancelAtPeriodEnd, recurringConsent, consentSource } = req.body || {};
+    const targetUserId = userId || authUser.id;
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    if (targetUserId !== authUser.id && !isAdminCaller) {
+      return res.status(403).json({ success: false, error: "Cannot modify another user's auto-renew settings." });
+    }
+
+    const result = await updateUserAutoRenewPreference({
+      userId: targetUserId,
+      autoRenew: typeof autoRenew === "boolean" ? autoRenew : undefined,
+      cancelAtPeriodEnd: typeof cancelAtPeriodEnd === "boolean" ? cancelAtPeriodEnd : undefined,
+      recurringConsent: Boolean(recurringConsent),
+      consentSource: consentSource ? String(consentSource) : "user_subscription_page",
+    });
+    return res.json({
+      success: result.success,
+      message: result.message,
+      subscription: result.record,
+      channelCapabilities: getNotificationChannelCapabilities(),
+    });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Subscription Lifecycle Monitoring & Recovery Routes
+app.get("/api/admin/subscriptions/lifecycle", requirePlatformAdmin, async (_req: Request, res: Response) => {
+  try {
+    const overview = await getAdminSubscriptionMonitoringOverview();
+    return res.json({ success: true, ...overview });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/admin/subscriptions/run-lifecycle", requirePlatformAdmin, async (_req: Request, res: Response) => {
+  try {
+    const run = await runSubscriptionLifecycleScheduler("manual_admin");
+    return res.json({ success: true, run });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/admin/subscriptions/:userId/review", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminUser = await getAuthenticatedUser(req);
+    const targetUserId = String(req.params.userId || "").trim();
+    const { action, plan, cycle, reason } = req.body || {};
+    if (!targetUserId) {
+      return res.status(400).json({ success: false, error: "Target userId is required." });
+    }
+    if (!action || !["re_evaluate", "force_expire_to_free", "grant_complimentary"].includes(action)) {
+      return res.status(400).json({ success: false, error: "Invalid review action." });
+    }
+    const result = await adminReviewSubscriptionLifecycle({
+      targetUserId,
+      adminUserId: adminUser?.id || "platform_admin",
+      action,
+      plan,
+      cycle,
+      reason: String(reason || ""),
+    });
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// ============================================================================
+// Mobile Navigation Configuration & Management API Routes
+// ============================================================================
+app.get("/api/mobile-navigation/config", async (req: Request, res: Response) => {
+  try {
+    const scopeParam = String(req.query.scope || "user").toLowerCase().trim();
+    if (scopeParam !== "user" && scopeParam !== "admin") {
+      return res.status(400).json({ success: false, error: "Invalid scope parameter. Must be 'user' or 'admin'." });
+    }
+
+    const actor = await mobileNavigationService.resolveActor(req);
+    if (scopeParam === "admin") {
+      if (!actor) {
+        return res.status(401).json({ success: false, error: "Authentication required for admin mobile navigation." });
+      }
+      if (!actor.canReadAdminNav) {
+        return res.status(403).json({ success: false, error: "Administrator privileges required for admin mobile navigation." });
+      }
+    }
+
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    const config = await mobileNavigationService.getConfigForScope(scopeParam);
+    return res.json({ success: true, config });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load mobile navigation configuration." });
+  }
+});
+
+app.get("/api/admin/mobile-navigation", async (req: Request, res: Response) => {
+  try {
+    const actor = await mobileNavigationService.requireAdmin(req, res, "read");
+    if (!actor) return;
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    const snapshot = await mobileNavigationService.getAdminSnapshot(actor);
+    return res.json({ success: true, ...snapshot });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load admin mobile navigation." });
+  }
+});
+
+app.put("/api/admin/mobile-navigation/:scope", async (req: Request, res: Response) => {
+  try {
+    const actor = await mobileNavigationService.requireAdmin(req, res, "write");
+    if (!actor) return;
+
+    const scopeParam = String(req.params.scope || "").toLowerCase().trim();
+    if (scopeParam !== "user" && scopeParam !== "admin") {
+      return res.status(400).json({ success: false, error: "Invalid scope. Must be 'user' or 'admin'." });
+    }
+
+    const expectedVersion =
+      req.body?.expected_version !== undefined ? Number(req.body.expected_version) : undefined;
+    const result = await mobileNavigationService.saveConfig({
+      scope: scopeParam,
+      payload: req.body,
+      actor,
+      expectedVersion: expectedVersion !== undefined && !Number.isNaN(expectedVersion) ? expectedVersion : undefined,
+    });
+
+    if (!result.success) {
+      return res.status(result.status).json({
+        success: false,
+        error: result.error,
+        errors: result.errors,
+      });
+    }
+
+    return res.json({
+      success: true,
+      config: result.config,
+      audit: result.audit,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to save mobile navigation configuration." });
+  }
+});
+
+app.post("/api/admin/mobile-navigation/:scope/reset", async (req: Request, res: Response) => {
+  try {
+    const actor = await mobileNavigationService.requireAdmin(req, res, "write");
+    if (!actor) return;
+
+    const scopeParam = String(req.params.scope || "").toLowerCase().trim();
+    if (scopeParam !== "user" && scopeParam !== "admin") {
+      return res.status(400).json({ success: false, error: "Invalid scope. Must be 'user' or 'admin'." });
+    }
+
+    const result = await mobileNavigationService.resetConfig({ scope: scopeParam, actor });
+    return res.json({
+      success: true,
+      config: result.config,
+      audit: result.audit,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to reset mobile navigation configuration." });
+  }
+});
+
+app.post("/api/mobile-navigation/lookup-barcode", async (req: Request, res: Response) => {
+  try {
+    const authUser = await organizationAuthService.resolveUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const businessId = String(req.body?.businessId || "").trim();
+    const code = String(req.body?.code || "").trim();
+    if (!businessId || !code) {
+      return res.status(400).json({ success: false, error: "businessId and code are required." });
+    }
+
+    const access = await organizationAuthService.authorizeOrganizationAccess({
+      userId: authUser.userId,
+      businessId,
+      isPlatformAdmin: authUser.isPlatformAdmin,
+    });
+    if (!access.allowed) {
+      return res.status(403).json({ success: false, error: access.reason || "Business access denied." });
+    }
+
+    const [{ data: byBarcode, error: err1 }, { data: bySku, error: err2 }] = await Promise.all([
+      serverSupabase
+        .from("products")
+        .select("id, name, internal_sku, barcode, retail_price, stock_units, status")
+        .eq("business_id", businessId)
+        .eq("barcode", code)
+        .limit(5),
+      serverSupabase
+        .from("products")
+        .select("id, name, internal_sku, barcode, retail_price, stock_units, status")
+        .eq("business_id", businessId)
+        .eq("internal_sku", code)
+        .limit(5),
+    ]);
+
+    if (err1 || err2) {
+      return res.status(500).json({ success: false, error: (err1 || err2)?.message || "Lookup failed." });
+    }
+
+    const seenIds = new Set<string>();
+    const products = [...(byBarcode || []), ...(bySku || [])].filter((p: any) => {
+      if (!p?.id || seenIds.has(p.id)) return false;
+      seenIds.add(p.id);
+      return true;
+    });
+
+    return res.json({
+      success: true,
+      matches: products.slice(0, 5),
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to look up barcode." });
   }
 });
 
@@ -9172,6 +9542,15 @@ app.post("/api/user/subscription/change-upcoming-cycle", async (req: Request, re
     }
     if (reqCycle && reqCycle !== "monthly" && reqCycle !== "yearly") {
       return res.status(400).json({ success: false, error: "Upcoming cycle must be 'monthly' or 'yearly'." });
+    }
+
+    // Evaluate lifecycle first so expired subscriptions cannot change upcoming cycle
+    const currentEval = await evaluateUserSubscriptionLifecycle(targetUserId, {
+      email: authUser.email,
+      processTransitions: true,
+    });
+    if (currentEval.effectivePlan === "free") {
+      return res.status(404).json({ success: false, error: "No active paid subscription found" });
     }
 
     // Retrieve active subscription
@@ -9221,6 +9600,7 @@ app.post("/api/user/subscription/change-upcoming-cycle", async (req: Request, re
     await Promise.allSettled([
       serverSupabase.from("subscriptions").update(patch).eq("id", subData.id),
       bgSupabase.from("subscriptions").update(patch).eq("id", subData.id),
+      updateUpcomingRenewalCycle({ userId: targetUserId, upcomingCycle: targetCycle }),
     ]);
 
     systemActivityEvents.unshift({
@@ -9896,8 +10276,41 @@ app.post("/api/ai/assistant", async (req: Request, res: Response) => {
       history: messages,
     });
     const targetLanguage = langResolution.targetLanguage;
+    const requestedModeRaw = String(mode || "").toLowerCase().trim();
+    const featureKeyReq = String(req.body?.featureKey || "").toUpperCase().trim();
+
+    // Enforce paid AI entitlement checks for advanced AI modes/features when expired or downgraded to Free
+    if (
+      requestedModeRaw === "operator" ||
+      requestedModeRaw === "advisor" ||
+      featureKeyReq === "F-AI-OPERATOR" ||
+      featureKeyReq === "F-AI-ADVISOR"
+    ) {
+      const aiEntitlement = await evaluateUserSubscriptionLifecycle(user.userId, {
+        email: user.email,
+        processTransitions: true,
+      });
+      if (!aiEntitlement.isAdmin) {
+        const requiresPremium = requestedModeRaw === "advisor" || featureKeyReq === "F-AI-ADVISOR";
+        const hasOperator = aiEntitlement.effectivePlan !== "free";
+        const hasAdvisor = aiEntitlement.effectivePlan === "premium" || aiEntitlement.effectivePlan === "lifetime";
+        if ((requiresPremium && !hasAdvisor) || (!requiresPremium && !hasOperator)) {
+          return res.status(403).json({
+            success: false,
+            code: aiEntitlement.isExpired ? "SUBSCRIPTION_EXPIRED" : "FEATURE_LOCKED",
+            availability_status: "access_restricted",
+            effectivePlan: aiEntitlement.effectivePlan,
+            isExpired: aiEntitlement.isExpired,
+            error: aiEntitlement.isExpired
+              ? "Your paid subscription has expired. Renew your plan to regain access to advanced AI modes."
+              : "This AI capability requires a paid Standard or Premium subscription.",
+          });
+        }
+      }
+    }
+
     const effectiveMode: "analyst" | "knowledge" =
-      String(mode || "").toLowerCase() === "knowledge" ? "knowledge" : "analyst";
+      requestedModeRaw === "knowledge" ? "knowledge" : "analyst";
 
     recordSystemActivity({
       type: "ai_usage",
@@ -10328,6 +10741,13 @@ async function startServer() {
     if (typeof releaseTimer.unref === "function") releaseTimer.unref();
   } catch (e) {
     console.warn("Notice initializing referral scheduler:", e);
+  }
+
+  // Automated Subscription Lifecycle, Expiry & Renewal Scheduler (startup catch-up sweep + 5-min interval)
+  try {
+    startSubscriptionLifecycleScheduler(5 * 60 * 1000);
+  } catch (e) {
+    console.warn("Notice initializing subscription lifecycle scheduler:", e);
   }
 
   // Explicitly handle Vite dev server health check ping so client reconnects immediately

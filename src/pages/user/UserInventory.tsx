@@ -5,7 +5,7 @@ import {
   ScanLine, Barcode, PackagePlus, TriangleAlert, CheckCircle2, FileText, Clock, History,
   Sparkles, LayoutGrid, List, SlidersHorizontal, Layers, RefreshCw,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import UserPanelGate from "@/components/UserPanelGate";
 import { usePlan } from "@/hooks/usePlan";
 import { usePlanLimits } from "@/hooks/usePlanLimits";
@@ -89,6 +89,7 @@ const UserInventory = () => {
   const { toast } = useToast();
   const { format: fmt } = useMoney();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -456,6 +457,30 @@ const UserInventory = () => {
   };
 
   const openEdit = (p: ProductRecord) => { setEditing(p); setPrefill(null); setDialogOpen(true); };
+
+  // Handle Quick Add / Scanner deep-link query actions cleanly using existing modals
+  useEffect(() => {
+    const qa = searchParams.get("quickAction");
+    const searchParam = searchParams.get("search");
+    const barcodeParam = searchParams.get("barcode");
+
+    if (searchParam && !search) {
+      setSearch(searchParam);
+    }
+
+    if (!qa || bizLoading || !active?.id) return;
+
+    if (qa === "add-product") {
+      openAdd(barcodeParam ? { barcode: barcodeParam, internal_sku: `SKU-${barcodeParam.slice(-6)}` } : null);
+    } else if (qa === "stock-adjust") {
+      setRestockOpen(true);
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete("quickAction");
+    next.delete("barcode");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, bizLoading, active?.id]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;

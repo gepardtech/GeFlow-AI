@@ -15,6 +15,8 @@ export interface UserSavedPaymentMethod {
     expYear: string;
     holderName: string;
     zip?: string;
+    stripeCustomerId?: string | null;
+    stripePaymentMethodId?: string | null;
   };
   paypal?: {
     email: string;
@@ -83,6 +85,10 @@ export async function saveUserPaymentMethod(
       expYear: string;
       holderName: string;
       zip?: string;
+      cvc?: string;
+      cvv?: string;
+      stripeCustomerId?: string | null;
+      stripePaymentMethodId?: string | null;
     };
     paypal?: {
       email: string;
@@ -95,21 +101,27 @@ export async function saveUserPaymentMethod(
 
   const now = new Date().toISOString();
   let brand: "VISA" | "Mastercard" | "American Express" | "Discover" | "Card" = "Card";
-  let last4 = "4242";
+  let last4 = "";
 
   if (payload.type === "card") {
+    if (payload.card?.cvc || payload.card?.cvv) {
+      throw new Error("CVC/CVV security codes must never be submitted or stored on the server.");
+    }
     if (!payload.card?.holderName?.trim()) {
       throw new Error("Cardholder name is required");
     }
     const rawDigits = (payload.card.cardNumber || "").replace(/\D/g, "");
-    if (rawDigits.length >= 4) {
+    if (rawDigits.length > 4) {
       last4 = rawDigits.slice(-4);
       brand = detectCardBrand(rawDigits);
-    } else if (payload.card.last4) {
-      last4 = payload.card.last4;
+    } else if (payload.card.last4 && /^\d{4}$/.test(payload.card.last4.trim())) {
+      last4 = payload.card.last4.trim();
+      brand = (payload.card.brand as any) || "Card";
+    } else if (rawDigits.length === 4) {
+      last4 = rawDigits;
       brand = (payload.card.brand as any) || "Card";
     } else {
-      throw new Error("Valid card number is required");
+      throw new Error("Provide masked last 4 digits or tokenized card reference.");
     }
   } else if (payload.type === "paypal") {
     if (!payload.paypal?.email || !payload.paypal.email.includes("@")) {
@@ -130,6 +142,8 @@ export async function saveUserPaymentMethod(
             expYear: payload.card?.expYear || "2028",
             holderName: payload.card?.holderName?.trim() || "Account Holder",
             zip: payload.card?.zip?.trim() || "",
+            ...(payload.card?.stripeCustomerId ? { stripeCustomerId: payload.card.stripeCustomerId } : {}),
+            ...(payload.card?.stripePaymentMethodId ? { stripePaymentMethodId: payload.card.stripePaymentMethodId } : {}),
           },
         }
       : {}),
@@ -148,7 +162,7 @@ export async function saveUserPaymentMethod(
   all[userId] = record;
   writeAll(all);
 
-  // Sync to latest active subscription in Supabase
+  // Sync display label to latest active subscription in Supabase (never grants auto-renew consent)
   try {
     const paymentLabel =
       record.type === "paypal"

@@ -1,0 +1,1466 @@
+# GEFLOW AI — AUTOMATED SUBSCRIPTION LIFECYCLE, RENEWAL & EXPIRY MANAGEMENT SYSTEM
+
+**Project:** GeFlow AI  
+**Company:** Gepard Tech  
+**Tagline:** Fast. Smart. Reliable.  
+**Task Type:** Critical Subscription Lifecycle Fix, Renewal Automation, Expiry Management, Payment Integration & Entitlement Security  
+**Priority:** Critical  
+**Objective:** Fix subscription renewal and expiry failures and implement a fully automated, reliable, secure subscription lifecycle management system for Monthly, Yearly and Lifetime plans.
+
+---
+
+# 1. CLEAR GOAL
+
+GeFlow AI currently has a major subscription lifecycle problem.
+
+When a user's Monthly or Yearly subscription reaches its expiry date:
+
+- The subscription does not automatically expire correctly.
+- The user is not downgraded to the Free plan.
+- The subscription plan may continue showing the old paid plan.
+- Paid feature access may remain available after expiration.
+- The user does not receive an appropriate renewal reminder.
+- No renewal checkout popup or renewal action is presented.
+- The user has no reliable way to renew the expired subscription through the normal workflow.
+
+This creates a serious business and revenue protection issue.
+
+The objective is to investigate and fix the entire subscription lifecycle, not just add a renewal button or popup.
+
+Implement a centralized, backend-controlled subscription lifecycle system that automatically handles:
+
+1. New subscription activation.
+2. Monthly subscription tracking.
+3. Yearly subscription tracking.
+4. Subscription expiry detection.
+5. Renewal reminders.
+6. Renewal checkout.
+7. Automatic recurring renewal where explicitly authorized and supported.
+8. Failed renewal payments.
+9. Grace periods, only according to an approved existing policy.
+10. Automatic downgrade to Free.
+11. Premium entitlement removal after expiration.
+12. Subscription history.
+13. Payment history.
+14. User notifications.
+15. Admin monitoring.
+16. Subscription recovery after successful renewal.
+
+**Core requirement:** A user who purchases a Monthly plan must not receive indefinite Monthly or Lifetime-level paid access after paying only once.
+
+Likewise, a Yearly plan must not continue granting paid access indefinitely after its paid period ends.
+
+Lifetime plans are different: they must not expire through the recurring subscription expiry system.
+
+---
+
+# 2. TECH STACK & EXISTING ARCHITECTURE INSPECTION
+
+Before changing anything, inspect the actual existing GeFlow AI application.
+
+Do not assume the database, backend, frontend, payment provider, scheduler or authentication architecture.
+
+Identify:
+
+### Application architecture
+
+- Frontend framework.
+- Backend framework.
+- API architecture.
+- Database technology.
+- Authentication provider.
+- Existing organization/business ownership model.
+- Existing user profile structure.
+- Existing subscription services.
+- Existing plan configuration.
+- Existing payment gateway integration.
+- Existing webhook architecture.
+- Existing notification system.
+- Existing background jobs or scheduled tasks.
+- Existing Admin Panel architecture.
+
+### Subscription architecture
+
+Inspect:
+
+- Subscription plans.
+- Plan IDs and identifiers.
+- Monthly billing configuration.
+- Yearly billing configuration.
+- Lifetime plan configuration.
+- User's current subscription record.
+- Subscription start date.
+- Subscription expiry date.
+- Subscription status.
+- Renewal date.
+- Payment references.
+- Transaction history.
+- Payment status.
+- Cancellation status.
+- Auto-renew settings, if present.
+- Saved payment method references, if supported.
+- Current entitlement assignment.
+- Feature access checks.
+- Existing Free plan fallback.
+- Existing subscription upgrade/downgrade logic.
+
+### Existing workflow inspection
+
+Trace the complete lifecycle:
+
+1. User selects a plan.
+2. Checkout is initiated.
+3. Payment is completed.
+4. Backend verifies payment.
+5. Subscription record is created or updated.
+6. Paid entitlements are activated.
+7. Subscription reaches its renewal date.
+8. Renewal is attempted or requested.
+9. Payment succeeds or fails.
+10. Subscription renews or expires.
+11. Entitlements are updated.
+12. User receives the relevant notification.
+
+Identify exactly where the current lifecycle stops working.
+
+### Previous subscription security fix
+
+Review the previous critical subscription payment-bypass remediation.
+
+Verify that:
+
+- Paid plans cannot be activated through frontend-only actions.
+- Backend payment verification remains mandatory.
+- Entitlement assignment is backend-controlled.
+- Direct API plan manipulation is rejected.
+- Payment webhooks are verified.
+- Duplicate payment events cannot create duplicate entitlements.
+
+Do not weaken or bypass these security controls while implementing renewal.
+
+---
+
+# 3. STRICT CHANGE-ISOLATION RULE
+
+This rule is mandatory.
+
+Before editing:
+
+1. Inspect the existing subscription implementation.
+2. Identify the exact root cause of renewal and expiry failures.
+3. Identify all relevant frontend pages, components, backend services, APIs, scheduled jobs, webhooks, database tables and policies.
+4. Create an explicit target allowlist.
+5. Record the current subscription behavior and relevant tests.
+
+Modify only explicitly identified subscription lifecycle components and directly related systems required for:
+
+- Subscription expiry.
+- Renewal processing.
+- Payment verification.
+- Subscription notifications.
+- Subscription entitlement management.
+- Subscription history.
+- Required admin monitoring.
+- Related tests and database migrations.
+
+Do not:
+
+- Redesign the entire application.
+- Change unrelated dashboard layouts.
+- Refactor unrelated modules.
+- Modify AI agents unnecessarily.
+- Change referral commission rules.
+- Change existing plan prices.
+- Change existing discounts.
+- Replace the payment provider.
+- Create a duplicate subscription architecture.
+- Create duplicate notification or payment systems.
+- Delete historical subscription records.
+- Modify unrelated POS, Purchase or Inventory workflows.
+
+If a shared dependency outside the approved allowlist must change, STOP and request approval before modifying it.
+
+Preserve all existing functionality.
+
+**No production deployment without explicit authorization.**
+
+---
+
+# 4. SUBSCRIPTION BUSINESS RULES
+
+Inspect the existing plan configuration and preserve its actual prices, feature limits and billing policies.
+
+The subscription lifecycle must follow these rules.
+
+## 4.1 Free Plan
+
+- Free plan does not expire unless the existing product policy explicitly defines otherwise.
+- Free users must not receive paid entitlements.
+- When a Monthly or Yearly subscription expires without successful renewal, the account must fall back to the existing Free plan.
+- Existing business data must remain preserved according to current data-retention policies.
+- Downgrading must not delete business records.
+
+## 4.2 Monthly Plan
+
+- Monthly subscriptions have a defined paid billing period.
+- The system must store the correct start and end timestamps.
+- The next renewal date must be calculated correctly.
+- Renewal must occur only through a verified payment or an explicitly authorized recurring billing transaction.
+- If renewal is not completed before the applicable expiry policy, the subscription must expire.
+- Expired Monthly subscriptions must not continue providing paid entitlements.
+
+## 4.3 Yearly Plan
+
+- Yearly subscriptions have a defined paid billing period.
+- Expiry must be calculated from the actual successful purchase or renewal.
+- The system must track the next renewal date.
+- Renewal must be handled using the same secure payment principles as Monthly subscriptions.
+- An expired Yearly subscription must not continue granting paid features.
+
+## 4.4 Lifetime Plan
+
+Lifetime is not a recurring subscription.
+
+- Lifetime purchases must not enter the monthly/yearly expiry scheduler.
+- Lifetime users must not receive recurring renewal requests.
+- Lifetime entitlements must not be removed by normal subscription expiry jobs.
+- Lifetime access must remain associated with a verified successful purchase or explicitly authorized administrative entitlement.
+- Lifetime subscription records must remain distinguishable from Monthly and Yearly subscriptions.
+
+Never treat Lifetime as a subscription with a very long artificial expiry date.
+
+---
+
+# 5. SUBSCRIPTION LIFECYCLE ARCHITECTURE
+
+Implement or improve one centralized subscription lifecycle service using the existing application architecture.
+
+The lifecycle must handle these stages:
+
+<escape>Plan Selected → Checkout → Payment Verification → Subscription Activation → Active Period → Renewal Reminder → Renewal Processing → Renewed or Expired → Free Plan Fallback</escape>
+
+The lifecycle must also handle:
+
+- Payment failure.
+- Payment cancellation.
+- Payment pending.
+- Auto-renew cancellation.
+- User-initiated renewal.
+- Administrative correction.
+- Refund or chargeback according to existing policy.
+
+Do not let individual UI components independently decide whether a subscription is active or expired.
+
+The backend subscription service must be the source of truth.
+
+---
+
+# 6. SUBSCRIPTION DATA MODEL & STATUS MANAGEMENT
+
+Inspect the existing database schema first.
+
+Reuse existing tables and fields wherever possible.
+
+If the current schema lacks necessary lifecycle information, introduce only the minimum required additive, versioned and non-destructive migration.
+
+The actual field names must follow existing project conventions.
+
+Ensure the data model can represent the following information.
+
+### Subscription identity
+
+- Subscription ID.
+- User ID.
+- Organization/business association, if applicable.
+- Plan ID.
+- Billing interval.
+- Subscription type.
+- Subscription status.
+
+### Subscription period
+
+- Start timestamp.
+- Current period start.
+- Current period end.
+- Expiry timestamp.
+- Next renewal timestamp.
+- Last successful renewal timestamp.
+- Last payment timestamp.
+
+### Renewal preferences
+
+- Auto-renew enabled/disabled, if supported.
+- Explicit recurring payment consent.
+- Consent timestamp.
+- Consent source/version where supported.
+- Payment provider customer reference.
+- Secure provider payment method reference, if supported.
+- Cancellation request timestamp.
+- Cancellation effective timestamp.
+
+### Payment references
+
+- Payment/order ID.
+- Provider transaction ID.
+- Amount.
+- Currency.
+- Payment status.
+- Verified timestamp.
+- Related subscription ID.
+
+### Lifecycle tracking
+
+- Last lifecycle processing timestamp.
+- Last renewal attempt.
+- Renewal attempt count.
+- Last reminder timestamp per reminder type.
+- Expiry processing timestamp.
+- Downgrade timestamp.
+- Last lifecycle error, without exposing secrets.
+
+Do not store raw card details, CVV or sensitive payment credentials.
+
+Do not duplicate information unnecessarily if equivalent fields and relationships already exist.
+
+---
+
+# 7. AUTOMATED SUBSCRIPTION EXPIRY DETECTION
+
+## 7.1 Central expiry evaluator
+
+Implement a backend expiry evaluator.
+
+It must regularly identify eligible subscriptions whose paid period has ended.
+
+The evaluator must distinguish:
+
+- Active Monthly subscriptions.
+- Active Yearly subscriptions.
+- Lifetime subscriptions.
+- Already expired subscriptions.
+- Cancelled subscriptions.
+- Pending subscriptions.
+- Payment-pending subscriptions.
+- Subscriptions currently undergoing renewal.
+- Subscriptions under an explicitly approved grace period.
+- Administrative or complimentary entitlements.
+
+### Expiry conditions
+
+A Monthly or Yearly subscription becomes eligible for expiry processing when:
+
+- Its paid period has ended.
+- No valid renewal payment has extended the period.
+- No authorized entitlement exception applies.
+- No approved grace-period rule prevents expiry.
+
+Use trusted backend timestamps.
+
+Never use the browser clock as the authority for subscription expiry.
+
+### Timezone handling
+
+Store subscription timestamps consistently, preferably using UTC if supported by the existing architecture.
+
+Perform comparisons using trusted server-side time.
+
+Display renewal and expiry dates in the user's appropriate timezone.
+
+Ensure that date-only comparisons do not accidentally expire subscriptions several hours early or late.
+
+Test:
+
+- Month-end dates.
+- February.
+- Leap years.
+- Different month lengths.
+- Year-end.
+- Timezone differences.
+- Daylight-saving changes where relevant.
+
+Use a documented billing-period calculation rule.
+
+Do not calculate every Monthly subscription as an arbitrary fixed number of days if the existing billing provider or policy uses calendar-month billing.
+
+---
+
+# 8. AUTOMATED BACKGROUND SCHEDULER
+
+A reliable background scheduler is required.
+
+Inspect the existing hosting and backend architecture and select a scheduler that is actually supported by the project.
+
+Possible implementations include:
+
+- Existing scheduled backend functions.
+- Existing cron infrastructure.
+- Existing job queue.
+- Existing managed scheduler.
+- Another compatible backend scheduling mechanism.
+
+Do not introduce a second scheduler if one already exists and can safely perform the required work.
+
+### Scheduler responsibilities
+
+The scheduler must:
+
+1. Identify subscriptions approaching renewal.
+2. Send eligible renewal reminders.
+3. Process authorized automatic renewal attempts.
+4. Detect expired subscriptions.
+5. Apply approved grace-period rules.
+6. Downgrade expired subscriptions when appropriate.
+7. Revoke expired paid entitlements.
+8. Update subscription status.
+9. Record lifecycle events.
+10. Retry recoverable failures safely.
+11. Prevent duplicate processing.
+
+### Execution frequency
+
+Inspect the application's hosting capabilities and choose a reliable schedule.
+
+The schedule must be frequent enough to ensure that expirations and notifications are processed within the defined business expectations.
+
+Do not assume that frontend activity or a user opening the dashboard triggers expiry processing.
+
+Subscriptions must be processed even when the user is offline.
+
+### Reliability requirements
+
+- Use server-side execution.
+- Protect scheduled endpoints or jobs from unauthorized invocation.
+- Make jobs idempotent.
+- Handle overlapping executions safely.
+- Use transaction or locking mechanisms where supported.
+- Avoid processing the same subscription concurrently.
+- Record execution outcomes.
+- Monitor job failures.
+- Retry transient errors without duplicating payments or notifications.
+
+If the scheduler is unavailable in the current hosting environment, document the exact limitation and request approval before introducing an alternative infrastructure.
+
+---
+
+# 9. AUTOMATED RENEWAL REMINDERS
+
+The system must notify users before their subscription expires.
+
+Do not wait until the expiry date to tell the user.
+
+Inspect the existing notification and email architecture.
+
+Reuse existing notification services and communication channels.
+
+### Reminder schedule
+
+Propose the following default schedule, subject to existing product policies and admin configuration:
+
+| Timing | Notification |
+|---|---|
+| 7 days before expiry | Upcoming renewal reminder |
+| 3 days before expiry | Renewal reminder |
+| 1 day before expiry | Final reminder |
+| On expiry | Subscription expired notification |
+| After expiry | Renewal available notification |
+
+These reminders must be configurable where the existing architecture supports configuration.
+
+For Monthly plans, apply the schedule carefully when the remaining subscription period is shorter than the reminder interval.
+
+Do not send a reminder for an event that is already past.
+
+### Reminder content
+
+Where supported, show:
+
+- Current plan.
+- Billing interval.
+- Expiry date.
+- Next renewal date.
+- Renewal amount.
+- Currency.
+- Auto-renew status.
+- Renewal action.
+
+### Notification channels
+
+Use the channels actually implemented in GeFlow AI, such as:
+
+- In-app notification.
+- Existing alarm/notification bell where appropriate.
+- Email, if a configured email service exists.
+- Other already-supported communication channels.
+
+Do not claim that an email or push notification was sent unless the delivery system confirms it.
+
+### Duplicate reminder protection
+
+Each reminder type must be sent only once for its corresponding subscription billing period.
+
+A scheduler retry must not send duplicate reminders.
+
+If a subscription is renewed, cancel all pending reminders for the old billing period.
+
+---
+
+# 10. RENEWAL CHECKOUT & USER INTERFACE
+
+The application must provide a clear and reliable renewal experience.
+
+Inspect the existing Subscription/Pricing pages, billing settings and checkout components.
+
+Reuse the existing UI patterns.
+
+Do not create a completely separate checkout system.
+
+### 10.1 Active subscription
+
+For active Monthly and Yearly users, display:
+
+- Current plan.
+- Billing interval.
+- Subscription status.
+- Start date.
+- Expiry date.
+- Next renewal date.
+- Renewal settings.
+- Available renewal action, where applicable.
+
+### 10.2 Upcoming expiry
+
+When a subscription approaches expiry:
+
+- Display an appropriate renewal notice.
+- Show the renewal deadline.
+- Show the correct plan and amount.
+- Provide a functional Renew Now action.
+- Do not change the user's active entitlements simply because a reminder appears.
+
+### 10.3 Renewal popup
+
+When the user selects Renew Now, open the existing checkout interface or a properly integrated renewal checkout modal.
+
+The renewal interface must display:
+
+- Current plan.
+- Selected renewal plan.
+- Billing interval.
+- Renewal amount.
+- Applicable discount, if eligible.
+- Tax, where applicable.
+- Final payable amount.
+- Payment method.
+- Payment confirmation action.
+
+The popup must use the same secure backend checkout creation and payment verification architecture as new subscriptions.
+
+Do not simulate successful renewal.
+
+### 10.4 Expired subscription
+
+If the subscription has expired:
+
+- Show the actual Free plan as the current active entitlement.
+- Preserve historical subscription information.
+- Clearly indicate that the previous paid plan has expired.
+- Show the previous plan and expiry date.
+- Provide Renew or Choose Plan actions.
+- Allow the user to purchase an eligible plan through the secure checkout.
+
+The user must not need to contact support simply to renew an expired subscription.
+
+### 10.5 Renewal without a popup
+
+If the user has an explicitly authorized auto-renew arrangement and a supported payment method, the backend may renew automatically according to the provider's rules.
+
+In this case:
+
+- Do not require the user to open a renewal popup for every cycle.
+- Notify the user of the successful renewal.
+- Update the billing period only after verified payment.
+
+If auto-renew is disabled, unavailable or not authorized, the user must receive a clear manual renewal action.
+
+---
+
+# 11. AUTOMATIC RENEWAL & PAYMENT CONSENT
+
+Automatic renewal and automatic charging must be implemented carefully.
+
+Do not charge users without valid recurring payment consent.
+
+### Auto-renew eligibility
+
+Before attempting automatic renewal, verify:
+
+1. The user explicitly enabled auto-renew or accepted an applicable recurring billing agreement.
+2. The consent is recorded.
+3. The payment provider supports the required recurring payment mechanism.
+4. The payment method reference is valid.
+5. The subscription is eligible for renewal.
+6. The renewal amount and billing interval match the accepted terms.
+7. The provider's applicable authentication requirements are satisfied.
+
+Do not treat a previous one-time card payment as automatic renewal consent.
+
+Do not assume that merely storing a payment method authorizes future charging.
+
+### Auto-renew settings
+
+Where supported, provide the user with a clear setting to:
+
+- Enable auto-renew.
+- Disable auto-renew.
+- View next renewal date.
+- View renewal amount.
+- View current payment method reference or provider-supported payment method description.
+
+If auto-renew is not supported by the existing payment provider, implement manual renewal reminders and checkout instead.
+
+### Automatic renewal process
+
+For an eligible subscription:
+
+1. Identify the upcoming billing period.
+2. Verify recurring payment consent.
+3. Validate the subscription and payment method.
+4. Create a unique renewal transaction.
+5. Request payment using the provider's supported recurring billing method.
+6. Verify the result through trusted provider communication.
+7. Update the subscription only after verified success.
+8. Record the renewal transaction.
+9. Notify the user.
+
+Do not update the next expiry date merely because a payment request was submitted.
+
+### Payment authentication
+
+If the payment provider requires additional customer authentication:
+
+- Mark the renewal as requiring customer action.
+- Notify the user.
+- Provide a secure continuation or checkout link.
+- Do not activate the next billing period before payment verification.
+
+---
+
+# 12. PAYMENT FAILURE & GRACE-PERIOD HANDLING
+
+Inspect existing business policies before introducing a grace period.
+
+Do not silently invent a grace-period duration.
+
+If the existing application has no defined grace-period policy, report the missing decision and request approval before activating any new grace-period entitlement.
+
+### Payment failure scenarios
+
+Handle:
+
+- Insufficient funds.
+- Expired card.
+- Declined transaction.
+- Invalid payment method.
+- Provider timeout.
+- Network failure.
+- Additional authentication required.
+- Payment pending.
+- Provider unavailable.
+
+### Required behavior
+
+When an automatic renewal payment fails:
+
+1. Record the failed attempt.
+2. Preserve the existing transaction history.
+3. Do not mark the renewal successful.
+4. Do not extend the paid period.
+5. Notify the user.
+6. Provide a secure manual renewal action.
+7. Apply only the approved grace-period policy.
+8. Retry only when permitted by the payment provider and configured policy.
+
+Do not repeatedly charge a payment method without respecting provider rules and user consent.
+
+### Grace-period behavior
+
+If an approved grace period exists:
+
+- Track its start and end.
+- Show the correct subscription status.
+- Follow the approved feature-access rules.
+- Notify the user before grace-period expiry.
+- Do not extend the paid period as if a successful payment occurred.
+
+If no approved grace-period policy exists, use the existing expiry behavior and request clarification rather than inventing a new entitlement policy.
+
+---
+
+# 13. AUTOMATIC DOWNGRADE TO FREE PLAN
+
+This is a mandatory core feature.
+
+When a Monthly or Yearly subscription expires without a successful renewal, the backend must automatically transition the user's active entitlement to the existing Free plan.
+
+### Required downgrade workflow
+
+1. Detect the expired subscription.
+2. Verify the latest payment and renewal status.
+3. Confirm no valid renewal is pending or successfully completed.
+4. Confirm no approved grace-period exception applies.
+5. Mark the previous subscription as expired.
+6. Update the user's active plan entitlement to Free.
+7. Remove access to expired paid features.
+8. Apply existing Free plan limits.
+9. Preserve all historical subscription and payment records.
+10. Record the downgrade event.
+11. Notify the user.
+12. Provide a functional renewal/purchase action.
+
+### Critical rules
+
+- Downgrade must be backend-controlled.
+- Do not depend on the user opening the dashboard.
+- Do not depend on a frontend timer.
+- Do not delete user data.
+- Do not delete business records.
+- Do not delete subscription history.
+- Do not overwrite payment history.
+- Do not downgrade Lifetime subscriptions.
+- Do not downgrade a subscription that has already been successfully renewed.
+- Do not downgrade while a verified renewal payment has legitimately extended the subscription period.
+
+### Premium entitlement revocation
+
+Inspect every existing paid feature authorization path.
+
+Ensure that an expired user cannot continue accessing paid features by:
+
+- Refreshing the browser.
+- Using an old session.
+- Calling a direct API endpoint.
+- Changing frontend plan state.
+- Reusing an old checkout response.
+- Modifying browser storage.
+- Manipulating user metadata.
+
+The backend must verify current entitlements.
+
+Frontend visibility checks are not sufficient.
+
+### Existing business data
+
+Downgrading must preserve data.
+
+If the Free plan has lower limits than the user's previous plan:
+
+- Apply existing Free plan restrictions.
+- Prevent prohibited new usage where required.
+- Preserve existing records.
+- Do not automatically delete data exceeding Free plan limits.
+- Follow existing policies for read access and data retention.
+
+---
+
+# 14. SUCCESSFUL RENEWAL & SUBSCRIPTION RESTORATION
+
+After a verified successful renewal:
+
+1. Verify the payment with the provider.
+2. Confirm the correct user and subscription.
+3. Confirm the correct plan and billing interval.
+4. Confirm the correct amount and currency.
+5. Process the payment idempotently.
+6. Extend or create the correct subscription period.
+7. Activate the correct paid entitlements.
+8. Update the next renewal date.
+9. Reset appropriate renewal failure counters.
+10. Cancel outdated pending expiry reminders.
+11. Record the successful renewal.
+12. Notify the user.
+
+### Expired user renewing again
+
+If a user has already been downgraded to Free and later purchases the same or another paid plan:
+
+- Create or update the subscription according to the existing subscription model.
+- Do not reactivate expired access before verified payment.
+- Activate the new entitlement after payment verification.
+- Preserve the old subscription history.
+- Prevent duplicate active subscriptions unless explicitly supported by existing business rules.
+
+---
+
+# 15. CANCELLATION & AUTO-RENEW CONTROL
+
+Inspect the existing cancellation workflow.
+
+Where supported, allow users to cancel future automatic renewal.
+
+Cancellation must not automatically mean that an already-paid period is immediately revoked.
+
+Follow the existing cancellation policy.
+
+Distinguish between:
+
+- Auto-renew disabled.
+- Cancellation requested.
+- Cancellation scheduled.
+- Subscription active until period end.
+- Subscription expired.
+- Payment refunded.
+- Subscription terminated.
+
+For a user who disables auto-renew:
+
+- Do not initiate another recurring charge.
+- Preserve access until the existing paid period ends, unless another valid policy applies.
+- Show the actual expiry date.
+- Provide manual renewal options.
+
+Record cancellation events accurately.
+
+---
+
+# 16. REFERRAL DISCOUNT & RENEWAL INTEGRATION
+
+Inspect how the existing referral system interacts with subscription purchases and renewals.
+
+Do not automatically apply a new-customer referral discount to every recurring renewal.
+
+Preserve the existing referral eligibility rules.
+
+Verify:
+
+- Whether the current referral policy applies to renewals.
+- Whether the original referral discount is limited to the first eligible purchase.
+- Whether renewal pricing uses the configured standard plan price.
+- Whether any explicitly configured recurring discount applies.
+- Whether commission generation is triggered only by eligible verified payments.
+- Whether duplicate webhook events can create duplicate commissions.
+
+Do not change referral commission rates or attribution rules as part of this task.
+
+If renewal discount eligibility is not defined, do not invent a policy. Report it separately.
+
+---
+
+# 17. SUBSCRIPTION HISTORY & BILLING RECORDS
+
+The user must be able to understand their subscription history.
+
+Reuse the existing Billing, Subscription or Payment History pages.
+
+Where the existing interface supports it, display:
+
+- Plan purchased.
+- Billing interval.
+- Purchase date.
+- Subscription start date.
+- Subscription expiry date.
+- Renewal date.
+- Payment amount.
+- Currency.
+- Payment status.
+- Transaction reference.
+- Renewal attempt status.
+- Cancellation status.
+
+Possible statuses:
+
+- Active.
+- Pending.
+- Renewal Due.
+- Renewal Processing.
+- Payment Failed.
+- Past Due.
+- Grace Period, if approved.
+- Expired.
+- Cancelled.
+- Lifetime.
+
+Use the existing status conventions wherever possible.
+
+Do not create fake payment records or renewal history.
+
+---
+
+# 18. ADMIN SUBSCRIPTION MONITORING
+
+Inspect the existing Admin Panel.
+
+If subscription monitoring already exists, extend it only as required.
+
+Where supported, administrators should be able to view:
+
+### Subscription overview
+
+- Active Monthly subscriptions.
+- Active Yearly subscriptions.
+- Active Lifetime subscriptions.
+- Expiring subscriptions.
+- Expired subscriptions.
+- Renewal attempts.
+- Failed renewal payments.
+- Users downgraded to Free.
+- Subscriptions awaiting customer action.
+
+All figures must come from actual database records.
+
+### Subscription details
+
+Allow authorized admins to inspect:
+
+- User.
+- Current plan.
+- Billing interval.
+- Subscription status.
+- Start date.
+- Expiry date.
+- Next renewal date.
+- Auto-renew status.
+- Payment history.
+- Renewal attempts.
+- Failure reasons.
+- Relevant lifecycle events.
+
+### Administrative actions
+
+Only where supported and authorized:
+
+- Review subscription.
+- Review failed renewal.
+- View payment history.
+- Correct an erroneous subscription state.
+- Grant complimentary entitlement through an explicitly authorized workflow.
+
+All sensitive administrative actions must be audited.
+
+Do not allow admins to mark an unverified payment as successful through an ordinary status dropdown.
+
+Do not introduce a large new admin redesign for this task.
+
+---
+
+# 19. NOTIFICATION & RENEWAL EVENT ARCHITECTURE
+
+Reuse the existing notification system.
+
+Required event categories:
+
+- Subscription expiring soon.
+- Renewal reminder.
+- Renewal checkout required.
+- Automatic renewal processing.
+- Renewal successful.
+- Renewal failed.
+- Payment requires customer action.
+- Subscription expired.
+- Downgraded to Free.
+- Subscription reactivated after payment.
+- Auto-renew disabled.
+- Cancellation scheduled.
+
+Each event should have:
+
+- Unique event identity.
+- User/organization ownership.
+- Subscription reference.
+- Event type.
+- Creation timestamp.
+- Delivery status.
+- Relevant safe metadata.
+
+Prevent duplicate event creation and notification delivery.
+
+Do not expose payment credentials or sensitive provider payloads in notifications.
+
+---
+
+# 20. AUTOMATION FAILURE HANDLING
+
+A fully automated lifecycle must also handle failures safely.
+
+Inspect and implement appropriate failure recovery.
+
+### Scheduler failures
+
+- Record failed job executions.
+- Retry recoverable jobs.
+- Avoid duplicate processing.
+- Identify subscriptions missed during scheduler downtime.
+- Process overdue subscriptions safely when the scheduler resumes.
+
+### Payment provider failures
+
+- Record provider errors.
+- Do not activate paid entitlements prematurely.
+- Provide a customer-action route when needed.
+- Retry only according to supported provider rules.
+
+### Database failures
+
+- Use existing transactions and consistency controls.
+- Avoid partial entitlement updates.
+- Avoid duplicate subscription records.
+- Ensure retry safety.
+
+### Notification failures
+
+- Keep the lifecycle state correct even if a notification cannot be delivered.
+- Retry notifications safely.
+- Do not mark a notification delivered without evidence.
+
+### Recovery
+
+The lifecycle service must be able to identify:
+
+- Expired subscriptions not yet processed.
+- Successful payments whose entitlement update needs recovery.
+- Failed jobs.
+- Pending renewals.
+- Stale payment states.
+- Missed reminder events.
+
+Implement recovery using the existing backend architecture.
+
+Do not rely on manual database editing as the normal recovery mechanism.
+
+---
+
+# 21. SECURITY & AUTHORIZATION
+
+Subscription renewal is a financial workflow.
+
+Enforce server-side security at every stage.
+
+Verify:
+
+1. User identity.
+2. Subscription ownership.
+3. Organization ownership, where applicable.
+4. Selected plan validity.
+5. Checkout ownership.
+6. Payment provider verification.
+7. Transaction amount.
+8. Currency.
+9. Payment status.
+10. Webhook authenticity.
+11. Event idempotency.
+12. Entitlement authorization.
+13. Admin privileges.
+
+Protect against:
+
+- Direct API plan changes.
+- Fake payment success.
+- Replayed webhook events.
+- Duplicate renewal charges.
+- Unauthorized auto-renew activation.
+- Payment reference manipulation.
+- Cross-user payment references.
+- Cross-tenant subscription access.
+- Browser storage manipulation.
+- Expired-session access.
+- Race conditions during expiry and renewal.
+- Duplicate scheduled job execution.
+
+Never store raw card details or CVV.
+
+Never grant Lifetime access through a Monthly or Yearly renewal event.
+
+---
+
+# 22. AUTOMATED TESTING
+
+Use the existing testing framework.
+
+Create or extend automated tests covering the entire subscription lifecycle.
+
+### Test Group A — Monthly Subscription
+
+1. New Monthly subscription.
+2. Verified payment activation.
+3. Correct expiry date.
+4. Seven-day reminder.
+5. Three-day reminder.
+6. One-day reminder.
+7. Renewal checkout.
+8. Successful renewal.
+9. Failed renewal.
+10. Payment pending.
+11. Expiry detection.
+12. Automatic downgrade to Free.
+13. Paid entitlement revocation.
+14. Manual renewal after expiry.
+
+### Test Group B — Yearly Subscription
+
+Repeat the equivalent lifecycle tests for Yearly subscriptions.
+
+Include calendar-year calculations and leap-year edge cases.
+
+### Test Group C — Lifetime Subscription
+
+Verify:
+
+- Successful purchase.
+- Permanent entitlement.
+- No normal expiry processing.
+- No recurring renewal reminders.
+- No automatic downgrade.
+- No accidental expiration through Monthly/Yearly scheduler logic.
+
+### Test Group D — Auto-Renew
+
+Test:
+
+- Explicit consent.
+- Consent not provided.
+- Auto-renew enabled.
+- Auto-renew disabled.
+- Supported payment method.
+- Invalid payment method.
+- Successful recurring payment.
+- Failed recurring payment.
+- Additional customer authentication.
+- Cancellation of future renewal.
+
+### Test Group E — Payment Security
+
+Test:
+
+- Fake success redirect.
+- Direct API entitlement update.
+- Modified plan ID.
+- Modified amount.
+- Wrong currency.
+- Duplicate webhook.
+- Invalid webhook signature.
+- Wrong customer reference.
+- Payment pending.
+- Payment failed.
+- Payment cancelled.
+- Refund or chargeback handling according to existing policy.
+
+### Test Group F — Scheduler
+
+Test:
+
+- Normal execution.
+- Duplicate execution.
+- Overlapping execution.
+- Scheduler downtime.
+- Recovery after downtime.
+- Missed reminders.
+- Expired subscription processing.
+- Retry after transient failure.
+- Multiple subscriptions for different users.
+
+### Test Group G — Data Integrity
+
+Verify:
+
+- Subscription history.
+- Payment history.
+- Entitlement consistency.
+- Correct Free plan fallback.
+- Correct active subscription.
+- No duplicate renewals.
+- No duplicate payments.
+- No duplicate reminders.
+- No Lifetime expiration.
+
+### Test Group H — Access Control
+
+Verify that expired users cannot access paid APIs or features through direct requests, old sessions or manipulated frontend state.
+
+Use synthetic accounts and a payment provider's sandbox environment.
+
+Never run destructive payment or expiry tests against production users.
+
+---
+
+# 23. IMPORTANT EDGE CASES
+
+Test all of the following:
+
+### Case 1 — User renews before expiry
+
+Expected:
+
+- Current paid access remains active.
+- Successful renewal extends the appropriate period according to existing billing rules.
+- No duplicate subscription is created.
+
+### Case 2 — User renews on expiry date
+
+Expected:
+
+- No race condition between expiry processing and payment verification.
+- Access remains governed by verified subscription state.
+
+### Case 3 — User renews after expiry
+
+Expected:
+
+- User remains on Free until successful payment verification.
+- New paid entitlement activates after payment confirmation.
+
+### Case 4 — Payment succeeds but webhook is delayed
+
+Expected:
+
+- The system must not falsely mark a verified payment as failed solely because the webhook is delayed.
+- Use the existing trusted provider verification/reconciliation mechanism.
+- Entitlement changes only after reliable verification.
+
+### Case 5 — Payment fails during renewal
+
+Expected:
+
+- No new paid period.
+- Failure is recorded.
+- User is notified.
+- Approved grace-period rules are followed, if present.
+
+### Case 6 — Subscription expires during scheduler downtime
+
+Expected:
+
+- The next successful scheduler run identifies the overdue subscription.
+- Correct expiry and downgrade processing occurs.
+- No duplicate events are created.
+
+### Case 7 — Lifetime user
+
+Expected:
+
+- No normal expiry or renewal processing.
+
+### Case 8 — User switches plan during an active period
+
+Expected:
+
+- Existing secure upgrade/downgrade rules are followed.
+- No plan changes occur without required payment or authorization.
+
+### Case 9 — User disables auto-renew
+
+Expected:
+
+- No future recurring charge.
+- Existing paid access remains governed by the paid period and existing cancellation policy.
+
+### Case 10 — User changes payment method
+
+Expected:
+
+- The new payment method is validated through the existing provider flow.
+- Future renewals use only an authorized supported payment reference.
+
+### Case 11 — Duplicate renewal event
+
+Expected:
+
+- One verified renewal transaction.
+- One subscription period extension.
+- One entitlement update.
+
+### Case 12 — Concurrent renewal and expiry processing
+
+Expected:
+
+- Only one valid lifecycle transition.
+- No accidental downgrade after a successful renewal.
+- No duplicate payment or entitlement assignment.
+
+---
+
+# 24. BUILD, RUNTIME & REGRESSION VALIDATION
+
+After implementation:
+
+- Run the existing build.
+- Run type checking.
+- Run linting where configured.
+- Run subscription unit tests.
+- Run payment integration tests.
+- Run scheduler tests.
+- Run webhook tests.
+- Run authorization tests.
+- Run relevant frontend tests.
+- Verify database migrations.
+- Verify notification delivery.
+- Verify admin subscription monitoring.
+
+Respect the project's actual module system.
+
+Do not blindly replace CommonJS imports or modify unrelated configuration.
+
+Do not introduce unnecessary dependencies.
+
+Stop and investigate the root cause of any build or runtime failure.
+
+Verify that existing:
+
+- New subscription purchases.
+- Plan upgrades.
+- Plan downgrades.
+- Referral discounts.
+- Payment history.
+- Premium feature authorization.
+- Admin subscription operations.
+
+continue working correctly.
+
+---
+
+# 25. REQUIRED DELIVERABLES
+
+Provide a complete implementation report.
+
+### A. Root Cause Analysis
+
+Explain why:
+
+- Monthly subscriptions were not expiring.
+- Yearly subscriptions were not expiring.
+- Users were not downgraded to Free.
+- Renewal reminders were not appearing.
+- Renewal checkout was not available.
+- Paid access could continue after expiry.
+
+Only report verified causes.
+
+### B. Architecture Changes
+
+Document:
+
+- Existing lifecycle architecture.
+- Changes to subscription services.
+- Scheduler implementation.
+- Payment renewal integration.
+- Notification integration.
+- Entitlement enforcement.
+- Database migrations.
+- Admin monitoring changes.
+
+### C. Subscription Lifecycle Test Report
+
+Provide separate results for:
+
+- Monthly.
+- Yearly.
+- Lifetime.
+- Auto-renew.
+- Manual renewal.
+- Expiry.
+- Free plan downgrade.
+- Payment failure.
+- Recovery.
+- Notification delivery.
+
+### D. Security Report
+
+Confirm:
+
+- No frontend-only entitlement activation.
+- No unverified payment activation.
+- No unauthorized recurring charges.
+- No duplicate renewal processing.
+- No unauthorized Lifetime access.
+- Expired paid entitlements are revoked correctly.
+
+### E. Operational Report
+
+Document:
+
+- Scheduler execution frequency.
+- Scheduler failure monitoring.
+- Retry strategy.
+- Recovery process.
+- Notification delivery mechanism.
+- Outstanding infrastructure dependencies.
+
+### F. Final Status
+
+Use one:
+
+**PASSED:** Monthly, Yearly and Lifetime lifecycle rules are correctly implemented, all applicable tests pass, payment verification is secure, and expiry/renewal automation is verified.
+
+**PASSED WITH LIMITATIONS:** Core lifecycle works, but documented limitations remain.
+
+**FAILED:** Critical renewal, expiry, payment or entitlement defects remain.
+
+**BLOCKED:** Required payment, scheduling or infrastructure integration is unavailable.
+
+**PARTIALLY COMPLETED:** Some lifecycle features remain unimplemented or unverified.
+
+Do not claim full automation if the scheduler, payment provider, notification delivery or entitlement checks are not actually operational.
+
+---
+
+# 26. COMPLETION CRITERIA
+
+This task is complete only when:
+
+1. Monthly subscriptions have reliable expiry tracking.
+2. Yearly subscriptions have reliable expiry tracking.
+3. Lifetime subscriptions are excluded from normal expiry.
+4. Backend scheduler processes subscriptions without user login.
+5. Renewal reminders are delivered according to the approved schedule.
+6. Eligible auto-renew subscriptions are processed securely.
+7. Manual renewal checkout works for users without authorized auto-renew.
+8. Payment failures are handled correctly.
+9. Expired subscriptions automatically transition to Free.
+10. Expired paid entitlements are revoked server-side.
+11. Successful renewals restore or extend paid entitlements correctly.
+12. Subscription and payment history is preserved.
+13. Duplicate payments and duplicate renewal processing are prevented.
+14. Scheduler downtime and recovery are tested.
+15. Cross-user and cross-tenant subscription isolation remains secure.
+16. Relevant regression tests pass.
+17. Final implementation report is delivered.
+
+---
+
+# 27. FINAL EXECUTION INSTRUCTIONS
+
+- Start with complete subscription architecture inspection.
+- Identify the exact root cause before editing.
+- Create an explicit target allowlist.
+- Fix the lifecycle using the existing architecture.
+- Use backend-controlled scheduling.
+- Use trusted payment verification.
+- Respect explicit recurring payment consent.
+- Never charge a user without valid authorization.
+- Never grant paid access before verified payment.
+- Automatically downgrade expired Monthly and Yearly subscriptions to Free.
+- Never expire Lifetime subscriptions through the normal expiry scheduler.
+- Preserve existing business data and subscription history.
+- Use synthetic users and payment-provider sandbox testing.
+- Do not deploy to production.
+- Stop if an unapproved shared dependency must change.
+- Report actual test results.
+- Complete only this subscription lifecycle task.
+
+**Do not automatically start another roadmap step or unrelated feature.**
+
+# FINAL SUCCESS CONDITION
+
+GeFlow AI must manage subscriptions reliably without depending on users manually contacting support or administrators manually changing plans.
+
+A Monthly or Yearly subscription must remain paid only for its valid paid period or another explicitly authorized entitlement period.
+
+Before expiry, the user must receive appropriate renewal information.
+
+When authorized automatic renewal is available, the backend must process it securely.
+
+When automatic renewal is unavailable or disabled, the user must have a clear manual renewal checkout.
+
+When the paid period ends without successful renewal, the system must automatically move the user to Free and revoke expired paid entitlements.
+
+Lifetime subscriptions must remain unaffected by normal recurring expiry processing.
+
+The entire lifecycle must work reliably even when the user is offline and never opens the dashboard.

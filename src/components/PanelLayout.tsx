@@ -15,7 +15,6 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
 import AnnouncementBar from "@/components/AnnouncementBar";
 import AIAssistant from "@/components/ai/AIAssistant";
 import { usePlatformSettings } from "@/components/PlatformSettingsProvider";
@@ -28,6 +27,13 @@ import {
   playAlarmSound,
   syncStockAlertSettingsFromServer,
 } from "@/lib/stockAlertService";
+import type { StaffRole } from "@/hooks/useStaffRole";
+import { useMobileNavConfig } from "@/components/navigation/useMobileNavConfig";
+import MobileBottomOrTopNav from "@/components/navigation/MobileBottomOrTopNav";
+import MobileMainMenuDrawer from "@/components/navigation/MobileMainMenuDrawer";
+import QuickAddSheet from "@/components/navigation/QuickAddSheet";
+import MobileScannerModal from "@/components/navigation/MobileScannerModal";
+import MobileSearchDialog from "@/components/navigation/MobileSearchDialog";
 
 export interface NavChild { label: string; to: string; }
 export interface NavItem { label: string; to: string; icon: LucideIcon; children?: NavChild[]; }
@@ -59,6 +65,10 @@ interface Props {
   initial: string;
   isAdmin?: boolean;
   lockedPaths?: string[];
+  staffRole?: StaffRole;
+  categoryModules?: string[] | null;
+  activeBusinessCategory?: string | null;
+  isFeatureEnabled?: (code?: string | null) => boolean;
 }
 
 const routeModuleMap: Record<string, () => Promise<any>> = {
@@ -99,6 +109,7 @@ const routeModuleMap: Record<string, () => Promise<any>> = {
   "/admin/analytics": () => import("@/pages/admin/AdminAnalytics"),
   "/admin/support": () => import("@/pages/admin/AdminSupport"),
   "/admin/settings": () => import("@/pages/admin/AdminSettings"),
+  "/admin/settings/mobile-navigation": () => import("@/pages/admin/AdminMobileNavigation"),
   "/admin/profile": () => import("@/pages/admin/AdminProfile"),
 };
 
@@ -340,7 +351,7 @@ const NavList = ({
   );
 };
 
-const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityRole, identityBadgeClass = "bg-primary/10 text-primary", initial, isAdmin = false, lockedPaths = [] }: Props) => {
+const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityRole, identityBadgeClass = "bg-primary/10 text-primary", initial, isAdmin = false, lockedPaths = [], staffRole = "owner", categoryModules = null, activeBusinessCategory = null, isFeatureEnabled }: Props) => {
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -356,10 +367,15 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
 
   // Automatically treat any /admin route as an admin view
   const isPathAdmin = Boolean(isAdmin) || location.pathname.startsWith("/admin");
+  const mobileScope = isPathAdmin ? "admin" : "user";
+  const { config: mobileNavConfig } = useMobileNavConfig(mobileScope);
   const dashboardLink = isPathAdmin ? "/admin" : "/dashboard";
   const isLocked = (to: string) => lockedPaths.some((p) => to === p || to.startsWith(p + "/"));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -394,8 +410,25 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
     return () => window.removeEventListener("geflow:open-ai-assistant", handleOpenAi);
   }, []);
 
-  // Close the mobile drawer whenever the route changes.
-  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+  // Close mobile overlays whenever the route changes.
+  useEffect(() => {
+    setMobileOpen(false);
+    setMobileSearchOpen(false);
+    setQuickAddOpen(false);
+    setScannerOpen(false);
+  }, [location.pathname]);
+
+  const handleMobileActionTrigger = useCallback((actionId: string) => {
+    if (actionId === "quick_add" || actionId === "admin_quick_actions") {
+      setQuickAddOpen(true);
+    } else if (actionId === "open_scan") {
+      setScannerOpen(true);
+    } else if (actionId === "open_menu") {
+      setMobileOpen(true);
+    } else if (actionId === "open_ai_assistant") {
+      setAiOpen(true);
+    }
+  }, []);
 
   // Auto-open groups containing the active route with memoized keys to prevent re-render flickers
   const navKey = useMemo(() => navItems.map((n) => `${n.to}:${n.label}`).join("|"), [navItems]);
@@ -943,46 +976,34 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
         {!collapsed && <IdentityFooter />}
       </aside>
 
-      {/* Mobile / tablet drawer */}
-      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 p-0 flex flex-col md:hidden">
-          <div className="flex items-center p-4 border-b border-border h-16 flex-shrink-0">
-            <BrandLogo />
-          </div>
-          <WorkspaceSwitcher />
-          <nav className="flex-1 p-3 overflow-y-auto min-h-0">
-            <p className="text-[10px] font-bold tracking-widest text-muted-foreground px-3 mb-3 mt-1">{sidebarLabel}</p>
-            <NavList
-              navItems={navItems}
-              pathname={location.pathname}
-              openGroups={openGroups}
-              onToggleGroup={handleToggleGroup}
-              isLocked={isLocked}
-              mini={false}
-            />
-          </nav>
-          <IdentityFooter />
-        </SheetContent>
-      </Sheet>
+      {/* Mobile / tablet grouped drawer (< md only) */}
+      <MobileMainMenuDrawer
+        open={mobileOpen}
+        onOpenChange={setMobileOpen}
+        isPathAdmin={isPathAdmin}
+        navItems={navItems}
+        pathname={location.pathname}
+        openGroups={openGroups}
+        onToggleGroup={handleToggleGroup}
+        isLocked={isLocked}
+        brandLogo={<BrandLogo />}
+        workspaceSwitcher={<WorkspaceSwitcher />}
+        identityFooter={<IdentityFooter />}
+        onPrefetch={prefetchRoute}
+        onOpenAi={!isPathAdmin ? () => setAiOpen(true) : undefined}
+      />
 
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 h-screen">
         <AnnouncementBar audience={isPathAdmin ? "admins" : "users"} position="top" />
-        <header className="h-16 border-b border-border bg-background flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-4 md:px-6 flex-shrink-0">
-          {/* Mobile hamburger & brand logo */}
-          <div className="flex items-center gap-1.5 sm:gap-2 md:hidden min-w-0 shrink-0">
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl hover:bg-muted flex items-center justify-center transition-colors shrink-0"
-              aria-label="Open menu"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <Link to={dashboardLink} className="flex items-center gap-1.5 min-w-0 shrink-0">
+        <header className="h-14 md:h-16 pt-[env(safe-area-inset-top)] md:pt-0 border-b border-border bg-background flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-4 md:px-6 flex-shrink-0">
+          {/* Compact mobile brand logo (left side) */}
+          <div className="flex items-center gap-2 md:hidden min-w-0 shrink-0">
+            <Link to={dashboardLink} className="flex items-center gap-1.5 min-w-0 shrink-0" aria-label={settings?.app_name ?? "GeFlow Home"}>
               <img
                 src={settings?.logo_url || "/logo.png"}
                 alt={settings?.app_name ?? "GeFlow"}
-                className="h-6 sm:h-7 max-w-[85px] xs:max-w-[110px] object-contain shrink-0"
+                className="h-7 max-w-[115px] object-contain shrink-0"
                 onError={(e) => {
                   const target = e.currentTarget as HTMLElement;
                   target.style.display = "none";
@@ -1078,15 +1099,25 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
             )}
           </div>
           <div className="flex items-center gap-1 sm:gap-1.5 ml-auto shrink-0 pl-1">
+            {/* Mobile search trigger (< md only, opens existing search index) */}
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen(true)}
+              className="md:hidden h-10 w-10 rounded-xl hover:bg-muted flex items-center justify-center transition-colors text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+              aria-label="Search workspace"
+              title="Search"
+            >
+              <Search className="h-4 w-4" />
+            </button>
             {!isPathAdmin && (
               <button
                 onClick={() => setAiOpen(true)}
-                className="cta-btn h-9 sm:h-10 px-2 sm:pl-2.5 sm:pr-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white flex items-center justify-center gap-1.5 text-xs font-extrabold shadow-md shadow-violet-500/25 hover:shadow-lg hover:shadow-sky-500/30 shrink-0 cursor-pointer"
+                className="cta-btn h-9 w-9 md:h-10 md:w-auto md:pl-2.5 md:pr-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white flex items-center justify-center gap-1.5 text-xs font-extrabold shadow-md shadow-violet-500/25 hover:shadow-lg hover:shadow-sky-500/30 shrink-0 cursor-pointer"
                 aria-label="Open Maryam AI"
                 title="Maryam AI Copilot"
               >
                 <Sparkles className="h-4 w-4 shrink-0" />
-                <span className="hidden sm:inline">Maryam AI</span>
+                <span className="hidden md:inline">Maryam AI</span>
               </button>
             )}
             <button
@@ -1101,7 +1132,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                 }
                 window.dispatchEvent(new CustomEvent("geflow:theme-changed", { detail: { theme: next } }));
               }}
-              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl hover:bg-muted flex items-center justify-center transition-all hover:scale-105 shrink-0"
+              className="hidden md:flex h-10 w-10 rounded-xl hover:bg-muted items-center justify-center transition-all hover:scale-105 shrink-0"
               aria-label="Toggle theme"
             >
               {mounted && (isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-foreground" />)}
@@ -1322,10 +1353,10 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
               <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
             </button>
 
-            {/* Logout button: hidden on small mobile (<sm), accessible via avatar dropdown & sidebar drawer */}
+            {/* Logout button: hidden on mobile (<md), accessible via avatar dropdown & sidebar drawer */}
             <button
               onClick={handleLogout}
-              className="hidden sm:flex h-9 w-9 sm:h-10 sm:w-10 rounded-xl hover:bg-muted border border-transparent hover:border-border/60 items-center justify-center transition-colors text-muted-foreground hover:text-foreground shrink-0"
+              className="hidden md:flex h-10 w-10 rounded-xl hover:bg-muted border border-transparent hover:border-border/60 items-center justify-center transition-colors text-muted-foreground hover:text-foreground shrink-0"
               aria-label="Logout"
               title="Logout"
             >
@@ -1354,6 +1385,23 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                 <DropdownMenuItem onClick={() => navigate(supportPath)}>
                   <LifeBuoy className="h-4 w-4 mr-2" /> Support
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    const next = isDark ? "light" : "dark";
+                    setTheme(next);
+                    localStorage.setItem("theme", next);
+                    localStorage.setItem("geflow_theme", next);
+                    if (typeof document !== "undefined") {
+                      document.documentElement.classList.toggle("dark", next === "dark");
+                      document.documentElement.classList.toggle("light", next === "light");
+                    }
+                    window.dispatchEvent(new CustomEvent("geflow:theme-changed", { detail: { theme: next } }));
+                  }}
+                  className="md:hidden"
+                >
+                  {isDark ? <Sun className="h-4 w-4 mr-2 text-amber-400" /> : <Moon className="h-4 w-4 mr-2" />}
+                  {isDark ? "Light Theme" : "Dark Theme"}
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleRefresh} className="md:hidden">
                   <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? "animate-spin" : ""}`} /> Refresh Workspace
                 </DropdownMenuItem>
@@ -1363,11 +1411,82 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {/* Mobile main menu trigger (< md only) */}
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="md:hidden h-10 w-10 rounded-xl hover:bg-muted flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+              aria-label="Open menu"
+              title="Menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 md:p-8 min-w-0 w-full">{children}</main>
+        <MobileBottomOrTopNav
+          scope={mobileScope}
+          config={mobileNavConfig}
+          position="top"
+          pathname={location.pathname}
+          staffRole={staffRole}
+          lockedPaths={lockedPaths}
+          categoryModules={categoryModules}
+          activeBusinessCategory={activeBusinessCategory}
+          isFeatureEnabled={isFeatureEnabled}
+          onTriggerAction={handleMobileActionTrigger}
+          onPrefetch={prefetchRoute}
+        />
+        <main
+          className={`flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 md:p-8 min-w-0 w-full ${
+            mobileNavConfig.enabled && mobileNavConfig.navigation_position === "bottom"
+              ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-8"
+              : ""
+          }`}
+        >
+          {children}
+        </main>
+        <MobileBottomOrTopNav
+          scope={mobileScope}
+          config={mobileNavConfig}
+          position="bottom"
+          pathname={location.pathname}
+          staffRole={staffRole}
+          lockedPaths={lockedPaths}
+          categoryModules={categoryModules}
+          activeBusinessCategory={activeBusinessCategory}
+          isFeatureEnabled={isFeatureEnabled}
+          onTriggerAction={handleMobileActionTrigger}
+          onPrefetch={prefetchRoute}
+        />
         <AnnouncementBar audience={isPathAdmin ? "admins" : "users"} position="bottom" />
       </div>
+      <MobileSearchDialog
+        open={mobileSearchOpen}
+        onOpenChange={setMobileSearchOpen}
+        isPathAdmin={isPathAdmin}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchResults={searchResults}
+      />
+      <QuickAddSheet
+        open={quickAddOpen}
+        onOpenChange={setQuickAddOpen}
+        scope={mobileScope}
+        config={mobileNavConfig}
+        staffRole={staffRole}
+        lockedPaths={lockedPaths}
+        categoryModules={categoryModules}
+        activeBusinessCategory={activeBusinessCategory}
+        isFeatureEnabled={isFeatureEnabled}
+      />
+      {!isPathAdmin && (
+        <MobileScannerModal
+          open={scannerOpen}
+          onOpenChange={setScannerOpen}
+          staffRole={staffRole}
+        />
+      )}
       {!isPathAdmin && <AIAssistant open={aiOpen} onOpenChange={setAiOpen} />}
     </div>
   );

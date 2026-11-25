@@ -1,0 +1,1451 @@
+# GEFLOW AI — MOBILE-FIRST NAVIGATION SYSTEM & ADMIN MOBILE NAVIGATION MANAGEMENT
+
+**Project:** GeFlow AI  
+**Company:** Gepard Tech  
+**Tagline:** Fast. Smart. Reliable.  
+**Implementation Scope:** Existing User Panel Mobile Navigation + Existing Admin Panel Mobile Navigation + New Mobile Navigation Management Page
+
+---
+
+# 1. CLEAR GOAL
+
+Implement a professional, responsive mobile navigation experience in the existing GeFlow AI application without redesigning or changing the existing application.
+
+The objective is to maintain the existing GeFlow AI user and admin experiences while introducing dedicated navigation arrangements for mobile phones and small-screen devices.
+
+The application must continue using its existing:
+
+- Authentication system.
+- User accounts and organization structure.
+- Business management functionality.
+- Dashboard and existing pages.
+- POS and billing workflows.
+- Product and inventory management.
+- Purchase management.
+- Supplier and customer management.
+- Reports and analytics.
+- AI Assistant and all 29 business AI agents.
+- Subscription and referral systems.
+- Existing database, APIs, backend services and authorization.
+- Existing admin functionality.
+
+The implementation has two major parts:
+
+**PART A — USER PANEL MOBILE NAVIGATION**
+
+Introduce a compact mobile header, an admin-configurable navigation bar, and a contextual Quick Add action.
+
+**PART B — ADMIN PANEL MOBILE NAVIGATION**
+
+Introduce a compact mobile admin header, configurable admin navigation, and a dedicated Admin Panel page named Mobile Navigation Management.
+
+The new admin page must allow authorized administrators to configure mobile navigation without changing the existing desktop application.
+
+## CRITICAL PROJECT PRINCIPLE
+
+This is a mobile navigation enhancement, NOT an application redesign.
+
+The existing application is the source of truth. Inspect the actual application before implementing anything.
+
+Do not assume any technology stack, routes, database schema, component architecture, permissions, or existing UI structure. Discover them from the actual project.
+
+---
+
+# 2. STRICT CHANGE-ISOLATION RULE — ABSOLUTELY MANDATORY
+
+This rule has the highest priority throughout the implementation.
+
+## 2.1 Desktop design freeze
+
+The existing desktop application must remain visually and functionally unchanged.
+
+Do not modify:
+
+- Desktop header.
+- Desktop sidebar.
+- Desktop navigation.
+- Desktop dashboard layout.
+- Desktop page structure.
+- Desktop page content.
+- Desktop cards.
+- Desktop tables.
+- Desktop forms.
+- Desktop buttons.
+- Desktop spacing.
+- Desktop typography.
+- Desktop colors.
+- Desktop animations.
+- Desktop component positioning.
+- Desktop page routing.
+- Existing desktop interactions.
+
+No desktop redesign, rearrangement, replacement, or visual optimization is authorized.
+
+**Desktop regression must be treated as a release-blocking issue.**
+
+## 2.2 Existing functionality freeze
+
+Do not change, remove, replace, rename, disable, simplify, or rewrite any existing feature or business workflow.
+
+This includes:
+
+- POS billing and order creation.
+- Product creation and editing.
+- Stock management.
+- Purchase and receiving workflows.
+- Inventory calculations.
+- Unit of Measure (UoM) conversions.
+- Supplier and customer records.
+- Reports and financial calculations.
+- AI Assistant.
+- AI agent registry and runtime.
+- Referral program.
+- Subscription management.
+- Authentication and account switching.
+- Organization and branch management.
+- Admin permissions.
+- Existing notification functionality.
+
+Navigation changes must only change how users access existing features on smaller screens.
+
+All existing pages must continue using their existing components and backend workflows.
+
+## 2.3 Exact implementation allowlist
+
+Before editing any code:
+
+1. Inspect the actual application structure.
+2. Identify the existing user application shell.
+3. Identify the existing admin application shell.
+4. Identify the current responsive breakpoints.
+5. Identify existing navigation components.
+6. Identify the existing routing architecture.
+7. Identify existing role and permission systems.
+8. Identify the existing admin settings architecture.
+9. Identify existing database configuration patterns.
+10. Identify the minimum required backend and frontend files.
+
+Create an explicit internal allowlist of files and entities permitted to change.
+
+Only modify:
+
+- User Panel mobile navigation components.
+- User Panel mobile header component or responsive shell integration.
+- Admin Panel mobile navigation components.
+- Admin Panel mobile header component or responsive shell integration.
+- New Mobile Navigation Management page.
+- Directly required navigation configuration services.
+- Directly required database schema/migrations.
+- Directly required API endpoints.
+- Directly required permissions.
+- Directly related tests and documentation.
+
+Do not edit unrelated files.
+
+If a shared dependency outside the approved scope must be changed, STOP and request approval before changing it.
+
+Do not use this task as an opportunity for refactoring, code cleanup, framework migration, dependency upgrades, or unrelated improvements.
+
+## 2.4 Desktop protection
+
+Use the existing responsive architecture wherever possible.
+
+Implement mobile-specific rendering through existing responsive mechanisms, CSS media queries, or appropriately isolated responsive components.
+
+Do not change desktop styles to make the mobile implementation easier.
+
+If desktop and mobile navigation currently share a component, introduce a carefully isolated responsive presentation without altering the existing desktop behavior.
+
+Preserve existing desktop component structure and functionality.
+
+## 2.5 No production deployment
+
+Do not deploy to production, publish a release, or modify production infrastructure without explicit authorization.
+
+Use the existing safe development or staging environment.
+
+---
+
+# 3. TECH STACK & ARCHITECTURE INSPECTION
+
+Before implementation, inspect and document:
+
+- Actual frontend framework.
+- Actual backend framework.
+- Existing database.
+- Existing authentication.
+- Existing routing.
+- Existing component library.
+- Existing CSS and responsive system.
+- Existing icon library.
+- Existing admin RBAC.
+- Existing settings/configuration storage.
+- Existing organization and business relationships.
+- Existing API conventions.
+- Existing testing framework.
+
+Do not introduce a new framework simply to implement navigation.
+
+Prefer existing project components, libraries, utilities, and design tokens.
+
+For mobile navigation configuration, use the existing backend and database architecture.
+
+Do not create a second database or duplicate authentication system.
+
+If persistent configuration requires a database migration, use the existing migration approach and ensure it is additive, versioned, and non-destructive.
+
+---
+
+# PART A — USER PANEL MOBILE NAVIGATION
+
+# 4. USER PANEL MOBILE LAYOUT
+
+The existing User Panel must retain its current desktop design.
+
+For mobile and small-screen devices, introduce a separate navigation arrangement.
+
+The intended mobile structure:
+
+1. Compact top header.
+2. Existing page content.
+3. Fixed configurable bottom navigation.
+
+The page content must continue using the existing page components.
+
+Do not redesign individual pages.
+
+## 4.1 Mobile header
+
+Create a compact, professional GeFlow AI mobile header.
+
+The header must remain visually consistent with the existing GeFlow AI branding.
+
+### Header layout
+
+Left side:
+
+- GeFlow AI logo or existing compact brand mark.
+- Preserve the existing branding and color system.
+- Use a compact logo treatment where necessary.
+
+Right side:
+
+- Search icon.
+- Notifications icon.
+- AI Assistant shortcut.
+- Profile avatar or menu icon.
+
+The header must not contain the complete desktop navigation.
+
+### Header behavior
+
+**Search**
+
+- Open the existing search experience.
+- Preserve existing search permissions and behavior.
+- Do not create a duplicate search system.
+
+**Notifications**
+
+- Open the existing notification interface.
+- Display unread notification count only when supported by actual notification data.
+- Do not generate fake unread counts.
+
+**AI Assistant**
+
+- Open the existing AI Assistant.
+- Preserve existing conversations, selected business context, language behavior, and authorization.
+- Do not create a second AI Assistant.
+
+**Profile / Main Menu**
+
+- Provide access to existing profile/account options and the main navigation drawer.
+- Preserve existing account switching and logout functionality.
+- Do not duplicate profile or account management workflows.
+
+### Header restrictions
+
+- Keep the header compact.
+- Avoid unnecessary text labels.
+- Avoid oversized buttons.
+- Avoid multiple rows unless required by the existing design.
+- Do not introduce decorative elements that reduce available content space.
+- Respect mobile safe-area insets.
+- Keep the header visible or sticky only if compatible with the existing application behavior.
+
+---
+
+# 5. USER PANEL MAIN MENU / THREE-DOT NAVIGATION
+
+Introduce a professional mobile navigation drawer or menu triggered through the header's main-menu icon.
+
+The menu should provide access to all existing User Panel modules.
+
+Do not create new business functionality.
+
+### Suggested navigation groups
+
+**Overview**
+- Dashboard.
+
+**Business Operations**
+- Products.
+- Inventory.
+- POS.
+- Purchases.
+- Suppliers.
+- Customers.
+- Existing additional business modules.
+
+**Business Intelligence**
+- Reports and Analytics.
+- AI Assistant.
+- AI Agents.
+
+**Account**
+- Referral Program.
+- Referral Dashboard.
+- Referrals and Commissions.
+- Wallet and Withdrawals.
+- Subscription and Billing.
+- Profile.
+- Settings.
+- Help and Support.
+
+This is an organizational suggestion, not authorization to change existing route names or navigation structure.
+
+### Important rules
+
+- Discover the actual existing routes first.
+- Reuse existing route destinations.
+- Preserve all currently available pages.
+- Respect existing permissions.
+- Respect business category and subscription restrictions.
+- Do not show unauthorized navigation options.
+- Do not make unavailable features appear functional.
+- Do not remove access to any existing module merely because it is not included in the bottom navigation.
+
+All existing User Panel routes must remain accessible through the main menu or existing navigation mechanisms.
+
+The drawer should support:
+
+- Smooth opening and closing.
+- Close button.
+- Outside-click closing.
+- Escape-key closing where supported.
+- Proper scrolling for long navigation lists.
+- Active route indication.
+- Touch-friendly navigation items.
+
+---
+
+# 6. USER PANEL BOTTOM NAVIGATION
+
+This is the primary mobile navigation experience.
+
+Create a fixed bottom navigation bar for mobile and supported small-screen devices.
+
+The bottom navigation must be configurable from the new Admin Panel settings page.
+
+### Default navigation
+
+Use the following five default items:
+
+1. Home
+2. Products
+3. Quick Add
+4. POS
+5. Scan
+
+These are initial defaults only. They must not be hardcoded as permanent restrictions.
+
+The administrator must be able to customize the available items through the Mobile Navigation Management page.
+
+### 6.1 Home
+
+- Open the existing User Panel dashboard.
+- Use the existing dashboard route.
+- Preserve the current dashboard data and behavior.
+- Indicate the active state when the dashboard is open.
+
+### 6.2 Products
+
+- Open the existing Products page.
+- Respect product management permissions.
+- Do not create a new product management page.
+- Do not modify the existing product creation workflow.
+
+### 6.3 Quick Add
+
+The center navigation item should be visually distinguishable.
+
+It should use a prominent plus icon or an existing suitable design-system icon.
+
+When tapped, it must open a compact Quick Actions menu.
+
+The Quick Add menu should support only existing authorized workflows.
+
+Suggested actions:
+
+- Add Product.
+- Create POS Order.
+- Add Purchase.
+- Add Customer.
+- Add Supplier.
+- Stock Adjustment.
+
+These actions must open existing forms, existing pages, or existing workflows.
+
+Do not create duplicate forms or parallel business logic.
+
+If an action requires a particular permission, show it only to authorized users.
+
+If an existing feature is unavailable for the selected business category, do not present it as an available action.
+
+### Quick Add interaction requirements
+
+- Open from the center navigation item.
+- Close on outside tap.
+- Close after successful navigation.
+- Support mobile touch interactions.
+- Use accessible labels.
+- Prevent accidental duplicate submissions.
+- Do not bypass existing validation.
+- Preserve unsaved form handling and existing navigation guards.
+
+If the application already has an appropriate quick-action menu, reuse it rather than creating another implementation.
+
+### 6.4 POS
+
+- Open the existing POS interface.
+- Preserve existing billing and checkout logic.
+- Preserve existing discounts, taxes, payments, returns, and inventory calculations.
+- Preserve barcode/product search functionality.
+- Do not simplify the existing POS workflow without approval.
+- Ensure that mobile users can access existing POS functionality through its current responsive experience.
+
+### 6.5 Scan
+
+The Scan item should open the existing supported scanning workflow, or a dedicated mobile camera scanner interface only if the application does not already have one.
+
+Support the existing use cases where technically available:
+
+- Product barcode scanning.
+- QR code scanning.
+- Existing supported inventory/product lookup.
+
+Technical requirements:
+
+- Request camera permission only when the user initiates scanning.
+- Use the actual mobile camera.
+- Support rear-camera selection where available.
+- Handle camera permission denial.
+- Handle unsupported devices.
+- Provide a clear manual-entry fallback.
+- Stop camera streams when scanning closes or the user leaves the screen.
+- Prevent unnecessary camera activation in the background.
+- Do not claim successful scanning without receiving an actual scanner result.
+
+Do not introduce a new QR-based authentication, payment, or business workflow as part of this task.
+
+---
+
+# 7. BOTTOM NAVIGATION CONFIGURATION BEHAVIOR
+
+The bottom navigation must be dynamically rendered from saved configuration.
+
+Do not hardcode its item order in multiple components.
+
+Use a single authoritative configuration source.
+
+Each navigation item should support the following properties where appropriate:
+
+- Stable item identifier.
+- Display label.
+- Icon identifier.
+- Destination route or approved action identifier.
+- Display order.
+- Enabled/disabled status.
+- User role visibility.
+- Business category applicability.
+- Permission requirements.
+- Item type: route or action.
+- Optional configuration metadata.
+
+Only allow approved existing routes and registered actions.
+
+Do not allow arbitrary administrator-entered URLs or executable code as navigation destinations.
+
+### Maximum navigation items
+
+Default recommendation: Maximum five primary items, including Quick Add when enabled.
+
+The administrator may adjust the maximum only if the existing UI architecture can support it safely and the resulting interface remains usable.
+
+Prevent overcrowded navigation.
+
+If the configuration contains more items than the supported limit, reject the configuration with a clear validation message.
+
+### Active state
+
+The active navigation item must be determined from the current route or action context.
+
+Do not incorrectly highlight multiple unrelated items.
+
+### Navigation visibility
+
+The navigation bar should only display items that:
+
+- Are enabled.
+- Exist in the approved navigation registry.
+- Are accessible to the current user.
+- Are compatible with the current business category.
+- Satisfy required permissions.
+
+Hiding a navigation item must not change the user's actual permissions.
+
+---
+
+# PART B — ADMIN PANEL MOBILE NAVIGATION
+
+# 8. ADMIN PANEL MOBILE LAYOUT
+
+The existing Admin Panel desktop design must remain completely unchanged.
+
+Introduce a dedicated mobile navigation arrangement for the Admin Panel.
+
+The Admin Panel must have its own mobile navigation configuration, separate from User Panel configuration.
+
+### Admin mobile header
+
+Left:
+
+- Existing GeFlow AI/Gepard Tech admin branding.
+- Compact brand mark.
+
+Right:
+
+- Admin notifications.
+- Search, if supported by the existing admin application.
+- Admin profile/avatar.
+- Main menu icon.
+
+Preserve all existing admin routes and functionality.
+
+### Admin main menu
+
+The mobile admin drawer must provide access to all existing authorized admin modules.
+
+Possible navigation groups, subject to actual existing modules:
+
+**Overview**
+- Admin Dashboard.
+
+**Platform Management**
+- Users.
+- Organizations.
+- Business Management.
+- Subscription Management.
+- Plans and Features.
+
+**AI Management**
+- Agent Management.
+- Agent Registry.
+- Categories and Mapping.
+- Agent Configurations.
+- Versions.
+- Execution Monitoring.
+
+**Referral Management**
+- Referral Program Management.
+- Commission Management.
+- Withdrawal Management.
+
+**Operations**
+- Support Management.
+- Announcements.
+- Notifications.
+- System Logs.
+- Audit History.
+
+**Configuration**
+- Existing Settings.
+- Mobile Navigation Management.
+
+Do not create these modules if they do not already exist.
+
+Only add the new Mobile Navigation Management page as part of this task.
+
+All other names and destinations must be discovered from the actual application.
+
+### Admin bottom navigation
+
+Create a separate configurable bottom navigation for the Admin Panel.
+
+Do not reuse the User Panel navigation configuration.
+
+Suggested default admin navigation:
+
+1. Overview.
+2. Users.
+3. Agents.
+4. Quick Actions.
+5. Menu.
+
+These are initial defaults and must be mapped to actual existing admin routes and permissions.
+
+If a suggested destination does not exist, do not invent a page or route.
+
+The Menu item opens the complete admin navigation drawer.
+
+Quick Actions must only expose approved existing admin operations.
+
+No privileged operation may be executed solely because it is displayed in navigation.
+
+Every admin action must pass backend authorization.
+
+---
+
+# 9. NEW ADMIN PAGE — MOBILE NAVIGATION MANAGEMENT
+
+Create a dedicated page inside the existing Admin Panel.
+
+**Page Name:** Mobile Navigation Management
+
+**Suggested route:** Follow the existing admin route naming conventions. Do not assume or force a new route if the project uses another routing convention.
+
+**Suggested navigation location:** Admin Panel → Settings → Mobile Navigation Management.
+
+The page must use the existing admin design system and be responsive.
+
+This is the only new management page authorized in this task.
+
+Its desktop presentation must follow existing Admin Panel design conventions. It must not modify the appearance or structure of other desktop pages.
+
+The page must provide independent configuration for:
+
+1. User Panel Mobile Navigation.
+2. Admin Panel Mobile Navigation.
+
+Use tabs or another suitable existing interface pattern.
+
+---
+
+# 10. MOBILE NAVIGATION MANAGEMENT — OVERVIEW
+
+The page should begin with a clear heading:
+
+**Mobile Navigation Management**
+
+Description:
+
+"Configure mobile navigation for GeFlow AI users and administrators. Manage navigation placement, available items, ordering, visibility, and mobile quick actions without changing the desktop experience."
+
+Display real configuration information only.
+
+Suggested information:
+
+- User Panel navigation status.
+- Admin Panel navigation status.
+- Current user navigation position.
+- Current admin navigation position.
+- Number of enabled user navigation items.
+- Number of enabled admin navigation items.
+- Last configuration update.
+- Last updated by.
+
+Do not display fabricated usage statistics, fake device counts, or invented performance metrics.
+
+---
+
+# 11. USER PANEL NAVIGATION CONFIGURATION
+
+Create a dedicated configuration section for the User Panel.
+
+## 11.1 Navigation position
+
+Provide these options:
+
+- Bottom.
+- Top.
+
+Default: Bottom.
+
+Only one position can be active at a time.
+
+If Top is selected:
+
+- Render the configurable navigation bar below the compact mobile header.
+- Remove the bottom navigation bar.
+- Do not display both navigation bars simultaneously.
+- Preserve the main content's normal scrolling behavior.
+
+If Bottom is selected:
+
+- Render the navigation bar fixed at the bottom.
+- Ensure content is not hidden behind it.
+- Respect device safe-area insets.
+
+This setting affects mobile and configured small-screen devices only.
+
+It must never affect desktop navigation.
+
+## 11.2 Navigation item management
+
+Provide an interface for managing available primary navigation items.
+
+The admin must be able to:
+
+- Add an approved navigation item.
+- Remove an item from primary navigation.
+- Enable or disable an item.
+- Change its display label where permitted.
+- Select from approved icons.
+- Reorder items.
+- View the associated existing route or action.
+- Preview the result.
+
+Use drag-and-drop where supported by the existing component library.
+
+Also provide accessible alternative controls, such as Move Up and Move Down, for keyboard and touch accessibility.
+
+### Navigation item catalog
+
+The item selector must be generated from an approved backend-controlled navigation registry.
+
+It should discover existing available destinations and registered actions.
+
+Possible entries include:
+
+- Dashboard.
+- Products.
+- Inventory.
+- POS.
+- Purchases.
+- Suppliers.
+- Customers.
+- Reports.
+- AI Assistant.
+- AI Agents.
+- Referrals.
+- Subscription.
+- Settings.
+- Scan.
+- Quick Add.
+
+Only show items that actually exist and are approved for mobile navigation.
+
+Do not invent routes.
+
+Do not allow arbitrary URLs.
+
+## 11.3 Quick Add configuration
+
+Provide a separate Quick Add configuration section.
+
+The admin should be able to:
+
+- Enable or disable Quick Add.
+- Choose from approved quick actions.
+- Enable or disable individual quick actions.
+- Reorder quick actions.
+- Preview the Quick Add menu.
+
+Possible existing actions:
+
+- Add Product.
+- Create POS Order.
+- Add Purchase.
+- Add Customer.
+- Add Supplier.
+- Stock Adjustment.
+
+Only registered actions should be selectable.
+
+The backend must independently verify the current user's authorization when the action is initiated.
+
+The admin's configuration cannot grant users new permissions.
+
+## 11.4 Navigation visibility rules
+
+Where supported by the existing authorization architecture, provide configuration options for:
+
+- User roles.
+- Business categories.
+- Relevant user permissions.
+
+Examples:
+
+- Cashier.
+- Inventory Manager.
+- Business Owner.
+- Organization Admin.
+
+These are examples only. Discover the actual roles and permissions.
+
+Do not create duplicate role definitions.
+
+Do not let navigation settings override the application's existing authorization system.
+
+---
+
+# 12. ADMIN PANEL NAVIGATION CONFIGURATION
+
+Create an independent configuration tab for Admin Panel mobile navigation.
+
+It must have the same fundamental configuration capabilities:
+
+- Top/Bottom positioning.
+- Approved navigation item selection.
+- Item ordering.
+- Icon selection.
+- Label configuration where supported.
+- Enable/disable controls.
+- Quick Actions management.
+- Preview.
+- Validation.
+- Save and publish.
+
+However, admin navigation must use admin-only routes and actions.
+
+### Strict admin security rules
+
+- Only authorized platform administrators may access this page.
+- Only administrators with the appropriate configuration-management permission may save changes.
+- Read access and write access must be independently enforced.
+- A normal business user must never access admin navigation configuration.
+- A business-level administrator must not automatically receive platform-level privileges.
+- Every admin operation must be authorized on the backend.
+- Never trust frontend role values.
+- Do not expose privileged routes to unauthorized users.
+- Navigation visibility is not a substitute for access control.
+
+The Admin Panel navigation configuration must never modify User Panel permissions.
+
+---
+
+# 13. LIVE MOBILE PREVIEW
+
+Implement a preview area within Mobile Navigation Management.
+
+The preview must show how the selected configuration will appear on a mobile screen.
+
+Provide separate preview modes:
+
+- User Panel Preview.
+- Admin Panel Preview.
+
+The preview should update when the admin changes:
+
+- Navigation position.
+- Item order.
+- Item labels.
+- Icons.
+- Enabled items.
+- Quick Add configuration.
+
+The preview must be based on the actual approved navigation registry and actual application design tokens.
+
+Do not create a fake interactive application inside the preview.
+
+Preview interactions must not execute actual business operations.
+
+If possible, provide common viewport presets such as:
+
+- Small mobile.
+- Standard mobile.
+- Large mobile.
+
+Use the existing responsive breakpoints where possible.
+
+---
+
+# 14. SAVE, VALIDATE AND PUBLISH WORKFLOW
+
+Navigation configuration must not be saved through arbitrary frontend database writes.
+
+Use the existing backend service/API architecture.
+
+Suggested workflow:
+
+1. Admin opens Mobile Navigation Management.
+2. Backend checks read permission.
+3. Backend loads the current saved configuration.
+4. Admin selects User Panel or Admin Panel.
+5. Admin edits configuration.
+6. Preview updates locally.
+7. Admin selects Save Changes.
+8. Frontend sends the configuration to the authorized backend endpoint.
+9. Backend verifies administrator identity and write permission.
+10. Backend validates every navigation item against the approved registry.
+11. Backend validates the selected position.
+12. Backend validates the maximum number of items.
+13. Backend validates routes, actions, permissions and category applicability.
+14. Backend rejects unsupported or unauthorized configuration.
+15. Backend saves the valid configuration.
+16. Backend records the configuration version and audit event.
+17. The application receives confirmation only after successful persistence.
+18. User and admin mobile navigation load the latest published configuration.
+
+### Save controls
+
+Provide:
+
+- Save Changes.
+- Reset to Defaults.
+- Discard Unsaved Changes.
+- Preview.
+
+If publishing is supported by the actual architecture, configuration should follow the existing publishing pattern.
+
+Otherwise, save and activate configuration through one reliable backend operation.
+
+Do not display success messages before the backend confirms the save.
+
+### Unsaved changes
+
+- Detect unsaved changes.
+- Warn before leaving the page.
+- Allow the admin to discard or continue editing.
+- Do not silently lose configuration changes.
+
+### Configuration versioning
+
+If the existing application supports configuration versioning, use it.
+
+Otherwise, implement only the minimum version/history mechanism needed for safe configuration changes.
+
+Do not introduce an unnecessarily complex configuration-management system.
+
+---
+
+# 15. DATABASE AND BACKEND REQUIREMENTS
+
+First inspect existing configuration tables, organization settings, admin settings, and navigation registries.
+
+Reuse existing infrastructure wherever possible.
+
+If no suitable configuration storage exists, implement a minimal additive structure using the actual database technology.
+
+Suggested logical configuration model:
+
+**mobile_navigation_configurations**
+
+- id
+- scope
+- navigation_position
+- navigation_items
+- configuration_version
+- status
+- created_at
+- updated_at
+- updated_by
+
+Where:
+
+- scope identifies User Panel or Admin Panel configuration.
+- navigation_position identifies Top or Bottom.
+- navigation_items stores validated configuration data.
+- configuration_version identifies the configuration revision.
+- status identifies the active configuration state.
+- updated_by identifies the authorized administrator.
+
+This is a logical design suggestion, not a mandatory table name or schema.
+
+Adapt it to existing database conventions.
+
+### Additional requirements
+
+- Never store secrets in navigation configuration.
+- Never store executable code.
+- Never accept arbitrary JavaScript.
+- Never accept unapproved route destinations.
+- Validate configuration on the backend.
+- Prevent unauthorized configuration access.
+- Protect configuration from cross-tenant modification.
+- Preserve organization boundaries where configuration is organization-specific.
+- Use a platform-level configuration scope for platform-wide navigation where appropriate.
+- Ensure admin configuration cannot be modified by ordinary organization users.
+
+### Configuration caching
+
+If navigation configuration is cached:
+
+- Cache only validated configurations.
+- Invalidate cache after successful updates.
+- Prevent stale navigation from persisting indefinitely.
+- Handle API failures gracefully.
+- Do not fall back to unauthorized or fabricated configuration.
+
+### Default configuration
+
+If no saved configuration exists, load the approved default configuration.
+
+The application must not become unusable because navigation settings are missing.
+
+If the configuration API fails, use a safe existing default navigation configuration where possible.
+
+Do not grant permissions through fallback behavior.
+
+---
+
+# 16. RESPONSIVE BREAKPOINTS AND DEVICE BEHAVIOR
+
+Inspect the application's current responsive breakpoints before implementing.
+
+Do not blindly introduce new breakpoints.
+
+Define behavior for:
+
+- Small mobile devices.
+- Standard mobile devices.
+- Large mobile devices.
+- Small tablets.
+- Large tablets.
+- Desktop and larger screens.
+
+### Expected behavior
+
+**Mobile and configured small screens**
+
+- Compact mobile header.
+- Configurable mobile navigation.
+- User/Admin mobile menu.
+- Mobile Quick Add behavior.
+
+**Tablet**
+
+- Use the responsive navigation behavior appropriate to the existing breakpoint system.
+- Avoid forcing a phone-style layout onto a tablet if the existing tablet experience works better.
+- Apply the configured navigation only where the implementation defines mobile navigation as active.
+
+**Desktop**
+
+- Existing desktop header unchanged.
+- Existing desktop sidebar unchanged.
+- Existing desktop navigation unchanged.
+- Existing desktop content unchanged.
+- Mobile navigation hidden.
+- Desktop navigation remains fully functional.
+
+The exact breakpoint values must be selected based on the existing application's layout and tested across real viewport widths.
+
+---
+
+# 17. CONTENT SPACE AND FIXED NAVIGATION SAFETY
+
+The bottom navigation must not cover:
+
+- Form submit buttons.
+- POS checkout controls.
+- Tables and pagination.
+- Important action buttons.
+- Dialogs.
+- Floating notifications.
+- Existing sticky elements.
+
+Apply only the minimum mobile shell-level safe spacing necessary to prevent overlap.
+
+Do not redesign individual page layouts to accommodate navigation.
+
+Use:
+
+- Safe-area-aware spacing.
+- Appropriate z-index management.
+- Correct fixed positioning.
+- Responsive scrolling.
+- Existing design-system spacing tokens.
+
+Ensure the navigation remains accessible when:
+
+- The keyboard is open.
+- A modal is open.
+- A drawer is open.
+- The user scrolls.
+- The device is rotated.
+
+Do not introduce unnecessary fixed elements that reduce usable content height.
+
+---
+
+# 18. ACCESSIBILITY AND MOBILE INTERACTION
+
+Implement professional mobile interaction behavior.
+
+Requirements:
+
+- Minimum comfortable touch targets, following platform accessibility guidance.
+- Clear active and inactive states.
+- Accessible labels for icon-only buttons.
+- Keyboard accessibility where applicable.
+- Screen-reader-friendly navigation.
+- Visible focus states.
+- Sufficient contrast.
+- No reliance on color alone to indicate selection.
+- Prevent accidental double-tap actions.
+- Respect reduced-motion preferences.
+- Avoid excessive animations.
+
+Use the existing icon library and design system.
+
+Do not introduce an unrelated icon package without a demonstrated need.
+
+---
+
+# 19. PERFORMANCE AND DEVICE COMPATIBILITY
+
+Mobile navigation must be lightweight.
+
+Requirements:
+
+- Avoid loading unnecessary modules just to display navigation.
+- Reuse existing application state and services.
+- Prevent duplicate API requests.
+- Avoid unnecessary re-renders.
+- Load configuration efficiently.
+- Handle slow connections.
+- Prevent layout shifts during configuration loading.
+- Avoid blocking the initial page render unnecessarily.
+- Preserve existing authentication session behavior.
+
+Test:
+
+- Android Chrome.
+- iOS Safari.
+- Common mobile viewport sizes.
+- Tablet browsers.
+- Existing supported desktop browsers.
+
+Do not claim native-app functionality that has not been implemented.
+
+This task implements responsive web application navigation, not a separate Android or iOS application.
+
+---
+
+# 20. SECURITY AND AUTHORIZATION
+
+Security must be enforced at the backend.
+
+Test:
+
+1. Normal user cannot access Mobile Navigation Management.
+2. Business owner cannot modify platform admin navigation without explicit permission.
+3. Unauthorized admin cannot modify navigation.
+4. Read-only administrator cannot save configuration.
+5. Invalid routes are rejected.
+6. Unregistered actions are rejected.
+7. Unauthorized Quick Add actions cannot execute.
+8. Changing frontend role values does not grant access.
+9. Direct API requests cannot bypass configuration permissions.
+10. One organization cannot modify another organization's configuration.
+11. Admin navigation cannot expose privileged functionality to normal users.
+12. Configuration changes are recorded in audit history.
+
+Do not introduce new permission systems if existing RBAC can safely support the required permissions.
+
+Use existing authorization mechanisms and extend them only where strictly necessary.
+
+---
+
+# 21. TESTING AND QUALITY ASSURANCE
+
+Do not consider the implementation complete just because the mobile navigation appears visually correct.
+
+Verify both functionality and regression safety.
+
+## 21.1 User Panel tests
+
+- Mobile header renders correctly.
+- Search opens the existing search interface.
+- Notifications open the existing notification interface.
+- AI Assistant opens the existing assistant.
+- Main menu opens and closes correctly.
+- Every existing authorized route remains accessible.
+- Bottom navigation loads saved configuration.
+- Top navigation works when configured.
+- Bottom navigation works when configured.
+- Both navigation positions never appear simultaneously.
+- Active route is correct.
+- Quick Add opens.
+- Each Quick Add action invokes the correct existing workflow.
+- Unauthorized actions are hidden and rejected by backend.
+- Scan requests camera permission correctly.
+- Manual scan fallback works.
+- Camera stops when the scanner closes.
+- Missing configuration falls back safely.
+- Configuration updates synchronize correctly.
+
+## 21.2 Admin Panel tests
+
+- Admin mobile header works.
+- Admin main menu works.
+- Admin bottom navigation loads its independent configuration.
+- Admin routes remain accessible.
+- Existing admin permissions are preserved.
+- Unauthorized users cannot access the admin navigation page.
+- Authorized administrators can load configuration.
+- Read-only users cannot save.
+- Admin navigation changes do not modify User Panel configuration.
+
+## 21.3 Mobile Navigation Management tests
+
+- User Panel configuration loads.
+- Admin Panel configuration loads.
+- Position can be changed.
+- Items can be added.
+- Items can be removed from primary navigation.
+- Items can be enabled and disabled.
+- Ordering works.
+- Icons update correctly.
+- Labels update where permitted.
+- Quick Add actions can be configured.
+- Invalid routes are rejected.
+- Unsupported actions are rejected.
+- Preview updates correctly.
+- Save persists actual backend configuration.
+- Reload retrieves saved configuration.
+- Reset to Defaults works.
+- Unsaved-change warning works.
+- Audit events are created.
+- Concurrent configuration updates are handled safely.
+
+## 21.4 Desktop regression tests — mandatory
+
+Compare the existing desktop application before and after implementation.
+
+Verify:
+
+- Desktop header is unchanged.
+- Desktop sidebar is unchanged.
+- Desktop navigation is unchanged.
+- Desktop dashboard is unchanged.
+- Existing desktop pages are unchanged.
+- Existing desktop forms and tables are unchanged.
+- Existing desktop interactions still work.
+- Desktop navigation is not replaced by mobile navigation.
+- Mobile configuration does not affect desktop.
+
+Use baseline screenshots or visual regression tests where supported.
+
+Test multiple desktop viewport widths.
+
+Any unintended desktop visual or functional change must be fixed before declaring the task complete.
+
+## 21.5 Existing business workflow regression tests
+
+At minimum, confirm that the mobile navigation work has not broken access to:
+
+- POS.
+- Products.
+- Inventory.
+- Purchases.
+- UoM-related workflows.
+- Suppliers.
+- Customers.
+- Reports.
+- AI Assistant.
+- AI Agents.
+- Subscriptions.
+- Referrals.
+- Admin Management.
+
+Do not rewrite existing business workflow tests as part of this task.
+
+Run the relevant existing regression suites.
+
+---
+
+# 22. ERROR HANDLING AND EDGE CASES
+
+Handle the following situations:
+
+- Configuration API unavailable.
+- Configuration missing.
+- Invalid saved configuration.
+- Unsupported navigation icon.
+- Removed destination.
+- Permission changes while the application is open.
+- User switches organization.
+- User switches business.
+- User changes account.
+- Administrator loses configuration permission.
+- Configuration updated by another administrator.
+- Network disconnects while saving.
+- Duplicate save request.
+- Camera permission denied.
+- Device does not support camera scanning.
+- Very small mobile viewport.
+- Landscape orientation.
+- Keyboard open.
+- Long navigation labels.
+- Maximum navigation items exceeded.
+
+The application must fail safely.
+
+Do not show a broken navigation interface or expose unauthorized routes.
+
+Use the existing error and notification components.
+
+---
+
+# 23. IMPLEMENTATION ORDER
+
+Follow this order strictly.
+
+**Phase 1 — Existing Application Audit**
+
+- Inspect current user and admin application shells.
+- Identify existing responsive behavior.
+- Identify navigation components.
+- Identify routes and permissions.
+- Identify configuration storage.
+- Create exact file and entity allowlist.
+- Capture desktop baseline screenshots.
+
+Do not make implementation changes before completing this audit.
+
+**Phase 2 — User Panel Mobile Header**
+
+- Implement compact mobile header.
+- Integrate existing search, notification, AI Assistant and profile/menu actions.
+- Preserve desktop header.
+
+**Phase 3 — User Panel Mobile Main Menu**
+
+- Implement responsive navigation drawer.
+- Reuse existing routes and permission checks.
+
+**Phase 4 — User Panel Mobile Bottom Navigation**
+
+- Implement default five-item navigation.
+- Implement Quick Add.
+- Integrate existing POS and product workflows.
+- Integrate scanning only through supported existing or approved functionality.
+
+**Phase 5 — Admin Panel Mobile Navigation**
+
+- Implement compact admin header.
+- Implement admin drawer.
+- Implement independent admin mobile bottom navigation.
+- Preserve all existing admin routes and permissions.
+
+**Phase 6 — Mobile Navigation Management Page**
+
+- Add the new Admin Panel page.
+- Add separate User Panel and Admin Panel configuration tabs.
+- Implement position, item management, ordering, visibility and Quick Add configuration.
+- Implement live preview.
+
+**Phase 7 — Backend and Database Integration**
+
+- Reuse existing settings architecture.
+- Add only required backend operations and additive migrations.
+- Validate configuration server-side.
+- Add configuration persistence and audit history.
+
+**Phase 8 — Integration and Regression Testing**
+
+- Test all mobile navigation behaviors.
+- Test admin configuration.
+- Test authorization.
+- Test existing business workflows.
+- Verify desktop baseline.
+
+**Phase 9 — Final Review**
+
+- Resolve all verified implementation-related issues.
+- Confirm no unrelated files were modified.
+- Confirm desktop design remains unchanged.
+- Provide a detailed completion report.
+
+Do not proceed to a separate native mobile application as part of this task.
+
+---
+
+# 24. DELIVERABLES
+
+At completion, provide:
+
+1. Existing application architecture findings.
+2. Exact files and database entities modified.
+3. User Panel mobile header implementation.
+4. User Panel mobile navigation drawer.
+5. User Panel configurable navigation bar.
+6. Quick Add functionality using existing workflows.
+7. Mobile scanning integration status.
+8. Admin Panel mobile header.
+9. Admin Panel mobile navigation drawer.
+10. Independent Admin Panel mobile navigation bar.
+11. New Mobile Navigation Management page.
+12. User Panel navigation configuration.
+13. Admin Panel navigation configuration.
+14. Configuration persistence and backend validation.
+15. Permission and audit implementation details.
+16. Mobile testing results.
+17. Admin security testing results.
+18. Desktop visual regression results.
+19. Existing business workflow regression results.
+20. Build, type-check, lint and relevant test results.
+21. Any remaining limitations or unresolved issues.
+
+For every test, report the actual result. Do not mark an unexecuted test as passed.
+
+---
+
+# 25. ACCEPTANCE CRITERIA
+
+The task can be marked complete only when:
+
+- Existing desktop design remains unchanged.
+- Existing desktop functionality remains unchanged.
+- Existing user and admin pages remain intact.
+- Mobile User Panel has a compact header.
+- Mobile User Panel has a configurable navigation system.
+- Only one navigation position is active at a time.
+- Quick Add works through existing authorized workflows.
+- Existing supported scanning works correctly.
+- Admin Panel has its own mobile navigation.
+- Admin Panel contains the new Mobile Navigation Management page.
+- User and Admin navigation configurations are independent.
+- Authorized admins can change position and navigation items.
+- Configuration is saved and retrieved through the backend.
+- Backend permissions prevent unauthorized configuration changes.
+- Existing routes remain accessible.
+- No unrelated feature has been modified.
+- No unintended desktop regression exists.
+- Relevant tests pass.
+
+If a required criterion cannot be verified, report it as incomplete rather than claiming success.
+
+---
+
+# 26. FINAL NON-NEGOTIABLE INSTRUCTIONS
+
+1. Do not redesign GeFlow AI.
+2. Do not change existing desktop design, even slightly.
+3. Do not change existing page layouts.
+4. Do not change existing page content.
+5. Do not change existing features or workflows.
+6. Do not remove or replace existing navigation destinations.
+7. Do not duplicate existing backend services.
+8. Do not create duplicate business logic.
+9. Do not create a second authentication system.
+10. Do not create a separate database.
+11. Do not bypass existing authorization.
+12. Do not grant permissions through navigation settings.
+13. Do not introduce fake data or fake functionality.
+14. Do not introduce unapproved routes.
+15. Do not make unrelated code changes.
+16. Do not upgrade dependencies without necessity and approval.
+17. Do not refactor unrelated components.
+18. Do not deploy to production without explicit authorization.
+19. If a shared dependency outside the allowlist must change, stop and request approval.
+20. If implementation introduces a build or runtime error, stop, identify the root cause, fix it within the approved scope, and retest before continuing.
+21. Preserve the current stable application as the source of truth.
+22. Do not start any additional feature or roadmap step after completing this task.
+
+**FINAL RULE: ONLY MOBILE AND SMALL-SCREEN NAVIGATION MAY CHANGE IN EXISTING APPLICATION PAGES. EXISTING PAGE CONTENT, PAGE LAYOUTS, FEATURES, WORKFLOWS AND DESKTOP DESIGN MUST REMAIN UNCHANGED.**
+
+The only new application page authorized by this task is Mobile Navigation Management inside the existing Admin Panel.
+
+Build this as a carefully isolated, production-quality mobile navigation enhancement for GeFlow AI.

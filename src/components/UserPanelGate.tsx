@@ -63,7 +63,7 @@ const UserPanelGate = ({ children, pageTitle }: Props) => {
   const { isEnabled } = usePlatformFeatures(planId);
   const { isAdmin } = useIsAdmin();
   const { staffRole, isCashier, isInventoryClerk, loading: roleLoading } = useStaffRole();
-  const { businesses, staffBusinesses, hasLoaded, loading: bizLoading } = useActiveBusiness();
+  const { active, categoryName, businesses, staffBusinesses, hasLoaded, loading: bizLoading } = useActiveBusiness();
   const { settings } = usePlatformSettings();
   const location = useLocation();
 
@@ -157,6 +157,10 @@ const UserPanelGate = ({ children, pageTitle }: Props) => {
       identityBadgeClass={roleBadgeClass}
       initial={initial}
       lockedPaths={planLoading ? [] : lockedPathsForPlan(planId)}
+      staffRole={staffRole}
+      categoryModules={modules}
+      activeBusinessCategory={categoryName || (active as any)?.category || null}
+      isFeatureEnabled={isEnabled}
     >
       {!roleLoading && !isAllowedForStaff ? (
         <RoleRestrictedScreen

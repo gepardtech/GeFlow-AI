@@ -31,6 +31,7 @@ import {
   AlertCircle,
   ExternalLink,
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import UserPanelGate from "@/components/UserPanelGate";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { ReportsPageSkeleton } from "@/components/ui/PageSkeletons";
@@ -103,6 +104,7 @@ export default function UserCustomerCredits() {
   const { active, activeId } = useActiveBusiness();
   const { format: fmt, symbol, currency } = useMoney();
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [credits, setCredits] = useState<CustomerStoreCredit[]>([]);
@@ -615,6 +617,15 @@ export default function UserCustomerCredits() {
     setBuyerNotes("");
     setBuyerModalOpen(true);
   };
+
+  useEffect(() => {
+    if (searchParams.get("quickAction") === "add-customer" && activeId) {
+      handleOpenAddBuyer();
+      const next = new URLSearchParams(searchParams);
+      next.delete("quickAction");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, activeId, setSearchParams]);
 
   // Open Edit Buyer Modal
   const handleOpenEditBuyer = (buyer: CustomerStoreCredit) => {

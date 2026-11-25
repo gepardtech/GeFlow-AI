@@ -5,6 +5,12 @@ import { bgSupabase, serverSupabase } from "../supabase";
 import { normalizePlanTier, referralService } from "../referrals/referralService";
 import { referralStorage } from "../referrals/referralStorage";
 import { parseDecimalToCents } from "../referrals/moneyMath";
+import {
+  recordRefundOrChargebackLifecycle,
+  recordVerifiedSubscriptionActivation,
+  registerLiveAutoRenewChargeExecutor,
+  type AutoRenewChargeResult,
+} from "./subscriptionLifecycleService";
 
 export type PaidPlanKey = "standard" | "premium";
 export type BillingCycleKey = "monthly" | "yearly" | "lifetime";
@@ -31,6 +37,11 @@ export interface CheckoutOrderRecord {
   couponCode: string | null;
   referralCode: string | null;
   discountSource: "coupon" | "referral" | "none";
+  isRenewal?: boolean;
+  recurringConsent?: boolean;
+  consentSource?: string | null;
+  providerCustomerId?: string | null;
+  providerPaymentMethodId?: string | null;
   status: CheckoutOrderStatus;
   gateway?: "paypal" | "stripe";
   paymentMethod: string;
@@ -47,6 +58,8 @@ export interface PayPalCaptureInspection {
   orderId: string;
   status: "CREATED" | "APPROVED" | "COMPLETED" | "PENDING" | "DECLINED" | "FAILED" | "VOIDED" | "CANCELLED";
   captureId?: string;
+  customerId?: string;
+  paymentMethodId?: string;
   amountCents: number;
   currency: string;
   payerEmail?: string;
@@ -74,8 +87,10 @@ export interface StripeGatewayAdapter {
     currency: string;
     description: string;
     receiptEmail?: string;
+    customerId?: string;
+    setupFutureUsage?: "off_session" | null;
     metadata: Record<string, string>;
-  }) => Promise<{ paymentIntentId: string; clientSecret: string }>;
+  }) => Promise<{ paymentIntentId: string; clientSecret: string; customerId?: string }>;
   inspectPaymentIntent: (paymentIntentId: string) => Promise<PayPalCaptureInspection>;
 }
 
@@ -190,6 +205,7 @@ export async function resolveAuthoritativePlanQuote(params: {
   couponCode?: string | null;
   referralCode?: string | null;
   requestedCurrency?: string | null;
+  isRenewal?: boolean;
 }): Promise<{
   plan: PaidPlanKey;
   cycle: BillingCycleKey;
@@ -296,20 +312,30 @@ export async function resolveAuthoritativePlanQuote(params: {
     discountLabel = coupon.description || `${coupon.discount_value}${coupon.discount_type === "percent" ? "%" : "$"} OFF`;
   } else {
     await referralStorage.ensureHydrated();
-    const preview = await referralService.previewReferralDiscount({
-      referralCode: cleanReferral || undefined,
-      referredUserId: params.userId,
-      plan: params.plan,
-      cycle: params.cycle,
-      subtotalCents,
-    });
-    if (preview.valid) {
-      discountCents = Math.max(0, Math.min(preview.discountCents, subtotalCents));
-      referralCode = (preview.codeUsed || cleanReferral).toUpperCase() || null;
-      discountSource = "referral";
-      discountLabel = `${Math.round((preview.discountBps || 0) / 100)}% REFERRAL OFF`;
-    } else if (cleanReferral) {
-      throw new CheckoutValidationError(400, preview.reason || "Referral code is not eligible on this order.");
+    const refCfg = referralStorage.getActiveConfig();
+    if (params.isRenewal && !refCfg.discounts.applyOnRenewals) {
+      if (cleanReferral) {
+        throw new CheckoutValidationError(
+          400,
+          "Referral discounts apply only to eligible first-time purchases, not recurring subscription renewals."
+        );
+      }
+    } else {
+      const preview = await referralService.previewReferralDiscount({
+        referralCode: cleanReferral || undefined,
+        referredUserId: params.userId,
+        plan: params.plan,
+        cycle: params.cycle,
+        subtotalCents,
+      });
+      if (preview.valid) {
+        discountCents = Math.max(0, Math.min(preview.discountCents, subtotalCents));
+        referralCode = (preview.codeUsed || cleanReferral).toUpperCase() || null;
+        discountSource = "referral";
+        discountLabel = `${Math.round((preview.discountBps || 0) / 100)}% REFERRAL OFF`;
+      } else if (cleanReferral) {
+        throw new CheckoutValidationError(400, preview.reason || "Referral code is not eligible on this order.");
+      }
     }
   }
 
@@ -872,8 +898,45 @@ export async function getPublicStripeGatewayConfig(): Promise<{
   };
 }
 
+async function ensureStripeCustomerId(
+  secretKey: string,
+  email: string,
+  userId: string,
+  fullName?: string
+): Promise<string | undefined> {
+  if (!email || !email.includes("@")) return undefined;
+  try {
+    const searchResp = await fetch(
+      `https://api.stripe.com/v1/customers/search?query=${encodeURIComponent(`metadata['user_id']:'${userId}'`)}&limit=1`,
+      { headers: { Authorization: `Bearer ${secretKey}` } }
+    );
+    const searchJson: any = await searchResp.json().catch(() => ({}));
+    if (searchResp.ok && Array.isArray(searchJson?.data) && searchJson.data[0]?.id) {
+      return String(searchJson.data[0].id);
+    }
+
+    const createForm = new URLSearchParams();
+    createForm.set("email", email);
+    if (fullName) createForm.set("name", fullName.slice(0, 120));
+    createForm.set("metadata[user_id]", userId);
+    const createResp = await fetch("https://api.stripe.com/v1/customers", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: createForm.toString(),
+    });
+    const created: any = await createResp.json().catch(() => ({}));
+    if (createResp.ok && created?.id) return String(created.id);
+  } catch {
+    /* non-blocking: proceed without pre-bound customer if Stripe search fails */
+  }
+  return undefined;
+}
+
 const liveStripeAdapter: StripeGatewayAdapter = {
-  async createPaymentIntent({ amountCents, currency, description, receiptEmail, metadata }) {
+  async createPaymentIntent({ amountCents, currency, description, receiptEmail, customerId, setupFutureUsage, metadata }) {
     const creds = await resolveStripeCredentials();
     if (!creds) {
       throw new CheckoutValidationError(
@@ -882,11 +945,22 @@ const liveStripeAdapter: StripeGatewayAdapter = {
       );
     }
 
+    let resolvedCustomerId = customerId;
+    if (!resolvedCustomerId && setupFutureUsage === "off_session" && receiptEmail && metadata?.user_id) {
+      resolvedCustomerId = await ensureStripeCustomerId(creds.secretKey, receiptEmail, metadata.user_id);
+    }
+
     const form = new URLSearchParams();
     form.set("amount", String(Math.max(50, Math.trunc(amountCents))));
     form.set("currency", currency.toLowerCase());
     form.set("automatic_payment_methods[enabled]", "true");
     form.set("description", description.slice(0, 200));
+    if (resolvedCustomerId) {
+      form.set("customer", resolvedCustomerId);
+    }
+    if (setupFutureUsage === "off_session") {
+      form.set("setup_future_usage", "off_session");
+    }
     if (receiptEmail && receiptEmail.includes("@")) {
       form.set("receipt_email", receiptEmail);
     }
@@ -927,6 +1001,7 @@ const liveStripeAdapter: StripeGatewayAdapter = {
     return {
       paymentIntentId: String(pi.id),
       clientSecret: String(pi.client_secret),
+      customerId: pi.customer ? String(pi.customer) : resolvedCustomerId,
     };
   },
 
@@ -969,11 +1044,20 @@ const liveStripeAdapter: StripeGatewayAdapter = {
       chargeObj?.billing_details?.email ||
       chargeObj?.receipt_email ||
       undefined;
+    const customerId = pi.customer ? String(pi.customer) : undefined;
+    const paymentMethodId =
+      typeof pi.payment_method === "string"
+        ? pi.payment_method
+        : pi.payment_method?.id
+        ? String(pi.payment_method.id)
+        : undefined;
 
     return {
       orderId: String(pi.id),
       status: normalizedStatus,
       captureId: String(captureId),
+      customerId,
+      paymentMethodId,
       amountCents: Number(pi.amount_received || pi.amount || 0),
       currency: String(pi.currency || "usd").toUpperCase(),
       payerEmail,
@@ -988,6 +1072,93 @@ function getStripeAdapter(): StripeGatewayAdapter {
   }
   return liveStripeAdapter;
 }
+
+registerLiveAutoRenewChargeExecutor(async ({ record, periodKey, attemptNumber, amountCents, currency }): Promise<AutoRenewChargeResult> => {
+  if (!record.recurringConsent || !record.autoRenew || record.provider !== "stripe" || !record.providerCustomerId || !record.providerPaymentMethodId) {
+    return {
+      status: "FAILED",
+      failureCode: "consent_or_method_missing",
+      failureReason: "No valid recurring Stripe authorization and payment method on file.",
+    };
+  }
+  const creds = await resolveStripeCredentials();
+  if (!creds) {
+    return {
+      status: "FAILED",
+      failureCode: "gateway_not_configured",
+      failureReason: "Stripe server credentials are not configured.",
+    };
+  }
+
+  const idempotencyKey = `geflow_autorenew_${record.userId}_${periodKey}_${attemptNumber}`;
+  const form = new URLSearchParams();
+  form.set("amount", String(Math.max(50, Math.trunc(amountCents))));
+  form.set("currency", currency.toLowerCase());
+  form.set("customer", record.providerCustomerId);
+  form.set("payment_method", record.providerPaymentMethodId);
+  form.set("off_session", "true");
+  form.set("confirm", "true");
+  form.set("description", `GeFlow ${record.plan} (${record.cycle}) automatic renewal`);
+  form.set("metadata[user_id]", record.userId);
+  form.set("metadata[plan]", record.paidTier || record.plan);
+  form.set("metadata[cycle]", record.upcomingCycle || record.cycle);
+  form.set("metadata[is_renewal]", "true");
+  form.set("metadata[period_key]", periodKey);
+
+  try {
+    const resp = await fetch("https://api.stripe.com/v1/payment_intents", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${creds.secretKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: form.toString(),
+    });
+    const pi: any = await resp.json().catch(() => ({}));
+    if (resp.ok && pi?.status === "succeeded") {
+      return {
+        status: "SUCCEEDED",
+        orderId: String(pi.id),
+        captureId: typeof pi.latest_charge === "string" ? pi.latest_charge : pi.id,
+        amountCents: Number(pi.amount_received || pi.amount || amountCents),
+        currency: String(pi.currency || currency).toUpperCase(),
+        paymentMethodLabel: record.paymentMethodLabel,
+      };
+    }
+
+    const piErr = pi?.error || pi?.last_payment_error || {};
+    const status = String(pi?.status || "").toLowerCase();
+    if (status === "requires_action" || piErr?.code === "authentication_required") {
+      return {
+        status: "REQUIRES_ACTION",
+        orderId: pi?.id ? String(pi.id) : null,
+        failureCode: "authentication_required",
+        failureReason: piErr?.message || "Card issuer requires 3D Secure authentication for renewal.",
+      };
+    }
+    if (status === "processing") {
+      return {
+        status: "PENDING",
+        orderId: pi?.id ? String(pi.id) : null,
+        failureCode: "processing",
+        failureReason: "Renewal payment is processing at bank.",
+      };
+    }
+    return {
+      status: "FAILED",
+      orderId: pi?.id ? String(pi.id) : null,
+      failureCode: String(piErr?.decline_code || piErr?.code || "payment_failed"),
+      failureReason: String(piErr?.message || "Automatic renewal payment was declined by card issuer."),
+    };
+  } catch (err: any) {
+    return {
+      status: "FAILED",
+      failureCode: "network_error",
+      failureReason: err?.message || "Network error communicating with Stripe for renewal.",
+    };
+  }
+});
 
 export function verifyStripeWebhookSignature(
   signatureHeader: string | undefined,
@@ -1037,6 +1208,9 @@ export async function createCheckoutOrder(params: {
   referralCode?: string | null;
   currency?: string | null;
   gateway?: "paypal" | "stripe";
+  isRenewal?: boolean;
+  recurringConsent?: boolean;
+  consentSource?: string | null;
 }): Promise<{
   orderId: string;
   approveUrl?: string;
@@ -1056,6 +1230,7 @@ export async function createCheckoutOrder(params: {
     couponCode: params.couponCode,
     referralCode: params.referralCode,
     requestedCurrency: params.currency,
+    isRenewal: params.isRenewal,
   });
 
   if (quote.expectedAmountCents <= 0) {
@@ -1064,6 +1239,8 @@ export async function createCheckoutOrder(params: {
 
   const chosenGateway: "paypal" | "stripe" = params.gateway === "stripe" ? "stripe" : "paypal";
   const now = new Date().toISOString();
+  // Only store recurring consent when explicitly checked by user on Monthly/Yearly Stripe checkout
+  const recurringConsent = chosenGateway === "stripe" && quote.cycle !== "lifetime" && Boolean(params.recurringConsent);
 
   if (chosenGateway === "stripe") {
     const stripeAdapter = getStripeAdapter();
@@ -1072,12 +1249,15 @@ export async function createCheckoutOrder(params: {
       currency: quote.currency,
       description: `GeFlow ${quote.plan} plan (${quote.cycle})`,
       receiptEmail: params.email,
+      setupFutureUsage: recurringConsent ? "off_session" : null,
       metadata: {
         user_id: params.userId,
         plan: quote.plan,
         cycle: quote.cycle,
         coupon_code: quote.couponCode || "",
         referral_code: quote.referralCode || "",
+        is_renewal: params.isRenewal ? "true" : "false",
+        recurring_consent: recurringConsent ? "true" : "false",
       },
     });
 
@@ -1096,6 +1276,11 @@ export async function createCheckoutOrder(params: {
       couponCode: quote.couponCode,
       referralCode: quote.referralCode,
       discountSource: quote.discountSource,
+      isRenewal: Boolean(params.isRenewal),
+      recurringConsent,
+      consentSource: recurringConsent ? (params.consentSource || "checkout_checkbox") : null,
+      providerCustomerId: createdPi.customerId || null,
+      providerPaymentMethodId: null,
       status: "created",
       gateway: "stripe",
       paymentMethod: "Stripe Card",
@@ -1161,6 +1346,9 @@ export async function createCheckoutOrder(params: {
     couponCode: quote.couponCode,
     referralCode: quote.referralCode,
     discountSource: quote.discountSource,
+    isRenewal: Boolean(params.isRenewal),
+    recurringConsent: false,
+    consentSource: null,
     status: "created",
     gateway: "paypal",
     paymentMethod: "PayPal",
@@ -1420,15 +1608,31 @@ export async function verifyAndActivateCheckoutOrder(params: {
     order.payerEmail = payerEmail;
     order.paymentMethod = paymentLabel;
     order.invoiceNumber = invoiceNum;
+    order.providerCustomerId = inspection.customerId || order.providerCustomerId || null;
+    order.providerPaymentMethodId = inspection.paymentMethodId || order.providerPaymentMethodId || null;
     order.updatedAt = now;
     store.orders[orderId] = order;
     writeStore(store);
 
-    // 7. Persist verified entitlement records
+    // 7. Persist verified entitlement records using lifecycle engine (calendar-accurate UTC & period extension)
     const resolvedFullName = params.fullName || order.fullName || payerEmail?.split("@")[0] || "Customer";
-    const nextDate = new Date();
-    if (order.cycle === "yearly") nextDate.setFullYear(nextDate.getFullYear() + 1);
-    else if (order.cycle === "monthly") nextDate.setMonth(nextDate.getMonth() + 1);
+    const profilePlanSlug = order.plan;
+    const lifecycleRec = await recordVerifiedSubscriptionActivation({
+      userId: order.userId,
+      plan: order.plan,
+      cycle: order.cycle,
+      amount: paidAmount,
+      currency: order.currency,
+      orderId,
+      provider: isStripeOrder ? "stripe" : "paypal",
+      paymentMethodLabel: paymentLabel,
+      isRenewal: Boolean(order.isRenewal),
+      recurringConsent: Boolean(order.recurringConsent),
+      consentSource: order.consentSource || undefined,
+      providerCustomerId: order.providerCustomerId || null,
+      providerPaymentMethodId: order.providerPaymentMethodId || null,
+    });
+    const nextBillingIso = lifecycleRec.expiryDate;
 
     try {
       await serverSupabase
@@ -1453,7 +1657,7 @@ export async function verifyAndActivateCheckoutOrder(params: {
       serverSupabase
         .from("profiles")
         .update({
-          plan: order.plan,
+          plan: profilePlanSlug,
           status: "active",
           last_active: now,
           updated_at: now,
@@ -1462,7 +1666,7 @@ export async function verifyAndActivateCheckoutOrder(params: {
       bgSupabase
         .from("profiles")
         .update({
-          plan: order.plan,
+          plan: profilePlanSlug,
           status: "active",
           last_active: now,
           updated_at: now,
@@ -1470,7 +1674,7 @@ export async function verifyAndActivateCheckoutOrder(params: {
         .eq("user_id", order.userId),
       serverSupabase.auth.admin.updateUserById(order.userId, {
         user_metadata: {
-          plan: order.plan,
+          plan: profilePlanSlug,
           ...(resolvedFullName ? { full_name: resolvedFullName } : {}),
         },
       }),
@@ -1480,7 +1684,7 @@ export async function verifyAndActivateCheckoutOrder(params: {
         cycle: order.cycle,
         status: "active",
         amount: paidAmount,
-        next_billing_date: order.cycle === "lifetime" ? null : nextDate.toISOString(),
+        next_billing_date: nextBillingIso,
         created_at: now,
         updated_at: now,
       }),
@@ -1549,7 +1753,7 @@ export async function verifyAndActivateCheckoutOrder(params: {
         addOnCents: 0,
         netEligibleCents: Math.max(0, order.subtotalCents - order.discountCents),
         webhookVerified: true,
-        eventType: "subscription_purchase",
+        eventType: order.isRenewal ? "subscription_renewal" : "subscription_purchase",
       });
     } catch (refErr) {
       console.warn("Notice running referral hook after verified payment:", refErr);
@@ -1662,6 +1866,16 @@ export async function processPayPalWebhookEvent(params: {
           .eq("status", "active"),
       ]);
 
+      try {
+        await recordRefundOrChargebackLifecycle({
+          userId: matchedOrder.userId,
+          orderId: matchedOrder.orderId,
+          type: eventType === "PAYMENT.CAPTURE.REVERSED" ? "chargeback" : "refund",
+          reason: `PayPal webhook ${eventType}`,
+        });
+      } catch {
+        /* ignore */
+      }
       try {
         await referralService.processRefundOrChargeback({
           paymentId: matchedOrder.captureId || matchedOrder.orderId,
@@ -1778,6 +1992,16 @@ export async function processStripeWebhookEvent(params: {
           .eq("status", "active"),
       ]);
 
+      try {
+        await recordRefundOrChargebackLifecycle({
+          userId: matchedOrder.userId,
+          orderId: matchedOrder.orderId,
+          type: eventType === "charge.dispute.created" ? "chargeback" : "refund",
+          reason: `Stripe webhook ${eventType}`,
+        });
+      } catch {
+        /* ignore */
+      }
       try {
         await referralService.processRefundOrChargeback({
           paymentId: matchedOrder.captureId || matchedOrder.orderId,

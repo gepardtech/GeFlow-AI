@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ShoppingCart, Search, ScanLine, Trash2, Package, Plus, Minus,
   Banknote, CreditCard, Zap, Loader2, X, Sparkles, Scale, Pill, Droplets,
@@ -98,6 +98,7 @@ const UserPOS = () => {
   const { symbol, format: fmt, invoiceNo: makeInvoiceNo } = useMoney();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [products, setProducts] = useState<POSProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -974,6 +975,21 @@ const UserPOS = () => {
       });
     }
   };
+
+  // Handle scanned barcode passed via URL query (?barcode=...) from mobile scanner
+  useEffect(() => {
+    const barcodeParam = searchParams.get("barcode")?.trim();
+    if (!barcodeParam || loading) return;
+    const hit = findByCodeOrVariant(barcodeParam.toLowerCase());
+    if (hit) {
+      handleSimulateScan(barcodeParam);
+    } else {
+      setSearch(barcodeParam);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("barcode");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, loading, products.length]);
 
   // Scan-mode: on Enter, match a barcode/SKU exactly and add it.
   const handleScanEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {

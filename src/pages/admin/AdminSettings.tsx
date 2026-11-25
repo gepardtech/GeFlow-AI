@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { CURRENCIES } from "@/lib/currencies";
 import { supabase } from "@/integrations/supabase/client";
 import PanelLayout from "@/components/PanelLayout";
@@ -13,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  Settings, Palette, CreditCard, Shield, Bell, Loader2, Save, Upload, ImageIcon, Globe, Trash2, Mail,
+  Settings, Palette, CreditCard, Shield, Bell, Loader2, Save, Upload, ImageIcon, Globe, Trash2, Mail, Smartphone,
 } from "lucide-react";
 import { EmailTemplatesManager } from "@/components/admin/EmailTemplatesManager";
 import { AdminSocialAndFooterSettings } from "@/components/admin/AdminSocialAndFooterSettings";
@@ -275,9 +276,16 @@ const AdminSettings = () => {
           <h1 className="text-3xl md:text-4xl font-bold mb-1">System Settings</h1>
           <p className="text-sm text-muted-foreground">Branding, billing defaults, security policies and platform-wide alerts. Changes apply in real time.</p>
         </div>
-        <Button onClick={save} disabled={saving} className="cta-btn h-11 px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-md shadow-sky-500/25">
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="h-4 w-4 mr-2" /> Save changes</>}
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link to="/admin/settings/mobile-navigation">
+            <Button type="button" variant="outline" className="h-11 rounded-xl font-semibold">
+              <Smartphone className="h-4 w-4 mr-2" /> Mobile Navigation
+            </Button>
+          </Link>
+          <Button onClick={save} disabled={saving} className="cta-btn h-11 px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-md shadow-sky-500/25">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="h-4 w-4 mr-2" /> Save changes</>}
+          </Button>
+        </div>
       </div>
 
       <Tabs defaultValue="general">

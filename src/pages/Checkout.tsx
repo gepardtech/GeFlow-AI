@@ -92,6 +92,7 @@ const Checkout = () => {
 
   const plan = resolvedPlan;
   const period = resolvedPeriod;
+  const isRenewal = params.get("renew") === "1" || params.get("renewal") === "1";
   const data = PLAN_DATA[plan] ?? PLAN_DATA.standard;
   const subtotal = priceOf(plan, period, data.pricing[period] ?? data.pricing.monthly);
 
@@ -740,6 +741,7 @@ const Checkout = () => {
                       <StripeCardSection
                         publishableKey={stripePublishableKey}
                         {...payProps}
+                        isRenewal={isRenewal}
                         ctaLabel={ctaLabel}
                         priceLabel={fx(Number(total))}
                       />

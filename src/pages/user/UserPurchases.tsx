@@ -3,6 +3,7 @@ import {
   ShoppingBag, Download, Plus, DollarSign, Boxes, Building2, Clock,
   Search, Eye, Package, RefreshCw, Loader2, Trash2,
 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import UserPanelGate from "@/components/UserPanelGate";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,6 +36,16 @@ const UserPurchases = () => {
   const [architectOpen, setArchitectOpen] = useState(false);
   const [ledger, setLedger] = useState<PurchaseRecord | null>(null);
   const [deleteRow, setDeleteRow] = useState<PurchaseRecord | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get("quickAction") === "add-purchase" && active && !bizLoading) {
+      setArchitectOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("quickAction");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, active, bizLoading, setSearchParams]);
 
   const load = useCallback(async () => {
     if (!active) { setLoading(false); return; }
