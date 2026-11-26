@@ -102,6 +102,10 @@ export default function QuickAddSheet({
     isFeatureEnabled,
   });
 
+  const registryMap = new Map(
+    getQuickActionsRegistryForScope(scope).map((entry) => [entry.actionId, entry])
+  );
+
   const isLocked = (route: string) =>
     lockedPaths.some((p) => route === p || route.startsWith(p + "/"));
 
@@ -114,10 +118,10 @@ export default function QuickAddSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[80vh] overflow-y-auto md:hidden"
+        className="rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] max-h-[80vh] overflow-y-auto md:hidden bg-background"
         aria-label={scope === "admin" ? "Admin Quick Actions" : "Quick Add"}
       >
-        <SheetHeader className="text-left mb-3">
+        <SheetHeader className="text-left mb-3 pr-8">
           <SheetTitle className="text-base font-bold">
             {scope === "admin" ? "Admin Quick Actions" : "Quick Add"}
           </SheetTitle>
@@ -136,6 +140,8 @@ export default function QuickAddSheet({
           <div className="grid grid-cols-1 gap-2">
             {actions.map((action) => {
               const locked = isLocked(action.route);
+              const regEntry = registryMap.get(action.action_id);
+              const subtitle = regEntry?.description || "Quick workflow shortcut";
               return (
                 <button
                   key={action.id}
@@ -152,7 +158,7 @@ export default function QuickAddSheet({
                         {action.label}
                       </p>
                       <p className="text-[11px] text-muted-foreground truncate">
-                        {action.route.split("?")[0]}
+                        {subtitle}
                       </p>
                     </div>
                   </div>

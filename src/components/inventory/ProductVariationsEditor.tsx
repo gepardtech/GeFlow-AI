@@ -553,16 +553,16 @@ export const ProductVariationsEditor: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0 w-full">
       {/* Product Type Selector Tabs */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-sky-500" />
-            Product Architecture &amp; Variation Engine
+      <div className="space-y-2 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5 min-w-0">
+            <Layers className="w-4 h-4 text-sky-500 shrink-0" />
+            <span className="truncate">Product Architecture &amp; Variation Engine</span>
           </span>
           {/* Quick industry buttons */}
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
@@ -593,7 +593,7 @@ export const ProductVariationsEditor: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0">
           {PRODUCT_TYPES.map((item) => {
             const Icon = item.icon;
             const isSelected = config.product_type === item.type;
@@ -602,7 +602,7 @@ export const ProductVariationsEditor: React.FC<Props> = ({
                 key={item.type}
                 type="button"
                 onClick={() => handleTypeChange(item.type)}
-                className={`p-2.5 rounded-xl border text-left transition flex items-start gap-2.5 ${
+                className={`p-2.5 rounded-xl border text-left transition flex items-start gap-2.5 min-w-0 ${
                   isSelected
                     ? "bg-sky-500/10 border-sky-500 text-sky-600 dark:text-sky-400 shadow-sm"
                     : "bg-card hover:bg-muted border-border text-foreground"
@@ -631,7 +631,7 @@ export const ProductVariationsEditor: React.FC<Props> = ({
 
       {/* ---------------- VARIABLE PRODUCT VIEW ---------------- */}
       {config.product_type === "variable" && (
-        <div className="space-y-4 pt-2 border-t border-border">
+        <div className="space-y-4 pt-2 border-t border-border min-w-0">
           {/* Attributes Builder */}
           <div className="space-y-3 p-4 rounded-xl bg-muted/30 border border-border">
             <div className="flex items-center justify-between">
@@ -698,7 +698,7 @@ export const ProductVariationsEditor: React.FC<Props> = ({
                             (e.target as HTMLInputElement).value = "";
                           }
                         }}
-                        className="text-xs px-2 py-0.5 bg-background border border-border rounded-md w-44 focus:outline-none focus:border-sky-500"
+                        className="text-xs px-2 py-0.5 bg-background border border-border rounded-md w-full sm:w-44 min-w-0 focus:outline-none focus:border-sky-500"
                       />
                     </div>
                   </div>
@@ -791,8 +791,8 @@ export const ProductVariationsEditor: React.FC<Props> = ({
           )}
 
           {/* Combinations Generator Button & Actions */}
-          <div className="flex items-center justify-between p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/20">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/20 min-w-0">
+            <div className="min-w-0">
               <span className="text-xs font-bold text-sky-700 dark:text-sky-300 block">
                 3. Generate Variation Combinations
               </span>
@@ -803,7 +803,7 @@ export const ProductVariationsEditor: React.FC<Props> = ({
             <Button
               type="button"
               onClick={handleGenerateCombinations}
-              className="text-xs font-bold h-9 bg-sky-500 hover:bg-sky-600 text-white gap-1.5 shadow-sm"
+              className="text-xs font-bold h-9 bg-sky-500 hover:bg-sky-600 text-white gap-1.5 shadow-sm shrink-0 w-full sm:w-auto"
             >
               <Wand2 className="w-3.5 h-3.5" />
               Generate All Combinations
@@ -839,8 +839,8 @@ export const ProductVariationsEditor: React.FC<Props> = ({
                 })()}
               </div>
 
-              <div className="rounded-xl border border-border overflow-hidden bg-card">
-                <div className="overflow-x-auto">
+              <div className="rounded-xl border border-border overflow-hidden bg-card w-full min-w-0">
+                <div className="overflow-x-auto max-w-full">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-muted/60 text-muted-foreground uppercase font-bold text-[10px] border-b border-border">
                       <tr>
@@ -959,7 +959,7 @@ export const ProductVariationsEditor: React.FC<Props> = ({
                 <label className="text-xs font-semibold text-foreground block mb-1">
                   Measurement Unit
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
                   {["g", "kg", "lb", "oz", "ml", "l", "m"].map((u) => (
                     <button
                       key={u}
@@ -1078,16 +1078,16 @@ export const ProductVariationsEditor: React.FC<Props> = ({
               </div>
 
               {/* Options List */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {group.options.map((opt) => (
-                  <div key={opt.id} className="flex items-center gap-2">
+                  <div key={opt.id} className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
                     <Input
                       value={opt.name}
                       onChange={(e) => handleUpdateOption(group.id, opt.id, { name: e.target.value })}
                       placeholder="Add-on name (e.g. Extra Mozzarella)"
-                      className="text-xs h-7 flex-1"
+                      className="text-xs h-7 flex-1 min-w-[140px]"
                     />
-                    <div className="flex items-center gap-1 w-28">
+                    <div className="flex items-center gap-1 w-24 sm:w-28 shrink-0">
                       <span className="text-xs text-muted-foreground font-semibold">+</span>
                       <Input
                         type="number"
@@ -1116,19 +1116,19 @@ export const ProductVariationsEditor: React.FC<Props> = ({
           ))}
 
           {/* Add Modifier Group Input */}
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
             <Input
               placeholder="New Modifier Group (e.g. Toppings, Sauces, Packaging)"
               value={newModifierGroupName}
               onChange={(e) => setNewModifierGroupName(e.target.value)}
-              className="text-xs h-8"
+              className="text-xs h-8 flex-1 min-w-0"
             />
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={handleAddModifierGroup}
-              className="text-xs h-8 shrink-0 gap-1"
+              className="text-xs h-8 shrink-0 gap-1 w-full sm:w-auto"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Group

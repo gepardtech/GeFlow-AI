@@ -391,13 +391,13 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6 min-w-0">
       {/* Header Info Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-card border border-border">
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-bold text-foreground">POS & Billing Payment Methods</h3>
-            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-500 border border-sky-500/20">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 p-3.5 sm:p-4 rounded-2xl bg-card border border-border">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-bold text-foreground">POS &amp; Billing Payment Methods</h3>
+            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-500 border border-sky-500/20 shrink-0">
               {countryKey.toUpperCase()} REGION
             </span>
           </div>
@@ -406,23 +406,23 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={handleResetDefaults}
-            className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5"
+            className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 justify-center"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Reset Defaults
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" /> Reset Defaults
           </Button>
           <Button
             type="button"
             size="sm"
             onClick={() => setAddOpen(true)}
-            className="h-9 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold gap-1.5"
+            className="h-9 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold gap-1.5 justify-center"
           >
-            <Plus className="h-3.5 w-3.5" /> Add Method
+            <Plus className="h-3.5 w-3.5 shrink-0" /> Add Method
           </Button>
         </div>
       </div>
@@ -432,23 +432,23 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
         {methods.map((method, index) => (
           <div
             key={method.id}
-            className={`p-4 flex items-center justify-between gap-4 transition ${
+            className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition ${
               method.enabled ? "bg-card" : "bg-muted/30 opacity-60"
             }`}
           >
-            <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
               <div className="h-10 w-10 rounded-xl bg-muted/60 border border-border/80 flex items-center justify-center shrink-0">
                 {renderIcon(method.type, method.iconName)}
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span className="font-bold text-sm text-foreground truncate">{method.name}</span>
                   {method.isDefault && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
                       DEFAULT
                     </span>
                   )}
-                  <span className="text-[10px] uppercase font-semibold text-muted-foreground px-1.5 py-0.2 rounded bg-muted">
+                  <span className="text-[10px] uppercase font-semibold text-muted-foreground px-1.5 py-0.5 rounded bg-muted shrink-0">
                     {method.type}
                   </span>
                 </div>
@@ -464,7 +464,7 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/50">
               {/* Up / Down sort */}
               <div className="flex items-center">
                 <button
@@ -487,41 +487,43 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
                 </button>
               </div>
 
-              {/* Set Default */}
-              {!method.isDefault && method.enabled && (
-                <button
-                  type="button"
-                  onClick={() => handleSetDefault(method.id)}
-                  className="text-[11px] font-bold text-muted-foreground hover:text-primary px-2 py-1 rounded-lg hover:bg-muted cursor-pointer transition hidden sm:inline-block"
-                >
-                  Make Default
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {/* Set Default */}
+                {!method.isDefault && method.enabled && (
+                  <button
+                    type="button"
+                    onClick={() => handleSetDefault(method.id)}
+                    className="text-[11px] font-bold text-muted-foreground hover:text-primary px-2 py-1 rounded-lg hover:bg-muted cursor-pointer transition"
+                  >
+                    Make Default
+                  </button>
+                )}
 
-              {/* Toggle Switch */}
-              <div className="flex items-center gap-2 pl-3 border-l border-border">
-                <span className={`text-[11px] font-bold select-none ${method.enabled ? "text-emerald-500" : "text-muted-foreground"}`}>
-                  {method.enabled ? "Enabled" : "Disabled"}
-                </span>
-                <Switch
-                  id={`payment-method-switch-${method.id}`}
-                  checked={method.enabled}
-                  onCheckedChange={(val) => handleToggle(method.id, val)}
-                  aria-label={`Enable or disable ${method.name}`}
-                />
+                {/* Toggle Switch */}
+                <div className="flex items-center gap-2 pl-2 sm:pl-3 border-l border-border">
+                  <span className={`text-[11px] font-bold select-none ${method.enabled ? "text-emerald-500" : "text-muted-foreground"}`}>
+                    {method.enabled ? "Enabled" : "Disabled"}
+                  </span>
+                  <Switch
+                    id={`payment-method-switch-${method.id}`}
+                    checked={method.enabled}
+                    onCheckedChange={(val) => handleToggle(method.id, val)}
+                    aria-label={`Enable or disable ${method.name}`}
+                  />
+                </div>
+
+                {/* Delete if custom */}
+                {method.id.startsWith("custom_") && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(method.id)}
+                    className="p-1.5 text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-lg transition cursor-pointer"
+                    title="Delete Custom Method"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
-
-              {/* Delete if custom */}
-              {method.id.startsWith("custom_") && (
-                <button
-                  type="button"
-                  onClick={() => handleDelete(method.id)}
-                  className="p-1.5 text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 rounded-lg transition cursor-pointer"
-                  title="Delete Custom Method"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              )}
             </div>
           </div>
         ))}
@@ -533,7 +535,7 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="h-11 px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm shadow-md gap-2"
+          className="w-full sm:w-auto justify-center h-11 px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm shadow-md gap-2"
         >
           {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save Payment Methods
@@ -541,15 +543,15 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
       </div>
 
       {/* Store Credit & Udhar Customer Khata Collection */}
-      <div className="p-6 rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
+      <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-card border border-border/80 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center border border-amber-500/20 font-bold">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="h-8 w-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center border border-amber-500/20 font-bold shrink-0">
                 <FileText className="h-4 w-4" />
               </div>
               <h3 className="text-base font-bold text-foreground">Store Credit &amp; Customer Udhar (Khata Collection)</h3>
-              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
                 Active Ledger
               </span>
             </div>
@@ -558,23 +560,23 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setAddBuyerOpen(true)}
-              className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5 border-border/80"
+              className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5 border-border/80 justify-center"
             >
-              <Plus className="h-3.5 w-3.5" /> Add Buyer
+              <Plus className="h-3.5 w-3.5 shrink-0" /> Add Buyer
             </Button>
             <Button
               type="button"
               size="sm"
               onClick={() => navigate("/dashboard/customer-credits")}
-              className="h-9 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold gap-1.5 shadow-sm"
+              className="h-9 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold gap-1.5 shadow-sm justify-center"
             >
-              Open Udhar Manager <ExternalLink className="h-3.5 w-3.5" />
+              Udhar Manager <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </Button>
           </div>
         </div>
@@ -653,27 +655,27 @@ export const PaymentMethodsSettings: React.FC<Props> = ({ business, onSaved }) =
             <div className="rounded-2xl border border-border overflow-hidden divide-y divide-border">
               {storeCredits.slice(0, 5).map((credit) => (
                 <div key={credit.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/30 transition">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-foreground">{credit.customerName}</span>
-                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-foreground truncate">{credit.customerName}</span>
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
                         {credit.buyerId || "BUY-10001"}
                       </span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground truncate">
                       {credit.customerPhone || "No phone"} • Limit: ${credit.creditLimit ?? 1000}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40">
+                    <div className="text-left sm:text-right">
                       <p className="text-[10px] uppercase font-bold text-muted-foreground">Udhar Debt</p>
                       <p className={`text-xs font-black ${Number(credit.outstandingUdhar) > 0 ? "text-rose-500" : "text-emerald-500"}`}>
                         ${Number(credit.outstandingUdhar || 0).toFixed(2)}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <Button
                         type="button"
                         size="sm"

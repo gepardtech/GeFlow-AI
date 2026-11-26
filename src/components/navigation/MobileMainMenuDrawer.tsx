@@ -150,14 +150,14 @@ export default function MobileMainMenuDrawer({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        side="left"
-        className="w-[85vw] max-w-xs p-0 flex flex-col md:hidden"
+        side="right"
+        className="w-[85vw] max-w-xs p-0 flex flex-col md:hidden bg-background"
         aria-label={isPathAdmin ? "Admin navigation menu" : "User navigation menu"}
       >
         <SheetTitle className="sr-only">
           {isPathAdmin ? "Admin Main Menu" : "GeFlow Main Menu"}
         </SheetTitle>
-        <div className="flex items-center p-4 border-b border-border h-14 flex-shrink-0">
+        <div className="flex items-center p-4 pr-12 border-b border-border h-14 flex-shrink-0">
           {brandLogo}
         </div>
         {workspaceSwitcher}

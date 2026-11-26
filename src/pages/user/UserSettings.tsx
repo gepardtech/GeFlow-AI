@@ -88,7 +88,7 @@ interface TaxBracket {
 // Sound synthesis and ALARM_RINGTONES provided by @/lib/stockAlertService and re-exported above.
 
 export const UserSettings = () => {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, resolvedTheme } = useTheme();
   const { active, activeBusiness, categorySettings, categoryName, refresh: refreshActiveBusiness } = useActiveBusiness();
   const { settings: platformSettings } = usePlatformSettings();
   const { toast } = useToast();
@@ -147,7 +147,25 @@ export const UserSettings = () => {
   // ---------------------------------------------------------------------------
   // 4. PREFERENCE TAB STATE
   // ---------------------------------------------------------------------------
-  const [selectedTheme, setSelectedTheme] = useState<"light" | "dark" | "system">("light");
+  const resolveLiveTheme = useCallback((): "light" | "dark" | "system" => {
+    if (theme === "light" || theme === "dark" || theme === "system") {
+      return theme;
+    }
+    try {
+      const stored = localStorage.getItem("theme") || localStorage.getItem("geflow_theme");
+      if (stored === "light" || stored === "dark" || stored === "system") {
+        return stored;
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+    if (typeof document !== "undefined" && document.documentElement.classList.contains("dark")) {
+      return "dark";
+    }
+    return "light";
+  }, [theme]);
+
+  const [selectedTheme, setSelectedTheme] = useState<"light" | "dark" | "system">(() => resolveLiveTheme());
   const [densityMode, setDensityMode] = useState<"comfortable" | "compact">("comfortable");
   const [accentColor, setAccentColor] = useState("sky");
   const [language, setLanguage] = useState("en");
@@ -292,8 +310,19 @@ export const UserSettings = () => {
         if (parsed.alertRecipients) setAlertRecipients(parsed.alertRecipients);
         if (parsed.alertAudible !== undefined) setAlertAudible(parsed.alertAudible);
 
-        // Preference
-        if (parsed.selectedTheme) {
+        // Preference: keep active global Day/Night theme authoritative over stale per-business cache
+        const liveStoredTheme = (() => {
+          try {
+            return localStorage.getItem("theme") || localStorage.getItem("geflow_theme");
+          } catch {
+            return null;
+          }
+        })();
+        if (theme === "light" || theme === "dark" || theme === "system") {
+          setSelectedTheme(theme);
+        } else if (liveStoredTheme === "light" || liveStoredTheme === "dark" || liveStoredTheme === "system") {
+          setSelectedTheme(liveStoredTheme);
+        } else if (parsed.selectedTheme) {
           setSelectedTheme(parsed.selectedTheme);
         }
         if (parsed.densityMode) setDensityMode(parsed.densityMode);
@@ -342,7 +371,7 @@ export const UserSettings = () => {
         setEnableSecondaryTax(false);
         setSecondaryTaxRate(0);
         setSecondaryTaxLabel("Eco Surcharge");
-        setSelectedTheme((theme as any) || "light");
+        setSelectedTheme(resolveLiveTheme());
       }
 
       // Also check geflow_biz_logos
@@ -404,17 +433,36 @@ export const UserSettings = () => {
     loadSettings();
   }, [loadSettings]);
 
-  // Sync theme changes from header toggle or other windows
+  // Keep Preferences theme state strictly in sync with next-themes, header toggle, and other windows
+  useEffect(() => {
+    if (theme === "light" || theme === "dark" || theme === "system") {
+      setSelectedTheme(theme);
+    } else if (resolvedTheme === "light" || resolvedTheme === "dark") {
+      setSelectedTheme(resolvedTheme);
+    }
+  }, [theme, resolvedTheme]);
+
   useEffect(() => {
     const handleThemeChange = (e: any) => {
       const newTheme = e.detail?.theme;
       if (newTheme === "light" || newTheme === "dark" || newTheme === "system") {
         setSelectedTheme(newTheme);
+      } else {
+        setSelectedTheme(resolveLiveTheme());
+      }
+    };
+    const handleStorageTheme = (e: StorageEvent) => {
+      if (e.key === "theme" || e.key === "geflow_theme") {
+        setSelectedTheme(resolveLiveTheme());
       }
     };
     window.addEventListener("geflow:theme-changed", handleThemeChange);
-    return () => window.removeEventListener("geflow:theme-changed", handleThemeChange);
-  }, []);
+    window.addEventListener("storage", handleStorageTheme);
+    return () => {
+      window.removeEventListener("geflow:theme-changed", handleThemeChange);
+      window.removeEventListener("storage", handleStorageTheme);
+    };
+  }, [resolveLiveTheme]);
 
   // Realtime Supabase subscription for active business updates
   useEffect(() => {
@@ -877,23 +925,41 @@ export const UserSettings = () => {
     });
   };
 
+  const isDomDark =
+    typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+  const activeThemeCard: "light" | "dark" | "system" =
+    theme === "system" || selectedTheme === "system"
+      ? "system"
+      : theme === "dark" || selectedTheme === "dark" || resolvedTheme === "dark" || isDomDark
+        ? "dark"
+        : "light";
+  const isResolvedDark =
+    activeThemeCard === "dark" ||
+    (activeThemeCard === "system" && (resolvedTheme === "dark" || isDomDark));
+  const themeDisplayLabel =
+    activeThemeCard === "dark"
+      ? "Night Dark Mode"
+      : activeThemeCard === "system"
+        ? `OS Auto (${isResolvedDark ? "Night Dark" : "Day Light"})`
+        : "Day Light Mode";
+
   return (
     <UserPanelGate pageTitle="Settings" module="settings">
-      <div className="w-full space-y-8 min-w-0 pb-20">
+      <div className="w-full space-y-5 sm:space-y-8 min-w-0 overflow-x-hidden pb-12 sm:pb-20">
         {/* ========================================================================= */}
         {/* HEADER & TAB NAVIGATION BAR                                               */}
         {/* ========================================================================= */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/70 pb-6">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center border border-sky-500/20">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-4 border-b border-border/70 pb-4 sm:pb-6">
+          <div className="min-w-0">
+            <div className="flex items-start sm:items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center border border-sky-500/20 shrink-0">
                 <Store className="w-5 h-5" />
               </div>
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-3xl font-black tracking-tight text-foreground">
                   Workspace Settings
                 </h1>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
                   Configure store identity, POS terminal mechanics, alerts, UI themes, and tax brackets.
                 </p>
               </div>
@@ -901,98 +967,98 @@ export const UserSettings = () => {
           </div>
 
           {/* Top Actions: Save Button & Quick Day/Night Toggle */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 w-full md:w-auto">
             <Button
               onClick={handleSaveSettings}
               disabled={saving}
-              className="cta-btn h-10 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0 flex items-center gap-2"
+              className="cta-btn w-full md:w-auto justify-center h-11 sm:h-10 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs border-0 flex items-center gap-2"
             >
-              <Save className="w-4 h-4" />
+              <Save className="w-4 h-4 shrink-0" />
               {saving ? "Saving Changes..." : "Save Settings"}
             </Button>
           </div>
         </div>
 
         {/* ========================================================================= */}
-        {/* TAB CONTROLS (5 TABS: Info, POS, Alert, Preference, Tax)                 */}
+        {/* TAB CONTROLS (6 TABS: Info, POS, Alert, Preference, Tax, Payment Methods) */}
         {/* ========================================================================= */}
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-muted/60 dark:bg-muted/30 border border-border/80 overflow-x-auto no-scrollbar">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 p-1.5 rounded-2xl bg-muted/60 dark:bg-muted/30 border border-border/80 sm:overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setActiveTab("info")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center justify-start sm:justify-center gap-2 min-h-[40px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-w-0 ${
               activeTab === "info"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
             }`}
           >
-            <Info className="w-4 h-4 text-sky-500" />
-            <span>Store Info</span>
+            <Info className="w-4 h-4 text-sky-500 shrink-0" />
+            <span className="truncate">Store Info</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("pos")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center justify-start sm:justify-center gap-2 min-h-[40px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-w-0 ${
               activeTab === "pos"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
             }`}
           >
-            <Receipt className="w-4 h-4 text-emerald-500" />
-            <span>POS &amp; Receipts</span>
+            <Receipt className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span className="truncate">POS &amp; Receipts</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("alert")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center justify-start sm:justify-center gap-2 min-h-[40px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-w-0 ${
               activeTab === "alert"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
             }`}
           >
-            <Bell className="w-4 h-4 text-amber-500" />
-            <span>Stock Alerts</span>
+            <Bell className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="truncate">Stock Alerts</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("preference")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center justify-start sm:justify-center gap-2 min-h-[40px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-w-0 ${
               activeTab === "preference"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
             }`}
           >
-            <Sliders className="w-4 h-4 text-purple-500" />
-            <span>Preferences</span>
+            <Sliders className="w-4 h-4 text-purple-500 shrink-0" />
+            <span className="truncate">Preferences</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("tax")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center justify-start sm:justify-center gap-2 min-h-[40px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-w-0 ${
               activeTab === "tax"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
             }`}
           >
-            <Percent className="w-4 h-4 text-rose-500" />
-            <span>Tax &amp; Fiscal</span>
+            <Percent className="w-4 h-4 text-rose-500 shrink-0" />
+            <span className="truncate">Tax &amp; Fiscal</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("billing")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+            className={`flex items-center justify-start sm:justify-center gap-2 min-h-[40px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap min-w-0 ${
               activeTab === "billing"
                 ? "bg-card text-foreground shadow-xs border border-border/60"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
             }`}
           >
-            <CreditCard className="w-4 h-4 text-sky-500" />
-            <span>Payment Methods</span>
+            <CreditCard className="w-4 h-4 text-sky-500 shrink-0" />
+            <span className="truncate">Payment Methods</span>
           </button>
         </div>
 
@@ -1002,8 +1068,8 @@ export const UserSettings = () => {
         {activeTab === "info" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
             {/* Left 2 Cols: Form Fields */}
-            <div className="lg:col-span-2 space-y-6">
-              <div className="premium-card card-glow-sky animate-enter p-6 sm:p-7 rounded-3xl space-y-6">
+            <div className="lg:col-span-2 space-y-5 sm:space-y-6 min-w-0">
+              <div className="premium-card card-glow-sky animate-enter p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5 sm:space-y-6 min-w-0">
                 <div>
                   <h3 className="text-base font-bold text-foreground">General Information</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1098,22 +1164,22 @@ export const UserSettings = () => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                         Base Operating Currency
                       </Label>
-                      <span className="flex items-center gap-1 text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20 shrink-0">
                         <Lock className="w-2.5 h-2.5" /> Immutable
                       </span>
                     </div>
-                    <div className="h-11 px-3.5 rounded-2xl bg-muted/40 border border-border/80 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <DollarSign className="w-4 h-4 text-sky-500" />
-                        <span className="text-xs font-bold text-foreground">
+                    <div className="min-h-[2.75rem] py-2 px-3.5 rounded-2xl bg-muted/40 border border-border/80 flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <DollarSign className="w-4 h-4 text-sky-500 shrink-0" />
+                        <span className="text-xs font-bold text-foreground truncate">
                           {currency} ({CURRENCIES.find((c) => c.code === currency)?.name || currency})
                         </span>
                       </div>
-                      <span className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">
+                      <span className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider shrink-0">
                         Set at Registration
                       </span>
                     </div>
@@ -1149,9 +1215,9 @@ export const UserSettings = () => {
             </div>
 
             {/* Right 1 Col: Logo Card & Quick Info */}
-            <div className="space-y-6">
+            <div className="space-y-5 sm:space-y-6 min-w-0">
               {/* Store Logo Card */}
-              <div className="glass-card card-glow-violet animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
+              <div className="glass-card card-glow-violet animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-4 min-w-0">
                 <h3 className="text-base font-bold text-foreground">Store Branding</h3>
                 <p className="text-xs text-muted-foreground">
                   Your store logo will appear on receipts, emails, and the POS header.
@@ -1225,7 +1291,7 @@ export const UserSettings = () => {
               </div>
 
               {/* Business Overview Card */}
-              <div className="glass-card card-glow-emerald animate-enter stagger-3 p-6 rounded-3xl space-y-3">
+              <div className="glass-card card-glow-emerald animate-enter stagger-3 p-4 sm:p-6 rounded-2xl sm:rounded-3xl space-y-3 min-w-0">
                 <div className="flex items-center gap-2 text-emerald-500">
                   <ShieldCheck className="w-4 h-4" />
                   <span className="text-xs font-bold uppercase tracking-wider">Multi-Store Sync</span>
@@ -1244,9 +1310,9 @@ export const UserSettings = () => {
         {activeTab === "pos" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
             {/* Left 2 Cols: POS Options */}
-            <div className="lg:col-span-2 space-y-6">
+            <div className="lg:col-span-2 space-y-5 sm:space-y-6 min-w-0">
               {/* Receipt Header & Footer Customization */}
-              <div className="premium-card card-glow-emerald animate-enter p-6 sm:p-7 rounded-3xl space-y-5">
+              <div className="premium-card card-glow-emerald animate-enter p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5 min-w-0">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Receipt Customization</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1256,7 +1322,7 @@ export const UserSettings = () => {
 
                 <div className="space-y-4">
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                         Receipt Header Title / Store Name
                       </Label>
@@ -1272,9 +1338,12 @@ export const UserSettings = () => {
                             });
                           }
                         }}
-                        className="text-[10px] font-bold text-sky-500 hover:text-sky-600 hover:underline cursor-pointer flex items-center gap-1"
+                        className="text-[10px] font-bold text-sky-500 hover:text-sky-600 hover:underline cursor-pointer flex items-center gap-1 max-w-full text-left truncate"
                       >
-                        <Store className="w-3 h-3" /> Use Store Name ({active?.business_name || activeBusiness?.business_name || "Active Store"})
+                        <Store className="w-3 h-3 shrink-0" />
+                        <span className="truncate">
+                          Use Store Name ({active?.business_name || activeBusiness?.business_name || "Active Store"})
+                        </span>
                       </button>
                     </div>
                     <Input
@@ -1385,7 +1454,7 @@ export const UserSettings = () => {
               </div>
 
               {/* Operational POS Mechanics */}
-              <div className="premium-card card-glow-sky animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-5">
+              <div className="premium-card card-glow-sky animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5 min-w-0">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Hardware &amp; Scanner Mechanics</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1464,8 +1533,8 @@ export const UserSettings = () => {
             </div>
 
             {/* Right 1 Col: Live Thermal Receipt Preview */}
-            <div className="space-y-6">
-              <div className="glass-card card-glow-indigo animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
+            <div className="space-y-5 sm:space-y-6 min-w-0">
+              <div className="glass-card card-glow-indigo animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-4 min-w-0">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold text-foreground">Live Receipt Preview</h3>
                   <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
@@ -1589,8 +1658,8 @@ export const UserSettings = () => {
         {activeTab === "alert" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
             {/* Left 2 Cols: Alert Form */}
-            <div className="lg:col-span-2 space-y-6">
-              <div className="premium-card card-glow-amber animate-enter p-6 sm:p-7 rounded-3xl space-y-6">
+            <div className="lg:col-span-2 space-y-5 sm:space-y-6 min-w-0">
+              <div className="premium-card card-glow-amber animate-enter p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5 sm:space-y-6 min-w-0">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Stock Alert Parameters</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1614,7 +1683,7 @@ export const UserSettings = () => {
                       onChange={(e) => setLowStockThreshold(parseInt(e.target.value) || 5)}
                       className="h-11 rounded-2xl text-xs font-medium"
                     />
-                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
                       <span>Current: <strong className="text-foreground">{lowStockThreshold} units</strong></span>
                       <span>Cat Default: <strong className="text-muted-foreground">{categorySettings?.stock_alert_limit ?? 10} units{categoryName ? ` (${categoryName})` : ""}</strong></span>
                     </div>
@@ -1700,12 +1769,12 @@ export const UserSettings = () => {
                   </div>
 
                   {/* Stock Alert Alarm Ringtone */}
-                  <div className="p-4 rounded-2xl bg-muted/30 border border-border/70 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-muted/30 border border-border/70 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="min-w-0">
                         <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                          <Volume2 className="h-4 w-4 text-sky-500" />
-                          Stock Alert Warning Ringtone ({ALARM_RINGTONES.length} Choices)
+                          <Volume2 className="h-4 w-4 text-sky-500 shrink-0" />
+                          <span>Stock Alert Warning Ringtone ({ALARM_RINGTONES.length} Choices)</span>
                         </Label>
                         <p className="text-[10px] text-muted-foreground mt-0.5">
                           Audible sound played on low stock warning or zero-stock trigger (Default: Single Bell 🔔).
@@ -1716,7 +1785,7 @@ export const UserSettings = () => {
                         size="sm"
                         variant="outline"
                         onClick={() => playAlarmSound(alertRingtone)}
-                        className="h-8 px-3 rounded-xl text-xs gap-1.5 font-bold text-sky-500 hover:text-sky-600 hover:bg-sky-500/10 border-sky-500/30"
+                        className="h-8 px-3 rounded-xl text-xs gap-1.5 font-bold text-sky-500 hover:text-sky-600 hover:bg-sky-500/10 border-sky-500/30 shrink-0"
                       >
                         <Volume2 className="h-3.5 w-3.5" /> Test Sound
                       </Button>
@@ -1787,8 +1856,8 @@ export const UserSettings = () => {
             </div>
 
             {/* Right 1 Col: Test Alert Trigger & Telemetry */}
-            <div className="space-y-6">
-              <div className="glass-card card-glow-amber animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
+            <div className="space-y-5 sm:space-y-6 min-w-0">
+              <div className="glass-card card-glow-amber animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-4 min-w-0">
                 <div className="flex items-center gap-2 text-amber-500">
                   <AlertTriangle className="w-5 h-5" />
                   <h3 className="text-base font-bold text-foreground">Simulate Alert Signal</h3>
@@ -1827,9 +1896,9 @@ export const UserSettings = () => {
         {activeTab === "preference" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
             {/* Left 2 Cols: UI Themes & Locales */}
-            <div className="lg:col-span-2 space-y-6">
+            <div className="lg:col-span-2 space-y-5 sm:space-y-6 min-w-0">
               {/* Day / Night Theme Cards */}
-              <div className="premium-card card-glow-violet animate-enter p-6 sm:p-7 rounded-3xl space-y-5">
+              <div className="premium-card card-glow-violet animate-enter p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-4 sm:space-y-5 min-w-0">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Theme &amp; Display Archetype</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -1837,7 +1906,7 @@ export const UserSettings = () => {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                   {/* LIGHT MODE CARD */}
                   <button
                     type="button"
@@ -1845,25 +1914,25 @@ export const UserSettings = () => {
                       applyTheme("light");
                       toast({ title: "Light Theme Activated", description: "Pristine daytime UI active." });
                     }}
-                    className={`p-4 rounded-2xl border-2 flex flex-col items-center text-center gap-3 transition-all ${
-                      selectedTheme === "light"
+                    className={`p-3.5 sm:p-4 rounded-2xl border-2 flex flex-row sm:flex-col items-center text-left sm:text-center gap-3 transition-all ${
+                      activeThemeCard === "light"
                         ? "border-sky-500 bg-sky-500/10 shadow-md ring-2 ring-sky-500/20"
-                        : "border-border/80 hover:border-border bg-card opacity-70 hover:opacity-100"
+                        : "border-border/80 hover:border-border bg-card opacity-75 hover:opacity-100"
                     }`}
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center border border-amber-500/20">
-                      <Sun className="w-6 h-6" />
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center border border-amber-500/20 shrink-0">
+                      <Sun className="w-5 h-5 sm:w-6 sm:h-6" />
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1 sm:flex-none">
                       <p className="text-xs font-bold text-foreground">Day Light Mode</p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">Crisp, high-contrast daytime layout</p>
                     </div>
-                    {selectedTheme === "light" ? (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-sky-500 text-white shadow-xs">
+                    {activeThemeCard === "light" ? (
+                      <span className="ml-auto sm:ml-0 shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-sky-500 text-white shadow-xs">
                         ACTIVE
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-medium uppercase text-muted-foreground border border-border">
+                      <span className="ml-auto sm:ml-0 shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-medium uppercase text-muted-foreground border border-border">
                         SELECT
                       </span>
                     )}
@@ -1876,25 +1945,25 @@ export const UserSettings = () => {
                       applyTheme("dark");
                       toast({ title: "Dark Theme Activated", description: "Night mode UI active." });
                     }}
-                    className={`p-4 rounded-2xl border-2 flex flex-col items-center text-center gap-3 transition-all ${
-                      selectedTheme === "dark"
+                    className={`p-3.5 sm:p-4 rounded-2xl border-2 flex flex-row sm:flex-col items-center text-left sm:text-center gap-3 transition-all ${
+                      activeThemeCard === "dark"
                         ? "border-purple-500 bg-purple-500/10 shadow-md ring-2 ring-purple-500/20"
-                        : "border-border/80 hover:border-border bg-card opacity-70 hover:opacity-100"
+                        : "border-border/80 hover:border-border bg-card opacity-75 hover:opacity-100"
                     }`}
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20">
-                      <Moon className="w-6 h-6" />
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20 shrink-0">
+                      <Moon className="w-5 h-5 sm:w-6 sm:h-6" />
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1 sm:flex-none">
                       <p className="text-xs font-bold text-foreground">Night Dark Mode</p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">Low-glare twilight dark atmosphere</p>
                     </div>
-                    {selectedTheme === "dark" ? (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-purple-500 text-white shadow-xs">
+                    {activeThemeCard === "dark" ? (
+                      <span className="ml-auto sm:ml-0 shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-purple-500 text-white shadow-xs">
                         ACTIVE
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-medium uppercase text-muted-foreground border border-border">
+                      <span className="ml-auto sm:ml-0 shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-medium uppercase text-muted-foreground border border-border">
                         SELECT
                       </span>
                     )}
@@ -1907,25 +1976,25 @@ export const UserSettings = () => {
                       applyTheme("system");
                       toast({ title: "System Sync Activated", description: "Adapting automatically to OS setting." });
                     }}
-                    className={`p-4 rounded-2xl border-2 flex flex-col items-center text-center gap-3 transition-all ${
-                      selectedTheme === "system"
+                    className={`p-3.5 sm:p-4 rounded-2xl border-2 flex flex-row sm:flex-col items-center text-left sm:text-center gap-3 transition-all ${
+                      activeThemeCard === "system"
                         ? "border-emerald-500 bg-emerald-500/10 shadow-md ring-2 ring-emerald-500/20"
-                        : "border-border/80 hover:border-border bg-card opacity-70 hover:opacity-100"
+                        : "border-border/80 hover:border-border bg-card opacity-75 hover:opacity-100"
                     }`}
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center border border-emerald-500/20">
-                      <Sparkles className="w-6 h-6" />
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center border border-emerald-500/20 shrink-0">
+                      <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
                     </div>
-                    <div>
+                    <div className="min-w-0 flex-1 sm:flex-none">
                       <p className="text-xs font-bold text-foreground">OS Auto Sync</p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">Sync with device system clock</p>
                     </div>
-                    {selectedTheme === "system" ? (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500 text-white shadow-xs">
+                    {activeThemeCard === "system" ? (
+                      <span className="ml-auto sm:ml-0 shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500 text-white shadow-xs">
                         ACTIVE
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-medium uppercase text-muted-foreground border border-border">
+                      <span className="ml-auto sm:ml-0 shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-medium uppercase text-muted-foreground border border-border">
                         SELECT
                       </span>
                     )}
@@ -1934,7 +2003,7 @@ export const UserSettings = () => {
               </div>
 
               {/* Formatting & Density Preferences */}
-              <div className="premium-card card-glow-sky animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-5">
+              <div className="premium-card card-glow-sky animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5 min-w-0">
                 <div>
                   <h3 className="text-base font-bold text-foreground">Regional &amp; Numeric Formats</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -2015,7 +2084,7 @@ export const UserSettings = () => {
                     <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                       Currency Decimal Precision
                     </Label>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                       {[
                         { label: `0 Decimals (${currencySymbol(currency)}12)`, val: 0 },
                         { label: `2 Decimals (${currencySymbol(currency)}12.50)`, val: 2 },
@@ -2025,7 +2094,7 @@ export const UserSettings = () => {
                           key={d.val}
                           type="button"
                           onClick={() => setDecimalPrecision(d.val)}
-                          className={`p-3 rounded-2xl border text-xs font-bold transition-all ${
+                          className={`p-3 rounded-2xl border text-xs font-bold transition-all text-center ${
                             decimalPrecision === d.val
                               ? "border-sky-500 bg-sky-500/10 text-sky-500"
                               : "border-border/80 text-muted-foreground hover:bg-muted/40"
@@ -2056,13 +2125,13 @@ export const UserSettings = () => {
             </div>
 
             {/* Right 1 Col: Quick Tips */}
-            <div className="space-y-6">
-              <div className="glass-card card-glow-emerald animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
+            <div className="space-y-5 sm:space-y-6 min-w-0">
+              <div className="glass-card card-glow-emerald animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-4 min-w-0">
                 <h3 className="text-base font-bold text-foreground">Display Summary</h3>
                 <div className="space-y-3 text-xs">
-                  <div className="flex justify-between py-2 border-b border-border/40">
+                  <div className="flex justify-between gap-2 py-2 border-b border-border/40">
                     <span className="text-muted-foreground">Theme Mode</span>
-                    <span className="font-bold text-foreground capitalize">{theme}</span>
+                    <span className="font-bold text-foreground text-right">{themeDisplayLabel}</span>
                   </div>
                   <div className="flex justify-between py-2 border-b border-border/40">
                     <span className="text-muted-foreground">Density</span>
@@ -2088,11 +2157,11 @@ export const UserSettings = () => {
         {activeTab === "tax" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in-50 duration-200">
             {/* Left 2 Cols: Tax Brackets & Calculations */}
-            <div className="lg:col-span-2 space-y-6">
+            <div className="lg:col-span-2 space-y-5 sm:space-y-6 min-w-0">
               {/* Primary Tax Engine Card */}
-              <div className="premium-card card-glow-rose animate-enter p-6 sm:p-7 rounded-3xl space-y-5">
-                <div className="flex items-center justify-between">
-                  <div>
+              <div className="premium-card card-glow-rose animate-enter p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5 min-w-0">
+                <div className="flex items-start sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <h3 className="text-base font-bold text-foreground">Automated Tax Engine</h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Configure baseline sales tax, GST/VAT registration numbers, and pricing modes.
@@ -2101,16 +2170,17 @@ export const UserSettings = () => {
                   <Switch
                     checked={enableTaxCalculation}
                     onCheckedChange={setEnableTaxCalculation}
+                    className="shrink-0"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                         Universal Default Tax Rate (%)
                       </Label>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
                         enableTaxCalculation
                           ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20"
                           : "text-amber-500 bg-amber-500/10 border-amber-500/20"
@@ -2258,9 +2328,9 @@ export const UserSettings = () => {
               </div>
 
               {/* Itemized Tax Brackets Table */}
-              <div className="premium-card card-glow-sky animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-4">
+              <div className="premium-card card-glow-sky animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-4 min-w-0">
                 <div className="flex items-center justify-between">
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-base font-bold text-foreground">Custom Tax Brackets</h3>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Assign special tax rates to specific categories or product groups.
@@ -2270,18 +2340,18 @@ export const UserSettings = () => {
 
                 <div className="space-y-2 divide-y divide-border/40">
                   {customTaxBrackets.map((bracket) => (
-                    <div key={bracket.id} className="pt-2 first:pt-0 flex items-center justify-between gap-3 text-xs">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center font-bold text-xs border border-rose-500/20">
+                    <div key={bracket.id} className="pt-2.5 first:pt-0 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center font-bold text-xs border border-rose-500/20 shrink-0">
                           %
                         </div>
-                        <div>
-                          <p className="font-bold text-foreground">{bracket.name}</p>
+                        <div className="min-w-0">
+                          <p className="font-bold text-foreground truncate">{bracket.name}</p>
                           <p className="text-[10px] text-muted-foreground uppercase">{bracket.type} bracket</p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2.5 shrink-0">
                         <span className="px-2.5 py-1 rounded-xl text-xs font-black bg-muted text-foreground border border-border">
                           {bracket.rate}%
                         </span>
@@ -2300,12 +2370,12 @@ export const UserSettings = () => {
                 </div>
 
                 {/* Add Bracket Form */}
-                <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row items-center gap-3">
+                <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                   <Input
                     value={newBracketName}
                     onChange={(e) => setNewBracketName(e.target.value)}
                     placeholder="Bracket Name (e.g. Luxury Tobacco, Medical)"
-                    className="h-10 rounded-2xl text-xs flex-1"
+                    className="h-10 rounded-2xl text-xs flex-1 min-w-0"
                   />
                   <Input
                     type="number"
@@ -2318,7 +2388,7 @@ export const UserSettings = () => {
                   <Button
                     type="button"
                     onClick={handleAddTaxBracket}
-                    className="cta-btn h-10 px-4 rounded-2xl text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 shrink-0"
+                    className="cta-btn h-10 px-4 rounded-2xl text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 w-full sm:w-auto justify-center shrink-0"
                   >
                     <Plus className="w-4 h-4 mr-1" /> Add Bracket
                   </Button>
@@ -2327,8 +2397,8 @@ export const UserSettings = () => {
             </div>
 
             {/* Right 1 Col: Live Fiscal Calculation Simulator */}
-            <div className="space-y-6">
-              <div className="glass-card card-glow-emerald animate-enter stagger-2 p-6 sm:p-7 rounded-3xl space-y-5">
+            <div className="space-y-5 sm:space-y-6 min-w-0">
+              <div className="glass-card card-glow-emerald animate-enter stagger-2 p-4 sm:p-7 rounded-2xl sm:rounded-3xl space-y-5 min-w-0">
                 <div className="flex items-center gap-2 text-rose-500">
                   <Calculator className="w-5 h-5" />
                   <h3 className="text-base font-bold text-foreground">Tax Simulator</h3>

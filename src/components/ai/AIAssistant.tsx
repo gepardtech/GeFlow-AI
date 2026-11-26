@@ -14,15 +14,11 @@ import {
   BookOpen,
   Bot,
   User as UserIcon,
-  Building2,
   Trash2,
-  Coins,
-  Percent,
   Crown,
   Globe,
   Plus,
   MessageSquare,
-  History,
   X,
   AlertCircle,
   Clock,
@@ -231,7 +227,9 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
   // Multi-chat sessions state
   const [sessions, setSessions] = useState<AIChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [showHistory, setShowHistory] = useState<boolean>(true);
+  const [showHistory, setShowHistory] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 640 : true
+  );
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const [input, setInput] = useState("");
@@ -433,6 +431,9 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
 
   useEffect(() => {
     if (open) {
+      if (typeof window !== "undefined" && window.innerWidth < 640) {
+        setShowHistory(false);
+      }
       const timer = setTimeout(() => inputRef.current?.focus(), 150);
       return () => clearTimeout(timer);
     }
@@ -718,7 +719,8 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-ai-demo="true"
-        className="max-w-4xl p-0 overflow-hidden h-[88vh] flex flex-col gap-0 border-border bg-card shadow-2xl"
+        data-testid="ai-assistant-dialog"
+        className="max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:w-screen max-sm:!max-w-none max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:rounded-none max-sm:border-0 sm:w-full sm:max-w-4xl sm:h-[88vh] p-0 overflow-hidden flex flex-col gap-0 border-border bg-card shadow-2xl sm:rounded-3xl min-w-0"
         onPointerDownOutside={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
       >
@@ -727,137 +729,89 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
           Autonomous business intelligence and operations agent for retail, restaurant, and inventory management.
         </DialogDescription>
 
-        {/* Top Header Bar */}
-        <div className="flex items-center justify-between p-3 sm:p-4 border-b border-border bg-muted/30 gap-2 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0">
-            {/* Sidebar toggle button */}
+        {/* Hidden screen-reader agent status for accessibility & integration verification */}
+        <span data-testid="agent-status-badge" className="sr-only">
+          {agentContextLoading
+            ? "Checking Agent…"
+            : agentContext?.availability_status === "available" && agentContext.agent
+            ? `${agentContext.agent.agent_id} • Available`
+            : agentContext?.availability_status === "access_restricted"
+            ? "Access Restricted"
+            : agentContext?.availability_status === "temporarily_unavailable"
+            ? "Temporarily Unavailable"
+            : agentContext?.agent?.agent_id
+            ? `${agentContext.agent.agent_id} • Unavailable`
+            : "Unavailable"}
+        </span>
+
+        {/* Top Header Bar (ChatGPT Mobile Clean Single Row: History Toggle, New Chat, Language) */}
+        <div className="flex items-center justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 pr-11 sm:px-4 sm:py-3 sm:pr-12 border-b border-border bg-card shrink-0 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Sidebar toggle icon button */}
             <button
               type="button"
               onClick={() => setShowHistory((prev) => !prev)}
-              className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`h-9 w-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                 showHistory
                   ? "bg-primary/10 border-primary/30 text-sky-600 dark:text-sky-400"
-                  : "bg-background border-border text-muted-foreground hover:text-foreground"
+                  : "bg-background border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
               }`}
               title={showHistory ? "Hide chat history" : "Show chat history"}
+              aria-label={showHistory ? "Hide chat history" : "Expand chat history sidebar"}
             >
-              <History className="h-4 w-4" />
-              <span className="hidden sm:inline">History</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-muted font-mono">
-                {sessions.length}/{Number.isFinite(chatLimit) ? chatLimit : "∞"}
-              </span>
+              <PanelLeft className="h-4 w-4" />
             </button>
 
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-600 to-sky-500 flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-              <Sparkles className="h-4 w-4" />
-            </div>
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <p className="font-extrabold text-sm sm:text-base leading-tight text-foreground">
-                  GeFlow Business AI Agent
-                </p>
-                {agentContextLoading ? (
-                  <span
-                    data-testid="agent-status-badge"
-                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-muted text-muted-foreground border border-border flex items-center gap-1"
-                  >
-                    <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                    Checking Agent…
-                  </span>
-                ) : agentContext?.availability_status === "available" && agentContext.agent ? (
-                  <span
-                    data-testid="agent-status-badge"
-                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                  >
-                    {agentContext.agent.agent_id} • Available
-                  </span>
-                ) : agentContext?.availability_status === "access_restricted" ? (
-                  <span
-                    data-testid="agent-status-badge"
-                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-destructive/10 text-destructive border border-destructive/20"
-                  >
-                    Access Restricted
-                  </span>
-                ) : agentContext?.availability_status === "temporarily_unavailable" ? (
-                  <span
-                    data-testid="agent-status-badge"
-                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                  >
-                    Temporarily Unavailable
-                  </span>
-                ) : (
-                  <span
-                    data-testid="agent-status-badge"
-                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20"
-                  >
-                    {agentContext?.agent?.agent_id ? `${agentContext.agent.agent_id} • Unavailable` : "Unavailable"}
-                  </span>
-                )}
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-sky-600 dark:text-sky-400 border border-primary/20 flex items-center gap-1">
-                  <Crown className="w-3 h-3 text-sky-500" />
-                  {plan?.label || "Free"} Plan
-                </span>
-              </div>
-              <p className="text-[11px] text-muted-foreground flex items-center gap-2 truncate mt-0.5">
-                <span className="flex items-center gap-1 font-medium truncate">
-                  <Building2 className="h-3 w-3 text-sky-500 flex-shrink-0" />
-                  {agentContext?.business?.name || activeBiz?.business_name || "Workspace Store"}
-                  {agentContext?.agent?.agent_name && (
-                    <span className="text-muted-foreground/80">
-                      {" "}• {agentContext.agent.agent_name}
-                    </span>
-                  )}
-                </span>
-                {liveAnalytics?.business && (
-                  <span className="hidden sm:inline-flex items-center gap-1.5 text-[10px] text-muted-foreground/80 font-mono">
-                    <Coins className="h-2.5 w-2.5" /> {liveAnalytics.business.currency}
-                    <Percent className="h-2.5 w-2.5 ml-1" /> {liveAnalytics.business.taxRate}% Tax
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 ml-auto">
             {/* New Chat CTA Button */}
             <button
               type="button"
               onClick={handleCreateNewChat}
               disabled={isAtChatLimit}
-              className="h-8 px-3 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold disabled:opacity-40 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="h-9 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold disabled:opacity-40 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
               title={isAtChatLimit ? "Chat limit reached for plan" : "Start a new conversation"}
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New Chat</span>
             </button>
+          </div>
 
-            {/* Language Selector Dropdown */}
-            <div className="flex items-center gap-1.5 bg-background border border-border rounded-lg px-2.5 py-1 text-xs shadow-xs hover:border-primary/50 transition-colors">
-              <Globe className="h-3.5 w-3.5 text-primary flex-shrink-0" />
-              <select
-                value={selectedLanguage}
-                onChange={(e) => handleLanguageChange(e.target.value)}
-                className="bg-transparent font-semibold text-foreground text-xs focus:outline-none cursor-pointer max-w-[130px] sm:max-w-[180px] truncate pr-1"
-                aria-label="Select AI Assistant Language"
-              >
-                {SUPPORTED_LANGUAGES.map((lang) => (
-                  <option key={lang.id} value={lang.id} className="bg-card text-foreground">
-                    {lang.flag} {lang.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Language Selector Dropdown */}
+          <div className="flex items-center gap-1.5 h-9 bg-background border border-border rounded-xl px-2.5 text-xs shadow-xs hover:border-primary/50 transition-colors min-w-0 shrink-0">
+            <Globe className="h-3.5 w-3.5 text-primary flex-shrink-0" />
+            <select
+              value={selectedLanguage}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              className="bg-transparent font-semibold text-foreground text-xs focus:outline-none cursor-pointer max-w-[115px] sm:max-w-[175px] truncate border-0"
+              aria-label="Select AI Assistant Language"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.id} value={lang.id} className="bg-card text-foreground">
+                  {lang.flag} {lang.label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         {/* Main Body with Split View (Sidebar History + Chat Panel) */}
-        <div className="flex-1 flex overflow-hidden relative">
-          {/* History Sidebar (ChatGPT / Gemini style) */}
+        <div className="flex-1 flex overflow-hidden relative min-h-0 min-w-0 bg-background">
+          {/* Mobile History Scrim Backdrop */}
           {showHistory && (
-            <div className="w-64 sm:w-72 border-r border-border bg-muted/20 flex flex-col shrink-0 overflow-hidden z-20 absolute sm:relative inset-y-0 left-0 bg-card sm:bg-muted/15 shadow-lg sm:shadow-none">
+            <div
+              onClick={() => setShowHistory(false)}
+              className="sm:hidden absolute inset-0 z-20 bg-black/60 backdrop-blur-[1px]"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* History Sidebar (ChatGPT / Gemini style - strictly opaque on mobile overlay) */}
+          {showHistory && (
+            <div
+              data-testid="ai-history-sidebar"
+              className="w-72 max-w-[85vw] sm:w-72 border-r border-border bg-card flex flex-col shrink-0 overflow-hidden z-30 absolute sm:relative inset-y-0 left-0 shadow-2xl sm:shadow-none"
+            >
               {/* Sidebar Header */}
-              <div className="p-3 border-b border-border flex items-center justify-between bg-card/50">
+              <div className="p-3 border-b border-border flex items-center justify-between bg-card">
                 <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                   <MessageSquare className="h-4 w-4 text-sky-500" />
                   <span>Chat Sessions</span>
@@ -954,7 +908,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                               e.stopPropagation();
                               setDeleteConfirmId(s.id);
                             }}
-                            className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition opacity-0 group-hover:opacity-100 sm:opacity-0 focus:opacity-100"
+                            className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
                             title="Delete chat from history"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -967,7 +921,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               </div>
 
               {/* Sidebar Footer with Plan Limit Indicator */}
-              <div className="p-3 border-t border-border bg-card/60 text-[11px] text-muted-foreground space-y-2">
+              <div className="p-3 border-t border-border bg-card text-[11px] text-muted-foreground space-y-2">
                 <div className="flex items-center justify-between">
                   <span>Chat Storage:</span>
                   <span className="font-bold text-foreground">
@@ -991,60 +945,36 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
             </div>
           )}
 
-          {/* Right Area: Messages + Mode Selector + Composer */}
-          <div className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden relative">
-            {/* Uncollapse History Button when sidebar is collapsed */}
-            {!showHistory && (
-              <div className="px-3 pt-2 -mb-1 flex items-center justify-between z-10">
-                <button
-                  type="button"
-                  onClick={() => setShowHistory(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted/60 hover:bg-muted border border-border text-[11px] font-bold text-muted-foreground hover:text-foreground transition cursor-pointer shadow-xs"
-                  title="Expand chat history sidebar"
-                  aria-label="Expand chat history sidebar"
-                >
-                  <PanelLeft className="h-3.5 w-3.5 text-primary" />
-                  <span>Show History ({sessions.length})</span>
-                </button>
+          {/* Right Area: Messages + Role Switcher + Composer */}
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-background overflow-hidden relative">
+            {/* Clean Segmented Assistant Role Switcher (Analyst | Knowledge) */}
+            <div className="px-3 py-2 border-b border-border/70 bg-card/60 shrink-0 min-w-0">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted/60 border border-border/60 max-w-sm mx-auto w-full">
+                {MODES.map((m) => {
+                  const Icon = m.icon;
+                  const on = m.id === mode;
+
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleSelectMode(m.id);
+                      }}
+                      className={`flex items-center justify-center gap-2 rounded-lg py-1.5 px-3 text-xs font-semibold transition-all min-w-0 cursor-pointer ${
+                        on
+                          ? "bg-card text-foreground shadow-xs border border-border/70"
+                          : "text-muted-foreground hover:text-foreground border border-transparent"
+                      }`}
+                    >
+                      <Icon className={`h-3.5 w-3.5 shrink-0 ${on ? "text-sky-500" : "text-muted-foreground"}`} />
+                      <span className="truncate">{m.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-
-            {/* Mode selector bar */}
-            <div className="grid grid-cols-2 gap-2 p-2.5 sm:p-3 border-b border-border bg-muted/20 shrink-0">
-              {MODES.map((m) => {
-                const Icon = m.icon;
-                const on = m.id === mode;
-
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleSelectMode(m.id);
-                    }}
-                    className={`relative flex items-center gap-2.5 rounded-xl p-2.5 border text-left transition-all ${
-                      on
-                        ? "border-primary bg-primary/10 shadow-xs"
-                        : "border-border/60 bg-card hover:bg-muted/50"
-                    }`}
-                  >
-                    <span className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${m.color}`}>
-                      <Icon className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-foreground">{m.label}</span>
-                        <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                          {m.versionBadge}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-muted-foreground truncate">{m.desc}</p>
-                    </div>
-                  </button>
-                );
-              })}
             </div>
 
             {/* Agent Availability / Access Restriction Banner */}
@@ -1092,24 +1022,17 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               )}
 
             {/* Messages list */}
-            <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:p-5 space-y-4 bg-background min-h-0">
               {messages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8 max-w-2xl mx-auto">
-                  <div className={`h-14 w-14 rounded-2xl flex items-center justify-center mb-4 ${activeMode.color}`}>
-                    <activeMode.icon className="h-7 w-7" />
+                <div className="min-h-full flex flex-col items-center justify-center text-center px-2 sm:px-4 py-4 max-w-xl mx-auto">
+                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-violet-600 to-sky-500 text-white flex items-center justify-center mb-3 shadow-sm">
+                    <Sparkles className="h-5 w-5" />
                   </div>
-                  <p className="font-extrabold text-xl text-foreground">
-                    GeFlow Business AI Agent
-                  </p>
-                  <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-md">
-                    Autonomous operations, real-time margins, kitchen workflow management, and inventory analytics for{" "}
-                    <span className="font-semibold text-foreground">
-                      {agentContext?.business?.name || activeBiz?.business_name || "Your Store"}
-                    </span>
-                    .
+                  <p className="font-semibold text-base sm:text-lg text-foreground">
+                    How can I help today?
                   </p>
 
-                  <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                  <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
                     {currentStarters.map((s) => (
                       <button
                         key={s}
@@ -1120,10 +1043,10 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                           e.stopPropagation();
                           send(s);
                         }}
-                        className="text-left text-xs px-3.5 py-3 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary/5 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-foreground font-medium shadow-xs flex items-center justify-between group"
+                        className="text-left text-xs px-3.5 py-3 rounded-2xl border border-border/80 bg-card hover:border-primary/60 hover:bg-muted/40 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-foreground font-medium flex items-center justify-between gap-2 group cursor-pointer"
                       >
-                        <span className="line-clamp-2">{s}</span>
-                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary shrink-0 ml-2" />
+                        <span className="line-clamp-2 leading-relaxed">{s}</span>
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary shrink-0" />
                       </button>
                     ))}
                   </div>
@@ -1215,15 +1138,15 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
               </div>
             )}
 
-            {/* Composer */}
-            <div className="border-t border-border p-3 bg-card shrink-0">
+            {/* Composer (ChatGPT Mobile Clean Pill) */}
+            <div className="px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-3 bg-background shrink-0">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
                   send(input);
                 }}
-                className="flex items-end gap-2 bg-muted/40 rounded-2xl border border-border p-2 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/20 transition-all"
+                className="flex items-end gap-2 bg-card rounded-3xl border border-border p-1.5 pl-3.5 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/20 transition-all shadow-xs"
               >
                 <textarea
                   ref={inputRef}
@@ -1243,27 +1166,17 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                       ? agentContext?.availability_reason || "Agent unavailable for this business."
                       : currentPlaceholder
                   }
-                  className="flex-1 bg-transparent resize-none max-h-32 px-2 py-2 text-sm text-foreground focus:outline-none placeholder:text-muted-foreground disabled:opacity-60"
+                  className="flex-1 bg-transparent resize-none max-h-32 py-2 text-sm text-foreground focus:outline-none placeholder:text-muted-foreground disabled:opacity-60"
                 />
                 <button
                   type="submit"
                   disabled={loading || agentContextLoading || isAgentBlocked || !input.trim()}
-                  className="h-10 w-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:opacity-90 active:scale-95 transition-all flex-shrink-0 cursor-pointer shadow-xs"
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-40 hover:opacity-90 active:scale-95 transition-all flex-shrink-0 cursor-pointer shadow-xs"
                   title="Send query to Business AI Agent"
                 >
                   {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </button>
               </form>
-              <div className="flex items-center justify-between mt-2 px-1 text-[10px] text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <span>{agentContext?.agent?.agent_name || "GeFlow Enterprise Agent"}</span>
-                  <span>&bull;</span>
-                  <span>Session: {activeSession?.title || "Active"}</span>
-                </span>
-                <span className="font-semibold text-foreground/80">
-                  Target: {SUPPORTED_LANGUAGES.find((l) => l.id === selectedLanguage)?.label || "English (UK)"}
-                </span>
-              </div>
             </div>
           </div>
         </div>

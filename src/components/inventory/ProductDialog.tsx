@@ -1332,10 +1332,10 @@ const ProductDialog = ({
             e.preventDefault();
             handleAttemptClose();
           }}
-          className="w-[96vw] sm:w-full max-w-3xl max-h-[92vh] sm:max-h-[90vh] p-0 gap-0 overflow-hidden flex flex-col bg-background text-foreground border-border shadow-2xl rounded-2xl sm:rounded-3xl"
+          className="w-[calc(100vw-1rem)] sm:w-full max-w-3xl max-h-[92dvh] sm:max-h-[90vh] p-0 gap-0 overflow-hidden flex flex-col min-w-0 bg-background text-foreground border-border shadow-2xl rounded-2xl sm:rounded-3xl"
         >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-border bg-card/60 shrink-0 flex items-center justify-between gap-2">
+        <div className="px-4 pr-10 sm:px-6 sm:pr-12 py-3 sm:py-4 border-b border-border bg-card shrink-0 flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
               <PackagePlus className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -1357,7 +1357,7 @@ const ProductDialog = ({
         </div>
 
         {/* Scrollable Form Body */}
-        <div className="overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-6 flex-1">
+        <div className="overflow-y-auto overflow-x-hidden px-3.5 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-6 flex-1 min-w-0 w-full">
           {/* SECTION 6 (Optional Top Placement): AI Product Intelligence (Strict AI Demo freeze) */}
           <div data-ai-demo="true" className="rounded-xl sm:rounded-2xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-3.5">
             <div className="flex items-center justify-between gap-2">
@@ -1647,7 +1647,7 @@ const ProductDialog = ({
               description="Simple, Variable, Add-ons / Modifiers, or Weight-based measurement rules"
               icon={Layers}
             />
-            <div className="p-4 rounded-2xl bg-card border border-border">
+            <div className="p-3 sm:p-4 rounded-2xl bg-card border border-border min-w-0 overflow-hidden">
               <ProductVariationsEditor
                 config={variationsConfig}
                 onChange={setVariationsConfig}
@@ -1660,7 +1660,7 @@ const ProductDialog = ({
           </div>
 
           {/* SECTION 3: Pricing, UoM & Stock Inventory */}
-          <div className="space-y-4 pt-1 sm:pt-2">
+          <div className="space-y-4 pt-1 sm:pt-2 min-w-0">
             <SectionHeader
               number={3}
               title="Pricing, Unit of Measure (UoM) &amp; Stock"
@@ -1669,11 +1669,11 @@ const ProductDialog = ({
             />
 
             {/* Live Cooking / Made-to-Order Toggle for Restaurant Dishes & Fresh Products */}
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl shrink-0">🍳</span>
-                <div>
-                  <div className="flex items-center gap-2">
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3 min-w-0">
+              <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+                <span className="text-xl sm:text-2xl shrink-0">🍳</span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-xs font-bold text-foreground">
                       Live Cooking / Made on Order Dish
                     </p>
@@ -2041,28 +2041,28 @@ const ProductDialog = ({
               </div>
 
               {/* Dynamic Live Preview Banner */}
-              <div className="flex items-center justify-between p-3.5 rounded-xl bg-background border border-sky-500/20 text-xs flex-wrap gap-2 shadow-sm">
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-background border border-sky-500/20 text-xs flex-wrap gap-2 shadow-sm min-w-0">
                 {form.is_made_on_order ? (
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
                     <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
                       🍳 Live Kitchen Dish:
                     </span>
-                    <span className="font-semibold text-foreground">
+                    <span className="font-semibold text-foreground break-words">
                       This item is marked as <strong>Made on Order</strong>. It will be available for instant billing in POS without fixed inventory depletion.
                     </span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
                     <span className="text-sky-600 dark:text-sky-400 font-bold flex items-center gap-1">
                       💡 Live Preview:
                     </span>
-                    <span className="font-semibold text-foreground">
+                    <span className="font-semibold text-foreground break-words">
                       You are adding{" "}
                       <strong className="font-bold text-sky-600 dark:text-sky-400">
                         {form.opening_stock_boxes || "0"} {formatUomPlural(form.uom ? form.uom.charAt(0).toUpperCase() + form.uom.slice(1) : "Box", Number(form.opening_stock_boxes || 0))}
                       </strong>{" "}
                       ={" "}
-                      <strong className="font-extrabold text-foreground px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20">
+                      <strong className="font-extrabold text-foreground px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20 inline-block">
                         {+(Number(form.opening_stock_boxes || 0) * Number(form.units_per_uom || 1)).toFixed(2)}{" "}
                         {formatUomPlural(form.base_unit ? form.base_unit.charAt(0).toUpperCase() + form.base_unit.slice(1) : "Tablet", +(Number(form.opening_stock_boxes || 0) * Number(form.units_per_uom || 1)))}
                       </strong>

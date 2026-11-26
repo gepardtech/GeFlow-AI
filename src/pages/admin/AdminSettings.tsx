@@ -271,32 +271,32 @@ const AdminSettings = () => {
 
   return (
     <PanelLayout navItems={ADMIN_NAV} {...ADMIN_IDENTITY} isAdmin>
-      <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-bold mb-1">System Settings</h1>
-          <p className="text-sm text-muted-foreground">Branding, billing defaults, security policies and platform-wide alerts. Changes apply in real time.</p>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-5 sm:mb-6 gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1">System Settings</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">Branding, billing defaults, security policies and platform-wide alerts. Changes apply in real time.</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Link to="/admin/settings/mobile-navigation">
-            <Button type="button" variant="outline" className="h-11 rounded-xl font-semibold">
-              <Smartphone className="h-4 w-4 mr-2" /> Mobile Navigation
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+          <Link to="/admin/settings/mobile-navigation" className="w-full sm:w-auto">
+            <Button type="button" variant="outline" className="w-full sm:w-auto h-10 sm:h-11 rounded-xl font-semibold text-xs sm:text-sm justify-center">
+              <Smartphone className="h-4 w-4 mr-1.5 sm:mr-2 shrink-0" /> <span className="truncate">Mobile Nav</span>
             </Button>
           </Link>
-          <Button onClick={save} disabled={saving} className="cta-btn h-11 px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold shadow-md shadow-sky-500/25">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="h-4 w-4 mr-2" /> Save changes</>}
+          <Button onClick={save} disabled={saving} className="cta-btn w-full sm:w-auto h-10 sm:h-11 px-4 sm:px-6 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs sm:text-sm shadow-md shadow-sky-500/25 justify-center">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Save className="h-4 w-4 mr-1.5 sm:mr-2 shrink-0" /> Save changes</>}
           </Button>
         </div>
       </div>
 
-      <Tabs defaultValue="general">
-        <TabsList className="bg-card border border-border rounded-xl p-1.5 inline-flex flex-wrap h-auto gap-1">
-          <TabsTrigger value="general" className="data-[state=active]:bg-sky-400/15 data-[state=active]:text-sky-500 rounded-lg gap-2 font-bold"><Settings className="h-4 w-4" /> General</TabsTrigger>
-          <TabsTrigger value="social-footer" className="rounded-lg gap-2 font-bold"><Globe className="h-4 w-4" /> Social &amp; Footer</TabsTrigger>
-          <TabsTrigger value="branding" className="rounded-lg gap-2 font-bold"><Palette className="h-4 w-4" /> Branding</TabsTrigger>
-          <TabsTrigger value="billing" className="rounded-lg gap-2 font-bold"><CreditCard className="h-4 w-4" /> Billing</TabsTrigger>
-          <TabsTrigger value="security" className="rounded-lg gap-2 font-bold"><Shield className="h-4 w-4" /> Security</TabsTrigger>
-          <TabsTrigger value="alerts" className="rounded-lg gap-2 font-bold"><Bell className="h-4 w-4" /> Alerts</TabsTrigger>
-          <TabsTrigger value="emails" className="rounded-lg gap-2 font-bold"><Mail className="h-4 w-4" /> Email Templates</TabsTrigger>
+      <Tabs defaultValue="general" className="min-w-0">
+        <TabsList className="bg-card border border-border rounded-xl p-1.5 grid grid-cols-2 sm:inline-flex sm:flex-wrap w-full sm:w-auto h-auto gap-1">
+          <TabsTrigger value="general" className="data-[state=active]:bg-sky-400/15 data-[state=active]:text-sky-500 rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Settings className="h-4 w-4 shrink-0" /> <span className="truncate">General</span></TabsTrigger>
+          <TabsTrigger value="social-footer" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Globe className="h-4 w-4 shrink-0" /> <span className="truncate">Social &amp; Footer</span></TabsTrigger>
+          <TabsTrigger value="branding" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Palette className="h-4 w-4 shrink-0" /> <span className="truncate">Branding</span></TabsTrigger>
+          <TabsTrigger value="billing" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><CreditCard className="h-4 w-4 shrink-0" /> <span className="truncate">Billing</span></TabsTrigger>
+          <TabsTrigger value="security" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Shield className="h-4 w-4 shrink-0" /> <span className="truncate">Security</span></TabsTrigger>
+          <TabsTrigger value="alerts" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Bell className="h-4 w-4 shrink-0" /> <span className="truncate">Alerts</span></TabsTrigger>
+          <TabsTrigger value="emails" className="col-span-2 sm:col-span-1 rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Mail className="h-4 w-4 shrink-0" /> <span className="truncate">Email Templates</span></TabsTrigger>
         </TabsList>
 
         {/* GENERAL */}
@@ -437,12 +437,12 @@ const AdminSettings = () => {
               const targetCode = (form.base_currency ?? "USD").toUpperCase();
               const isUSD = targetCode === "USD";
               return (
-                <div className="mt-4 p-4 rounded-xl glass-card card-glow-sky bg-sky-500/10 border border-sky-500/20 space-y-2">
-                  <div className="flex items-center justify-between">
+                <div className="mt-4 p-3.5 sm:p-4 rounded-xl glass-card card-glow-sky bg-sky-500/10 border border-sky-500/20 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-sky-600 dark:text-sky-400 tracking-wider">
                       ✨ LIVE GOOGLE &amp; GEMINI PRICE CONVERSION
                     </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-300 font-bold">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-300 font-bold shrink-0">
                       ACTIVE
                     </span>
                   </div>
@@ -523,37 +523,37 @@ const AdminSettings = () => {
 };
 
 const Card = ({ title, desc, children }: any) => (
-  <div className="premium-card card-glow-sky p-6 w-full">
-    <p className="font-bold text-lg">{title}</p>
-    <p className="text-sm text-muted-foreground mb-5">{desc}</p>
-    <div className="space-y-5">{children}</div>
+  <div className="premium-card card-glow-sky p-4 sm:p-6 w-full rounded-2xl min-w-0">
+    <p className="font-bold text-base sm:text-lg">{title}</p>
+    <p className="text-xs sm:text-sm text-muted-foreground mb-4 sm:mb-5">{desc}</p>
+    <div className="space-y-4 sm:space-y-5 min-w-0">{children}</div>
   </div>
 );
 
 const Field = ({ label, children }: any) => (
-  <div>
+  <div className="min-w-0">
     <Label className="text-xs font-bold tracking-widest text-muted-foreground">{label.toUpperCase()}</Label>
     <div className="mt-1.5">{children}</div>
   </div>
 );
 
 const ColorField = ({ label, value, onChange }: any) => (
-  <div>
+  <div className="min-w-0">
     <Label className="text-xs font-bold tracking-widest text-muted-foreground">{label.toUpperCase()}</Label>
     <div className="mt-1.5 flex items-center gap-3">
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-10 w-12 rounded-lg border border-border bg-transparent cursor-pointer" />
-      <Input value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" />
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-10 w-12 rounded-lg border border-border bg-transparent cursor-pointer shrink-0" />
+      <Input value={value} onChange={(e) => onChange(e.target.value)} className="font-mono min-w-0" />
     </div>
   </div>
 );
 
 const Toggle = ({ label, desc, checked, onChange }: any) => (
-  <div className="flex items-center justify-between gap-4 border border-border rounded-xl p-4">
-    <div>
+  <div className="flex items-center justify-between gap-3 sm:gap-4 border border-border rounded-xl p-3.5 sm:p-4 min-w-0">
+    <div className="min-w-0">
       <p className="font-semibold text-sm">{label}</p>
       <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
     </div>
-    <Switch checked={checked} onCheckedChange={onChange} />
+    <Switch checked={checked} onCheckedChange={onChange} className="shrink-0" />
   </div>
 );
 

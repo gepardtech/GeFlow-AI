@@ -137,11 +137,14 @@ describe("GeFlow AI Mobile Navigation UI & Isolation Tests", () => {
     fireEvent.click(screen.getByLabelText("Open Maryam AI"));
     expect(screen.getByTestId("ai-assistant-dialog")).toBeInTheDocument();
 
-    // Mobile Main Menu opens grouped drawer with existing sections & routes
+    // Mobile Main Menu opens grouped drawer on the right side with existing sections & routes
     fireEvent.click(screen.getByLabelText("Open menu"));
     expect(screen.getByText("BUSINESS OPERATIONS")).toBeInTheDocument();
     expect(screen.getByText("BUSINESS INTELLIGENCE")).toBeInTheDocument();
     expect(screen.getByText("ACCOUNT & WORKSPACE")).toBeInTheDocument();
+    const userMenuDrawer = screen.getByLabelText("User navigation menu");
+    expect(userMenuDrawer.className).toContain("right-0");
+    expect(userMenuDrawer.className).not.toContain("left-0");
   });
 
   it("renders EITHER Top OR Bottom mobile nav bar — never both simultaneously", () => {
@@ -205,10 +208,10 @@ describe("GeFlow AI Mobile Navigation UI & Isolation Tests", () => {
     expect(resolveActiveMobileItemId(cfg.navigation_items, "/dashboard/pos")).toBe("item-user_pos");
   });
 
-  it("filters Quick Add actions strictly by staffRole and category visibility", () => {
+  it("filters Quick Add actions strictly by staffRole and hides raw route URLs", () => {
     const cfg = buildDefaultMobileNavConfig("user");
 
-    // Cashier should ONLY see Create POS Order
+    // Cashier should ONLY see Create POS Order and clean description (never raw /dashboard/pos URL)
     const { rerender } = render(
       <MemoryRouter>
         <QuickAddSheet
@@ -222,6 +225,8 @@ describe("GeFlow AI Mobile Navigation UI & Isolation Tests", () => {
     );
 
     expect(screen.getByText("Create POS Order")).toBeInTheDocument();
+    expect(screen.getByText("Start a new sale in the existing POS terminal")).toBeInTheDocument();
+    expect(screen.queryByText(/\/dashboard\//i)).not.toBeInTheDocument();
     expect(screen.queryByText("Add Product")).not.toBeInTheDocument();
     expect(screen.queryByText("Add Purchase")).not.toBeInTheDocument();
     expect(screen.queryByText("Add Customer")).not.toBeInTheDocument();
@@ -242,6 +247,7 @@ describe("GeFlow AI Mobile Navigation UI & Isolation Tests", () => {
     expect(screen.getByText("Add Product")).toBeInTheDocument();
     expect(screen.getByText("Add Purchase")).toBeInTheDocument();
     expect(screen.getByText("Stock Adjustment")).toBeInTheDocument();
+    expect(screen.queryByText(/\/dashboard\//i)).not.toBeInTheDocument();
     expect(screen.queryByText("Create POS Order")).not.toBeInTheDocument();
     expect(screen.queryByText("Add Customer")).not.toBeInTheDocument();
   });
