@@ -3,20 +3,26 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 /**
  * Live FX rates with USD as the base.
  * Primary source: open.er-api.com (free, no key).
- * Fallback: Lovable AI (Gemini) asked for the current rate.
+ * Fallback: Gemini or OpenAI rate lookup when primary source is unreachable.
  * Results are cached in-memory for 1 hour per isolate.
  */
 const CACHE_TTL_MS = 15 * 60 * 1000;
 let cache: { at: number; rates: Record<string, number> } | null = null;
 
 const fromGemini = async (codes: string[]): Promise<Record<string, number>> => {
-  const key = Deno.env.get('LOVABLE_API_KEY');
+  const geminiKey = Deno.env.get('GEMINI_API_KEY');
+  const openaiKey = Deno.env.get('OPENAI_API_KEY');
+  const key = geminiKey || openaiKey;
   if (!key) return {};
-  const res = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+  const endpoint = geminiKey
+    ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
+    : 'https://api.openai.com/v1/chat/completions';
+  const model = geminiKey ? 'gemini-2.0-flash' : 'gpt-4o-mini';
+  const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Lovable-API-Key': key },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: 'google/gemini-3.6-flash',
+      model,
       messages: [
         { role: 'system', content: 'You are an FX rate service. Reply with JSON only.' },
         {

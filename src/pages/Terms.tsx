@@ -10,7 +10,7 @@ const Terms = () => (
         title: "Agreement to Terms",
         body: (
           <>
-            <p>These Terms of Service ("Terms") constitute a legally binding agreement between you (whether an individual or an entity, the "Customer" or "you") and GeFlow, a product operated by Gepard Tech ("GeFlow," "we," "our," or "us"), governing your access to and use of the GeFlow business operating system, including the web application, mobile applications, point-of-sale terminals, supplier portals, embedded analytics dashboards, application programming interfaces, and all related services (collectively, the "Service").</p>
+            <p>These Terms of Service ("Terms") constitute a legally binding agreement between you (whether an individual or an entity, the "Customer" or "you") and GeFlow, a product operated by Gepard Techs ("GeFlow," "we," "our," or "us"), governing your access to and use of the GeFlow business operating system, including the web application, mobile applications, point-of-sale terminals, supplier portals, embedded analytics dashboards, application programming interfaces, and all related services (collectively, the "Service").</p>
             <p>By creating a workspace, signing in, or otherwise accessing the Service in any manner, you confirm that you have read, understood, and agreed to be bound by these Terms, our Privacy Policy, our Refund Policy, and our Acceptable Use Policy, each of which is incorporated by reference. If you are accepting these Terms on behalf of a company or other legal entity, you represent and warrant that you have full authority to bind that entity, in which case "you" refers to that entity.</p>
             <p>If you do not agree with any portion of these Terms, you must not access or use the Service. We reserve the right to suspend, restrict, or terminate any account whose owner does not accept these Terms in their entirety.</p>
           </>
@@ -68,7 +68,7 @@ const Terms = () => (
         title: "Intellectual Property Rights",
         body: (
           <>
-            <p>The Service and all associated software, source code, designs, user interfaces, trademarks, logos, documentation, and other materials (collectively, the "GeFlow IP") are the exclusive property of Gepard Tech and its licensors and are protected by copyright, trademark, patent, trade-secret, and other intellectual-property laws. Except for the limited license granted in these Terms, no rights are granted to you by implication, estoppel, or otherwise.</p>
+            <p>The Service and all associated software, source code, designs, user interfaces, trademarks, logos, documentation, and other materials (collectively, the "GeFlow IP") are the exclusive property of Gepard Techs and its licensors and are protected by copyright, trademark, patent, trade-secret, and other intellectual-property laws. Except for the limited license granted in these Terms, no rights are granted to you by implication, estoppel, or otherwise.</p>
             <p>You may not remove, obscure, or alter any proprietary notices contained in the Service. You may not use the GeFlow name, logos, or trademarks except as expressly permitted by our brand-usage guidelines available at geflowai.com/brand or under a separate written agreement.</p>
             <p>If you submit feedback, suggestions, feature requests, or ideas about the Service ("Feedback"), you grant us a perpetual, irrevocable, royalty-free, worldwide license to use, modify, and incorporate that Feedback into the Service or any other product without obligation or compensation. We sincerely value Feedback and encourage you to share it openly.</p>
           </>
@@ -102,7 +102,7 @@ const Terms = () => (
         title: "Governing Law and Dispute Resolution",
         body: (
           <>
-            <p>These Terms are governed by and construed in accordance with the laws of the jurisdiction in which Gepard Tech is registered, without regard to conflict-of-laws principles. Any dispute arising out of or related to these Terms or the Service will first be addressed through good-faith negotiation between the parties for a period of at least 30 days.</p>
+            <p>These Terms are governed by and construed in accordance with the laws of the jurisdiction in which Gepard Techs is registered, without regard to conflict-of-laws principles. Any dispute arising out of or related to these Terms or the Service will first be addressed through good-faith negotiation between the parties for a period of at least 30 days.</p>
             <p>If informal resolution fails, the dispute will be resolved through binding arbitration administered by an internationally recognized arbitration body, conducted in English, with each party bearing its own costs. Notwithstanding the foregoing, either party may seek injunctive or equitable relief in any court of competent jurisdiction to protect intellectual-property rights or confidential information.</p>
             <p>You agree that any claim must be filed within one year after the claim arose; otherwise, the claim is permanently barred. Class actions, class arbitrations, and representative actions are not permitted. If any provision of this section is found unenforceable, the remainder will continue in full force and effect.</p>
           </>

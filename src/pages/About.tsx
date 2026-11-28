@@ -274,7 +274,7 @@ const About = () => {
       <section className="py-16 bg-muted/40">
         <div className="container mx-auto px-4 max-w-5xl text-center">
           <h2 className="text-3xl font-bold mb-3">Leadership &amp; Team</h2>
-          <p className="text-muted-foreground text-sm mb-10">The visionary minds at Gepard Tech bringing you the future of business operations.</p>
+          <p className="text-muted-foreground text-sm mb-10">The visionary minds at Gepard Techs bringing you the future of business operations.</p>
           
           <div className="flex flex-wrap justify-center gap-8">
             {members.length > 0 ? (
@@ -351,12 +351,12 @@ const About = () => {
             ) : (
               <div className="premium-card card-glow-multi p-8 max-w-md mx-auto animate-enter">
                 <div className="h-28 w-28 rounded-2xl overflow-hidden mx-auto mb-5 ring-4 ring-sky-500/25 shadow-lg shadow-sky-500/20 animate-float-soft">
-                  <img src={sgBilal} alt="SG Bilal — Chairman & CEO of Gepard Tech" loading="lazy" width={768} height={768} className="w-full h-full object-cover" />
+                  <img src={sgBilal} alt="SG Bilal — Chairman & CEO of Gepard Techs" loading="lazy" width={768} height={768} className="w-full h-full object-cover" />
                 </div>
                 <h3 className="font-bold text-lg">SG Bilal</h3>
                 <p className="text-[10px] font-bold tracking-wider text-primary mb-4">CHAIRMAN &amp; CEO</p>
                 <p className="text-sm text-muted-foreground leading-relaxed mb-5">
-                  Founder of <span className="text-foreground font-semibold">Gepard Tech</span> — the parent ecosystem behind GeFlow — SG Bilal is a full-stack developer and applied AI specialist. He architected GeFlow's real-time POS, inventory, and analytics engine to give pharmacies, retailers, and warehouses an intelligent operating system built for the AI era.
+                  Founder of <span className="text-foreground font-semibold">Gepard Techs</span> — the parent ecosystem behind GeFlow — SG Bilal is a full-stack developer and applied AI specialist. He architected GeFlow's real-time POS, inventory, and analytics engine to give pharmacies, retailers, and warehouses an intelligent operating system built for the AI era.
                 </p>
                 <div className="flex justify-center gap-2">
                   <a href="https://web.facebook.com/gepardweb/" target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:scale-110 transition-all">
@@ -438,7 +438,7 @@ const About = () => {
                   <p className="text-xs font-bold text-primary tracking-wider uppercase mt-0.5">{selectedMember.role}</p>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed text-left bg-muted/30 p-3.5 rounded-xl border border-border/50">
-                  {selectedMember.bio || "Key leadership driving technical excellence and ecosystem innovation at Gepard Tech."}
+                  {selectedMember.bio || "Key leadership driving technical excellence and ecosystem innovation at Gepard Techs."}
                 </p>
 
                 <div className="pt-2 border-t border-border/60">

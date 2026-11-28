@@ -95,7 +95,7 @@ const downloadInvoicePdf = async (inv: Inv & { notes?: string | null }, brand: B
     doc.setFontSize(22); doc.setFont("helvetica","bold"); doc.text(appName, 20, 22);
     headerY = 28;
   }
-  doc.setFontSize(9); doc.setFont("helvetica","normal"); doc.text(brand.tagline || "by Gepard Tech", 20, headerY);
+  doc.setFontSize(9); doc.setFont("helvetica","normal"); doc.text(brand.tagline || "by Gepard Techs", 20, headerY);
   if (includeBranding && brand.companyAddress) {
     headerY += 5;
     doc.text(String(brand.companyAddress).slice(0, 75), 20, headerY);

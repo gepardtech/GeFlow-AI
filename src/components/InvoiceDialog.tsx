@@ -45,7 +45,7 @@ const InvoiceDialog = ({ open, onClose, onContinue, invoice }: Props) => {
     doc.text("GeFlow", left, y);
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
-    doc.text("by Gepard Tech", left, y + 6);
+    doc.text("by Gepard Techs", left, y + 6);
     doc.setFontSize(18);
     doc.setFont("helvetica", "bold");
     doc.text("INVOICE", 190, y, { align: "right" });

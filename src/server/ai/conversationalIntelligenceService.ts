@@ -112,7 +112,7 @@ function getGeminiClient(): GoogleGenAI | null {
   if (!lazyGemini) {
     lazyGemini = new GoogleGenAI({
       apiKey,
-      httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      httpOptions: { headers: { "User-Agent": "GeFlow-Server/1.0 (Gepard Techs)" } },
     });
   }
   return lazyGemini;

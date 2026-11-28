@@ -18,7 +18,9 @@ Deno.serve(async (req) => {
     }
     const items = texts.slice(0, 250).map((t: unknown) => String(t).slice(0, 400));
 
-    const key = Deno.env.get('LOVABLE_API_KEY');
+    const geminiKey = Deno.env.get('GEMINI_API_KEY');
+    const openaiKey = Deno.env.get('OPENAI_API_KEY');
+    const key = geminiKey || openaiKey;
     if (!key) {
       return new Response(JSON.stringify({ error: 'AI not configured' }), {
         status: 500,
@@ -26,11 +28,16 @@ Deno.serve(async (req) => {
       });
     }
 
-    const res = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+    const endpoint = geminiKey
+      ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
+      : 'https://api.openai.com/v1/chat/completions';
+    const model = geminiKey ? 'gemini-2.0-flash' : 'gpt-4o-mini';
+
+    const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Lovable-API-Key': key },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: 'google/gemini-3.6-flash',
+        model,
         messages: [
           {
             role: 'system',

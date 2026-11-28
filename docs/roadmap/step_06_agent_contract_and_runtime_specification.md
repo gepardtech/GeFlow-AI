@@ -1,6 +1,6 @@
 # GeFlow AI — Implementation Step 06: Agent Contract & Runtime Specification Finalization
 
-**Company:** Gepard Tech  
+**Company:** Gepard Techs  
 **Product:** GeFlow AI  
 **Step:** 06  
 **Step Name:** Agent Contract & Runtime Specification Finalization  

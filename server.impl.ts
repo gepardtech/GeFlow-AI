@@ -10169,7 +10169,7 @@ function getGeminiClient() {
       apiKey,
       httpOptions: {
         headers: {
-          "User-Agent": "aistudio-build",
+          "User-Agent": "GeFlow-Server/1.0 (Gepard Techs)",
         },
       },
     });

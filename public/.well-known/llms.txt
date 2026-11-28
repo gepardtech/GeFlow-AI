@@ -1,6 +1,6 @@
 # GeFlow
 
-> GeFlow is a modern, fast, and humanized retail POS and inventory management platform. Built for pharmacies, supermarkets, grocery stores, fashion boutiques, and warehouses.
+> GeFlow is a modern, fast, and humanized retail POS and inventory management platform by Gepard Techs. Built for pharmacies, supermarkets, grocery stores, fashion boutiques, and warehouses.
 
 ## Overview
 GeFlow helps retail shop owners, store managers, cashiers, and warehouse operators track inventory, process rapid checkout sales, issue clean thermal receipts (80mm & 58mm), manage supplier purchases, record customer credits (Udhar / Khata), and audit profits in real time.

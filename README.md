@@ -1,158 +1,123 @@
-# GeFlow AI
+# GeFlow — Retail POS, Inventory & Business Operations Platform
 
-Clear Goal
+**GeFlow** is a cloud-enabled business operating system engineered by **Gepard Techs** for pharmacies, retail stores, supermarkets, fashion boutiques, wholesale distributors, and multi-branch warehouses.
 
-You are a senior-level SaaS UI/UX designer + frontend engineer + conversion rate optimizer.
+It unifies point-of-sale checkout, real-time inventory tracking, supplier purchasing, customer credit ledgers (Udhar / Khata), multi-currency billing, role-based staff management, and profit analytics into a single web workspace.
 
-Your task is to build a complete high-conversion SaaS landing website for a product named GeFlow.
+---
 
-connect supabase as database, create account auth, contact form connect with database and admin panel, 
-GeFlow is a cloud-based business operating system designed for:
+## About the Project
 
-Pharmacies Retail stores Warehouses
+Traditional retail counters and warehouses rely on disconnected spreadsheets, manual paper registers, or rigid legacy billing tools that lose track of batch numbers, cost margins, and multi-branch stock movements.
 
-It manages:
+**GeFlow** (built and maintained by **Gepard Techs**) solves this with:
 
-Inventory Sales (POS system) Purchases Profit tracking Reports Business operations
+- **Point of Sale (POS) Terminal**: Fast barcode lookup, product variant matrix selection, custom discounts, split/multi-method payments (Cash, Card, Digital Wallets, Store Credit), held orders, and 58mm/80mm thermal receipt printing.
+- **Inventory & Stock Control**: Multi-unit-of-measure (UoM) tracking, batch numbers, expiry-date monitoring, automated low-stock and out-of-stock alerts, and bulk CSV/XLSX catalog import & export.
+- **Purchases & Supplier Restocking**: Purchase order and supplier invoice entry with automatic stock replenishment and FIFO/cost-basis margin calculation.
+- **Customer Credit (Udhar / Khata) & Returns**: Track customer credit balances, collect partial payments, issue customer returns with automatic inventory restock, and review full transaction histories.
+- **Multi-Branch & Role-Based Team Access (RBAC)**: Operate multiple store locations under one account with isolated permissions for Owners, Managers, Cashiers, and Inventory Clerks.
+- **Financial Reports, Analytics & Invoices**: Real-time net profit summaries, COGS, daily/monthly ledger exports (CSV/PDF), subscription billing, and referral/affiliate partner management.
+- **Platform Administration Panel**: Centralized admin controls for users, businesses, pricing plans, plan limits, payment gateways, currency settings, announcements, support tickets, and system logs.
 
-The website must:
+---
 
-Clearly explain product value in simple language Convert visitors into signups Look modern, premium, and trustworthy Be fully responsive (mobile-first) Be production-ready frontend only Tech Stack
+## Tech Stack
 
-Build using:
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Radix UI, Lucide Icons, Recharts, Motion
+- **Backend**: Node.js, Express 5, TypeScript (`tsx` in development, `esbuild` bundle in production)
+- **Database & Auth**: Supabase (PostgreSQL, Row-Level Security, Auth, Realtime, Edge Functions)
+- **Document & Data Tooling**: `jsPDF` (PDF invoices), `papaparse` & `xlsx` (CSV/Excel catalog import/export)
+- **Testing**: Vitest, Testing Library, ESLint
 
-Next.js (App Router structure preferred) Tailwind CSS (strict styling system) Component-based architecture Responsive design (mobile + tablet + desktop) SEO optimized structure (meta tags, headings hierarchy) Optional animations using Framer Motion (light use only)
+---
 
-No backend required.
+## Integrations
 
-Page Structure (Full Website System)
+GeFlow supports modular third-party and infrastructure integrations configured via environment variables and admin settings:
 
-You must create the following pages:
+1. **Supabase (Database, Authentication, Realtime & Edge Functions)**
+   - Handles user authentication (`/login`, `/signup`, `/auth/callback`, `/reset-password`), tenant-isolated data storage, and live cross-tab/cross-device synchronization for platform settings, currency updates, and store inventory.
+   - Server-side proxy (`/api/supabase-proxy`) and service-role admin helpers ensure reliable database operations.
+2. **Stripe & PayPal Payment Gateways**
+   - Supports live and sandbox subscription checkout (`@stripe/react-stripe-js`, `@stripe/stripe-js`, `@paypal/react-paypal-js`), saved payment methods, and server-side webhook verification (`/api/*`).
+   - Gateway credentials can be configured via environment variables (`STRIPE_*`, `PAYPAL_*`) or securely managed from the Admin Payments settings.
+3. **Multi-Currency & Live FX Rates**
+   - Fetches live USD-based exchange rates via `open.er-api.com` (with server conversion endpoints `/api/currency/rates`, `/api/currency/convert`, and Supabase Edge Function support).
+   - Admin currency updates propagate dynamically across active sessions and browsers.
+4. **GeCore Business Assistant & Product Intelligence**
+   - Optional server-side integration with Google Gemini (`@google/genai` via `GEMINI_API_KEY`) and OpenAI (`OPENAI_API_KEY`) for store analytics Q&A, multilingual support, and product catalog verification.
+   - Includes offline/deterministic fallback analytics so store operations never depend on external AI uptime.
+5. **Thermal Printers & Barcode Hardware**
+   - Works out-of-the-box with standard USB/Bluetooth HID barcode scanners and 58mm/80mm thermal receipt printers through browser print stylesheets.
 
-HOME PAGE (MOST IMPORTANT PAGE) Purpose:
+---
 
-Convert visitor into signup.
+## How to Use
 
-Sections:
+### 1. Prerequisites
 
-Hero Section (Above the Fold) Big headline: Explain GeFlow in 1 simple sentence (clear SaaS value) Subheadline: Explain problem it solves (manual inventory, billing issues) Primary CTA Button: “Get Started Free” Secondary CTA: “View Features” Right side or background: Dashboard preview mockup (inventory + sales UI)
+- **Node.js** 20+ and **npm**
+- A **Supabase** project (URL, Anon/Publishable key, and Service Role key)
+- Optional keys for **Stripe**, **PayPal**, and **Gemini / OpenAI** depending on enabled integrations
 
-Problem Section
+### 2. Environment Setup
 
-Explain clearly:
-
-Businesses still use Excel/registers Stock errors happen daily Profit is not properly tracked Manual billing is slow
-
-Use simple cards or bullets.
-
-Solution Section
-
-Explain GeFlow:
-
-Real-time inventory system Fast POS system Automatic profit tracking Multi-branch control
-
-Show comparison: Old system vs GeFlow
-
-Key Benefits Section
-
-Create cards:
-
-Each card includes:
-
-Title (short) 1–2 line description
-
-Include:
-
-Real-time stock tracking Fast billing system Profit visibility Multi-user system Cloud access anywhere 5. Live Dashboard Preview Section
-
-Show UI mock layout:
-
-Sales today Stock summary Profit overview Alerts panel
-
-Must look like real SaaS dashboard.
-
-Call To Action Section Strong message: “Start managing your business smarter today” Button: “Create Free Account”
-
-Testimonials Section (Optional placeholders) Simple cards with: Name, business type, feedback
-
-HOW IT WORKS PAGE Purpose:
-
-Explain system workflow simply.
-
-Sections: Step 1: Create Business Workspace User creates business account System initializes inventory system Step 2: Add Products Add items with price, stock, SKU Step 3: Start Sales (POS) Select products Generate invoice Stock auto updates Step 4: Manage Purchases Add supplier stock Inventory increases automatically Step 5: Track Everything Profit tracking Reports dashboard Stock monitoring
-
-UI must be:
-
-Step-based vertical flow OR horizontal timeline Clean icons per step 3. FEATURES PAGE Purpose:
-
-Show full system capability.
-
-Feature Modules:
-
-Group features into sections:
-
-Inventory Module Product management system Stock ledger system Batch tracking Expiry tracking POS Module Fast billing system Barcode scanning support Invoice generation Discount handling Purchase Module Supplier management Purchase entry system Stock auto increase Finance Module Profit calculation engine Expense tracking Financial reports Reports Module Sales reports Stock reports Profit reports User Module Role-based access control Multi-user system
-
-Each feature must be:
-
-Card-based UI Simple title + 1–2 line explanation Clean SaaS styling 4. PRICING PAGE Purpose:
-
-Convert users into paid plans.
-
-Plans: Free Plan Basic inventory Simple POS Single user Limited reports Standard Plan ($4.99 monthly) Full POS system Supplier management Basic reports Multi-user access Premium Plan ($9.99 monthly) Batch & expiry tracking Advanced analytics Multi-branch support Profit engine Automation features Lifetime Plan One-time payment Limited users offer Full access UI Requirements: Pricing cards horizontally aligned Highlight Premium as “Most Popular” Feature comparison table below cards Clear CTA buttons on each plan 5. CONTACT PAGE Purpose:
-
-Support + business inquiries
-
-Sections: Contact Form
-
-Fields:
-
-Name Email Message Support Info Support email Response time note Business Inquiry Section For partnerships For enterprise clients
-
-Simple clean layout, no clutter.
-
-AUTH PAGES (OPTIONAL BUT INCLUDED) Login Page Email + password Clean centered card UI Forgot password link Signup Page Name Email Password CTA: Create Account
-
-GLOBAL UI SYSTEM (IMPORTANT) Navbar: Logo (GeFlow) Links: Home, Features, Pricing, How It Works, Contact CTA button: Get Started Footer: Product links Company links Legal pages Social placeholders User Plans System (IMPORTANT LOGIC)
-
-System must visually support:
-
-Free → entry level Standard → operational Premium → advanced automation Lifetime → exclusive access
-
-Every page must subtly push upgrade conversion.
-
-AI READINESS LAYER (FUTURE STRUCTURE)
-
-Design system should allow future AI integration:
-
-Stock prediction Profit insights Business alerts Demand forecasting
-
-Even if not implemented now, UI must support expansion.
-
-Deliverables
-
-Generate:
-
-Complete Next.js project structure All pages fully designed Reusable components: Navbar Footer Pricing Card Feature Card CTA Section Clean Tailwind styling system Fully responsive UI Production-ready SaaS landing website Instructions Keep UI modern, clean, and premium SaaS style Focus on conversion, not decoration Use simple English UI text (no complex wording) Every section must feel like real SaaS product Avoid unnecessary complexity Maintain consistent spacing and typography Make it investor-ready quality Final Output Expectation
-
-The final output should feel like:
-
-“A real-world SaaS product landing website like Stripe, Notion, or Shopify-level quality"
-
-## Deployment & Platform Architecture
-
-GeFlow is built to be 100% hosting- and platform-independent:
-- **Canonical App URL**: Set via `VITE_APP_URL` in `.env` or dynamic runtime resolution.
-- **Authentication**: Powered by Supabase Auth with dynamic redirect callbacks (`/auth/callback`, `/reset-password`).
-- **Deploy Anywhere**: Runs seamlessly on Google Cloud Run, Hostinger, Vercel, AWS, VPS, or Docker containers.
-
-## Development
-
-To run locally:
+Copy `.env.example` to `.env` and configure your environment values:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
+cp .env.example .env
+```
+
+Key variables in `.env.example`:
+
+- `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` / `VITE_SUPABASE_ANON_KEY` / `VITE_SUPABASE_PROJECT_ID`
+- `SUPABASE_SERVICE_ROLE_KEY` (server-side only; never expose in client code)
+- `VITE_APP_URL` and `APP_URL` (canonical domain for auth callbacks and referral links)
+- `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
+- `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_WEBHOOK_SECRET`, `PAYPAL_MODE`
+- `GEMINI_API_KEY` (optional, server-side only)
+
+### 3. Install & Run Locally
+
+```sh
+# Install dependencies
 npm install
+
+# Start the Express + Vite full-stack server on port 3000
 npm run dev
 ```
+
+Open `http://localhost:3000` in your browser.
+
+### 4. Production Build & Start
+
+```sh
+# Build client bundle (dist/) and server bundle (dist/server.cjs)
+npm run build
+
+# Run production server
+NODE_ENV=production npm start
+```
+
+### 5. Linting & Tests
+
+```sh
+npm run lint
+npm test
+```
+
+### 6. Using the Application Workflow
+
+1. **Create an Account & Business Workspace**: Sign up at `/signup`, verify your session, and complete the store setup wizard (`/setup/business`) with your business category, address, tax rate, and currency.
+2. **Add or Import Inventory**: Go to **Dashboard → Inventory** to add individual products, size/color/pack variants, batch numbers, and expiry dates—or bulk import via CSV/XLSX.
+3. **Process Counter Sales (POS)**: Open **Dashboard → POS**, scan barcodes or search products, select payment method (Cash, Card, Wallet, or Customer Credit), apply tax/discounts, and print a thermal receipt.
+4. **Record Supplier Purchases & Returns**: Log incoming supplier deliveries under **Purchases** to auto-increment stock and update cost margins, and handle customer refunds/replacements under **Returns**.
+5. **Invite Team Members & Monitor Profits**: Add cashiers, managers, or inventory clerks under **Team**, and review real-time sales, low-stock alerts, and net margins from **Dashboard** and **Reports**.
+
+---
+
+## Ownership
+
+**GeFlow** is a product of **Gepard Techs** (`https://gepardtechs.com`).  
+© 2026 Gepard Techs. All rights reserved.

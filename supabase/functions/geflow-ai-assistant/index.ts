@@ -203,15 +203,15 @@ async function synthesizeWithOpenAI(system: string, messages: ChatMsg[], analysi
   return text;
 }
 
-// Managed AI Gateway fallback
+// Standard AI Gateway fallback
 async function callGateway(system: string, messages: ChatMsg[]): Promise<string> {
-  const key = Deno.env.get("LOVABLE_API_KEY");
+  const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("no-gateway-key");
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Lovable-API-Key": key },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: "google/gemini-2.5-flash",
+      model: "gemini-2.0-flash",
       messages: [{ role: "system", content: system }, ...messages],
     }),
   });

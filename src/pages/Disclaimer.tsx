@@ -11,7 +11,7 @@ const Disclaimer = () => (
         body: (
           <>
             <p>The information, tools, dashboards, calculators, financial summaries, inventory recommendations, supplier suggestions, automated insights, and any other content (collectively, "Content") provided through the GeFlow business operating system (the "Service") are intended for general informational and operational purposes only. While we have invested significant engineering effort to ensure that Content is accurate, current, reliable, and useful, we make no warranties or representations about the accuracy, completeness, or suitability of Content for any particular purpose.</p>
-            <p>Use of the Service and reliance on any Content is strictly at your own risk. GeFlow, Gepard Tech, our affiliates, partners, contributors, sub-processors, and licensors expressly disclaim all liability for any losses, damages, or adverse outcomes — financial, operational, reputational, or otherwise — arising from your use of, or inability to use, the Service or any Content presented through it.</p>
+            <p>Use of the Service and reliance on any Content is strictly at your own risk. GeFlow, Gepard Techs, our affiliates, partners, contributors, sub-processors, and licensors expressly disclaim all liability for any losses, damages, or adverse outcomes — financial, operational, reputational, or otherwise — arising from your use of, or inability to use, the Service or any Content presented through it.</p>
             <p>This Disclaimer is incorporated into and forms part of our Terms of Service. By accessing or using the Service in any manner, you acknowledge that you have read, understood, and agreed to be bound by this Disclaimer in its entirety.</p>
           </>
         ),
@@ -79,7 +79,7 @@ const Disclaimer = () => (
         body: (
           <>
             <p>References to third-party products, brands, companies, trademarks, or service marks within the Service or our marketing materials are made for descriptive, comparative, or compatibility purposes only. Such references do not constitute endorsement, sponsorship, partnership, or affiliation by or with those third parties, unless explicitly stated in writing.</p>
-            <p>All trademarks, service marks, trade names, and logos referenced are the property of their respective owners. The GeFlow name, logo, and associated marks are trademarks of Gepard Tech.</p>
+            <p>All trademarks, service marks, trade names, and logos referenced are the property of their respective owners. The GeFlow name, logo, and associated marks are trademarks of Gepard Techs.</p>
           </>
         ),
       },
@@ -88,7 +88,7 @@ const Disclaimer = () => (
         title: "Limitation of Liability",
         body: (
           <>
-            <p>To the maximum extent permitted by applicable law, GeFlow, Gepard Tech, our directors, officers, employees, contractors, agents, suppliers, sub-processors, and licensors disclaim all liability — whether arising in contract, tort (including negligence), strict liability, or any other theory — for any direct, indirect, incidental, special, consequential, exemplary, or punitive damages, including but not limited to loss of profits, revenue, business opportunities, goodwill, data, or use, arising out of or related to your use of the Service or any Content.</p>
+            <p>To the maximum extent permitted by applicable law, GeFlow, Gepard Techs, our directors, officers, employees, contractors, agents, suppliers, sub-processors, and licensors disclaim all liability — whether arising in contract, tort (including negligence), strict liability, or any other theory — for any direct, indirect, incidental, special, consequential, exemplary, or punitive damages, including but not limited to loss of profits, revenue, business opportunities, goodwill, data, or use, arising out of or related to your use of the Service or any Content.</p>
             <p>Without limiting the foregoing, in no event will our total cumulative liability for all claims arising out of or related to your use of the Service exceed the greater of (a) the amounts you paid to us in the 12 months immediately preceding the event giving rise to the claim, or (b) one hundred United States dollars (USD $100).</p>
             <p>Some jurisdictions do not allow the exclusion or limitation of certain damages, so some of the limitations above may not apply to you. In such jurisdictions, our liability is limited to the maximum extent permitted by law.</p>
           </>
@@ -99,7 +99,7 @@ const Disclaimer = () => (
         title: "Indemnification",
         body: (
           <>
-            <p>You agree to indemnify, defend, and hold harmless GeFlow, Gepard Tech, our affiliates, and our respective directors, officers, employees, contractors, and agents from and against any and all claims, demands, lawsuits, damages, liabilities, losses, costs, and expenses (including reasonable attorneys' fees) arising out of or related to: (a) your use of the Service; (b) your violation of these Terms, our Privacy Policy, or any other agreement with us; (c) your violation of any third-party right, including any intellectual-property, privacy, or contractual right; (d) your Customer Data, including any claim that your Customer Data caused damage to a third party; or (e) any business decision you made based on Content provided by the Service.</p>
+            <p>You agree to indemnify, defend, and hold harmless GeFlow, Gepard Techs, our affiliates, and our respective directors, officers, employees, contractors, and agents from and against any and all claims, demands, lawsuits, damages, liabilities, losses, costs, and expenses (including reasonable attorneys' fees) arising out of or related to: (a) your use of the Service; (b) your violation of these Terms, our Privacy Policy, or any other agreement with us; (c) your violation of any third-party right, including any intellectual-property, privacy, or contractual right; (d) your Customer Data, including any claim that your Customer Data caused damage to a third party; or (e) any business decision you made based on Content provided by the Service.</p>
             <p>We reserve the right, at our own expense, to assume exclusive defense and control of any matter otherwise subject to indemnification by you, and you agree to cooperate fully with our defense of such claims. You may not settle any claim without our prior written consent.</p>
           </>
         ),
