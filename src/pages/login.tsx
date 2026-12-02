@@ -6,6 +6,12 @@ import { Label } from "@/components/ui/label";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { validateRedirectPath } from "@/lib/appUrl";
+import {
+  getCheckoutIntent,
+  isAdminEmail,
+  resolvePostAuthDestination,
+} from "@/lib/onboardingRedirect";
 import {
   Eye,
   EyeOff,
@@ -81,13 +87,17 @@ const Login = () => {
               authError = null;
             }
           } else if (apiJson?.notRegistered) {
+            const params = new URLSearchParams(window.location.search);
+            const rawRedir = params.get("redirect");
+            const qs = new URLSearchParams({ email: cleanEmail, from: "pricing" });
+            if (rawRedir) qs.set("redirect", validateRedirectPath(rawRedir, "/dashboard"));
             toast({
               title: "Account Not Registered",
               description: "No account was found with this email. Redirecting to registration...",
               variant: "destructive",
             });
             setTimeout(() => {
-              window.location.replace(`/signup?email=${encodeURIComponent(cleanEmail)}`);
+              window.location.replace(`/signup?${qs.toString()}`);
             }, 1200);
             return;
           } else if (apiJson?.error) {
@@ -105,13 +115,17 @@ const Login = () => {
           authError?.toLowerCase().includes("user not found") ||
           authError?.toLowerCase().includes("not registered")
         ) {
+          const params = new URLSearchParams(window.location.search);
+          const rawRedir = params.get("redirect");
+          const qs = new URLSearchParams({ email: cleanEmail, from: "pricing" });
+          if (rawRedir) qs.set("redirect", validateRedirectPath(rawRedir, "/dashboard"));
           toast({
             title: "Account Not Found",
             description: "No account is registered with this email. Redirecting to registration...",
             variant: "destructive",
           });
           setTimeout(() => {
-            window.location.replace(`/signup?email=${encodeURIComponent(cleanEmail)}`);
+            window.location.replace(`/signup?${qs.toString()}`);
           }, 1200);
           return;
         }
@@ -128,48 +142,37 @@ const Login = () => {
 
       toast({ title: "Welcome back!" });
 
+      const adminUser = isAdminEmail(cleanEmail);
       try {
         localStorage.setItem("geflow.user_email", cleanEmail);
         if (session?.user?.id) {
           localStorage.setItem("geflow.user_id", session.user.id);
         }
-        if (cleanEmail === "gepardwebs@gmail.com" || cleanEmail.includes("admin")) {
+        if (adminUser) {
           localStorage.setItem("geflow_is_admin", "true");
           localStorage.setItem("geflow_admin_auth", "true");
+        } else {
+          localStorage.removeItem("geflow_is_admin");
+          localStorage.removeItem("geflow_admin_auth");
         }
       } catch {
         /* ignore */
       }
 
       const params = new URLSearchParams(window.location.search);
-      let redirectUrl = params.get("redirect");
+      const rawRedirect = params.get("redirect");
+      const safeRedirect = rawRedirect ? validateRedirectPath(rawRedirect, "") : "";
+      const hasCheckoutReturn = Boolean(safeRedirect.startsWith("/checkout") || getCheckoutIntent());
 
-      if (cleanEmail === "gepardwebs@gmail.com" || cleanEmail.includes("admin")) {
-        redirectUrl = redirectUrl || "/admin";
-      } else if (!redirectUrl || redirectUrl === "/login" || redirectUrl === "/signup") {
-        redirectUrl = "/dashboard";
-      }
+      const targetRoute = await resolvePostAuthDestination({
+        accessToken: session?.access_token || null,
+        email: cleanEmail,
+        userId: session?.user?.id || null,
+        requestedRedirect: safeRedirect || null,
+        resumeCheckoutIntent: hasCheckoutReturn,
+      });
 
-      // Prefetch user businesses in background without blocking navigation
-      if (session?.access_token) {
-        fetch("/api/user/businesses", {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }).then(async (r) => {
-          if (!r.ok) return;
-          const j = await r.json().catch(() => null);
-          if (j?.success) {
-            const owned = Array.isArray(j.owned) ? j.owned : [];
-            const staff = Array.isArray(j.staff) ? j.staff : [];
-            if (owned.length > 0) localStorage.setItem("geflow.workspaceMode", "business");
-            else if (staff.length > 0) localStorage.setItem("geflow.workspaceMode", "employee");
-          }
-        }).catch(() => {});
-      }
-
-      navigate(redirectUrl || "/dashboard", { replace: true });
+      navigate(targetRoute, { replace: true });
     } catch (err: any) {
       toast({
         title: "Login error",
@@ -284,7 +287,14 @@ const Login = () => {
 
             <p className="text-center text-xs sm:text-sm text-muted-foreground mt-6">
               Don't have an account yet?{" "}
-              <Link to="/signup" className="text-primary font-bold hover:underline">
+              <Link
+                to={(() => {
+                  const r = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("redirect") : null;
+                  const safe = r ? validateRedirectPath(r, "") : "";
+                  return safe ? `/signup?from=pricing&redirect=${encodeURIComponent(safe)}` : "/signup";
+                })()}
+                className="text-primary font-bold hover:underline"
+              >
                 Create Free Account
               </Link>
             </p>

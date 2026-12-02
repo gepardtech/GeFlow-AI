@@ -409,7 +409,13 @@ const PurchaseArchitectDialog = ({
       return;
     }
 
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: sessionData } = await supabase.auth.getSession();
+    let user = sessionData?.session?.user || null;
+    const token = sessionData?.session?.access_token;
+    if (!user) {
+      const { data: authData } = await supabase.auth.getUser();
+      user = authData?.user || null;
+    }
     const effectiveUserId = user?.id || userId;
     if (!effectiveUserId) {
       toast({ title: "Authentication required", description: "Please sign in to record purchases.", variant: "destructive" });
@@ -443,6 +449,71 @@ const PurchaseArchitectDialog = ({
         .single();
 
       if (perr || !purchase) {
+        if (token) {
+          const itemsPayload = valid.map((l) => {
+            const p = localProducts.find((x) => x.id === l.product_id) || products.find((x) => x.id === l.product_id);
+            const pkgQty = Number(l.qty) || 0;
+            const multiplier = Number(l.multiplier) || 1;
+            const purchasePricePerPkg = Number(l.purchase) || 0;
+            const salePricePerPkg = Number(l.sale) || 0;
+            const uomObj = ALL_STANDARD_UOMS.find((u) => u.id === l.uom);
+            const uomLabel = uomObj ? uomObj.name : l.uom;
+            const itemTitle = multiplier > 1
+              ? `${p?.name ?? "Product"} (${pkgQty} ${uomLabel} @ ${multiplier} units)`
+              : (p?.name ?? "Product");
+            const currentStockInfo = computeProductStock(p?.stock_units, p?.name, p?.description, p?.uom, p?.units_per_uom, p?.base_unit);
+            const effectiveMultiplier = multiplier > 1 ? multiplier : (currentStockInfo.packSize > 1 ? currentStockInfo.packSize : 1);
+            const totalBaseUnitsAdded = Math.round(pkgQty * effectiveMultiplier);
+            const newStock = Math.round(currentStockInfo.totalSubUnits + totalBaseUnitsAdded);
+            let updatedDesc: string | undefined;
+            if (p?.description) {
+              updatedDesc = p.description;
+              const newPackQty = currentStockInfo.packSize > 0 ? +(newStock / currentStockInfo.packSize).toFixed(2) : newStock;
+              if (updatedDesc.includes("[PACK_QTY:")) updatedDesc = updatedDesc.replace(/\[PACK_QTY:\s*[^\]]+\]/i, `[PACK_QTY: ${newPackQty}]`);
+              if (updatedDesc.includes("[BASE_QTY:")) updatedDesc = updatedDesc.replace(/\[BASE_QTY:\s*[^\]]+\]/i, `[BASE_QTY: ${newStock}]`);
+            }
+            return {
+              product_id: l.product_id,
+              product_name: itemTitle,
+              quantity: Math.max(1, Math.round(pkgQty)),
+              base_units_added: totalBaseUnitsAdded,
+              next_stock_units: newStock,
+              purchase_price: purchasePricePerPkg,
+              sale_price: salePricePerPkg,
+              batch_number: l.batch?.trim() || null,
+              expiry_date: l.expiry?.trim() || null,
+              updated_description: updatedDesc,
+              movement_note: `Received: ${pkgQty} ${uomLabel} (+${totalBaseUnitsAdded} ${currentStockInfo.subUnitName.toLowerCase()}s)${supplier ? ` · ${supplier}` : ""}`,
+            };
+          });
+
+          const apiRes = await fetch("/api/user/purchases/save", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              businessId,
+              supplier_name: (supplier || "General Supplier").trim(),
+              invoice_ref: invoiceRef?.trim() || null,
+              entry_date: entryDate || new Date().toISOString().slice(0, 10),
+              total: +(grandTotal).toFixed(2),
+              items: itemsPayload,
+            }),
+          });
+          const apiJson = await apiRes.json().catch(() => ({}));
+          if (!apiRes.ok || !apiJson?.success || !apiJson?.purchase?.id) {
+            throw new Error(apiJson?.error || perr?.message || "Failed to create purchase record");
+          }
+          toast({
+            title: "Purchase successfully recorded",
+            description: `PUR-${String(apiJson.purchase.id).slice(0, 8).toUpperCase()}: ${valid.length} item(s) received · ${fmt(grandTotal)}.`,
+          });
+          onSaved();
+          onOpenChange(false);
+          return;
+        }
         throw new Error(perr?.message || "Failed to create purchase record");
       }
 

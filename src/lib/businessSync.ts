@@ -74,6 +74,19 @@ export interface SyncedReportsPayload {
   categories: any[];
 }
 
+async function getAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    if (token) {
+      return { ...extra, Authorization: `Bearer ${token}` };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { ...extra };
+}
+
 /**
  * Syncs the current business owner's catalog to the central sync server.
  * Ensures any invited employee can immediately see, scan, and sell these items.
@@ -98,9 +111,10 @@ export async function syncOwnerDataToServer(businessId: string, ownerUserId?: st
 
     if (products !== null && Array.isArray(products)) {
       const cleanProducts = products.filter((p: any) => !isDemoProduct(p));
+      const headers = await getAuthHeaders({ "Content-Type": "application/json" });
       await fetch("/api/sync/batch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           businessId,
           ownerUserId,
@@ -150,9 +164,13 @@ export async function fetchSyncedProducts(
     console.warn("Supabase direct query:", err);
   }
 
+  const headers = await getAuthHeaders();
+
   // 2. Fetch from authoritative PostgreSQL products endpoint
   try {
-    const res = await fetch(`/api/user/products?businessId=${encodeURIComponent(businessId)}`);
+    const res = await fetch(`/api/user/products?businessId=${encodeURIComponent(businessId)}`, {
+      headers,
+    });
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.products) && data.products.length > 0) {
@@ -171,11 +189,17 @@ export async function fetchSyncedProducts(
 
   // 3. Fetch from the dedicated Operational Sync Engine
   try {
-    const res = await fetch(`/api/sync/business-data?businessId=${encodeURIComponent(businessId)}&role=${encodeURIComponent(options.role || "manager")}`);
+    const res = await fetch(
+      `/api/sync/business-data?businessId=${encodeURIComponent(businessId)}&role=${encodeURIComponent(options.role || "manager")}&refresh=true`,
+      { headers }
+    );
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.products)) {
-        const cleanProducts = (data.products as SyncedProductItem[]).filter((p) => !isDemoProduct(p));
+        let cleanProducts = (data.products as SyncedProductItem[]).filter((p) => !isDemoProduct(p));
+        if (options.statusOnly) {
+          cleanProducts = cleanProducts.filter((p) => p.status === options.statusOnly);
+        }
         return cleanProducts;
       }
     }
@@ -210,12 +234,12 @@ export async function fetchSyncedReportsData(
   // 1. ALWAYS query Supabase directly first (real operational database)
   try {
     const [
-      { data: salesData },
+      { data: salesData, error: salesErr },
       { data: itemsData },
-      { data: productsData },
+      { data: productsData, error: productsErr },
       { data: catData },
       { data: movementsData },
-      { data: purchasesData },
+      { data: purchasesData, error: purchasesErr },
       { data: purchaseItemsData },
     ] = await Promise.all([
       supabase.from("sales").select("*").eq("business_id", businessId).order("created_at", { ascending: false }),
@@ -227,7 +251,16 @@ export async function fetchSyncedReportsData(
       supabase.from("purchase_items").select("*"),
     ]);
 
-    if (salesData || productsData || purchasesData) {
+    const hasDirectData =
+      !salesErr &&
+      !productsErr &&
+      !purchasesErr &&
+      ((salesData?.length || 0) > 0 ||
+        (productsData?.length || 0) > 0 ||
+        (purchasesData?.length || 0) > 0 ||
+        (movementsData?.length || 0) > 0);
+
+    if (hasDirectData) {
       return {
         products: (productsData || []).filter((p: any) => !isDemoProduct(p)),
         sales: salesData || [],
@@ -242,9 +275,13 @@ export async function fetchSyncedReportsData(
     console.warn("Direct Supabase reports query notice:", err);
   }
 
-  // 2. Fetch from sync server
+  // 2. Fetch from sync server (hydrates from service-role PostgreSQL when direct RLS returns empty/errors)
   try {
-    const res = await fetch(`/api/sync/business-data?businessId=${encodeURIComponent(businessId)}&role=${encodeURIComponent(role)}`);
+    const headers = await getAuthHeaders();
+    const res = await fetch(
+      `/api/sync/business-data?businessId=${encodeURIComponent(businessId)}&role=${encodeURIComponent(role)}&refresh=true`,
+      { headers }
+    );
     if (res.ok) {
       const data = await res.json();
       if (data.success) {
@@ -311,9 +348,10 @@ export async function recordSyncedSale(
   // 1. Post to Central Sync Engine
   let syncResult: any = null;
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/sync/sale", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         businessId,
         sale: payload.sale,
@@ -397,12 +435,13 @@ export async function saveSyncedProduct(
   isStaff = false
 ) {
   let savedProduct: SyncedProductItem | null = null;
+  const authHeaders = await getAuthHeaders({ "Content-Type": "application/json" });
 
   // 1. Primary: Save directly to Supabase PostgreSQL database collection via server API
   try {
     const res = await fetch("/api/user/products/save", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders,
       body: JSON.stringify({ businessId, product, ownerUserId: userId }),
     });
     if (res.ok) {
@@ -419,7 +458,7 @@ export async function saveSyncedProduct(
   try {
     const res = await fetch("/api/sync/product", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders,
       body: JSON.stringify({ businessId, product, userId }),
     });
     if (res.ok && !savedProduct) {
@@ -478,9 +517,10 @@ export async function adjustSyncedStock(
 ) {
   let result: any = null;
   try {
+    const headers = await getAuthHeaders({ "Content-Type": "application/json" });
     const res = await fetch("/api/sync/adjust-stock", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({
         businessId,
         productId,

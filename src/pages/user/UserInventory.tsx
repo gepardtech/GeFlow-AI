@@ -216,12 +216,23 @@ const UserInventory = () => {
 
       // If Supabase returned no rows, errored, or user is employee (RLS), check authoritative API & sync engine
       if (!data || data.length === 0 || active?.is_staff) {
+        let authHeaders: Record<string, string> = {};
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          if (sessionData?.session?.access_token) {
+            authHeaders = { Authorization: `Bearer ${sessionData.session.access_token}` };
+          }
+        } catch {
+          /* ignore */
+        }
+
         try {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 12000);
           try {
             const res = await fetch(`/api/user/products?businessId=${encodeURIComponent(targetBusinessId)}`, {
               signal: controller.signal,
+              headers: authHeaders,
             });
             if (res.ok) {
               const json = await res.json();
@@ -249,8 +260,8 @@ const UserInventory = () => {
             const timer = setTimeout(() => controller.abort(), 12000);
             try {
               const syncRes = await fetch(
-                `/api/sync/business-data?businessId=${encodeURIComponent(targetBusinessId)}&role=${encodeURIComponent(active?.staff_role || "manager")}`,
-                { signal: controller.signal }
+                `/api/sync/business-data?businessId=${encodeURIComponent(targetBusinessId)}&role=${encodeURIComponent(active?.staff_role || "manager")}&refresh=true`,
+                { signal: controller.signal, headers: authHeaders }
               );
               if (syncRes.ok) {
                 const syncJson = await syncRes.json();

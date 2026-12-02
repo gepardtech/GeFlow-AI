@@ -89,6 +89,14 @@ export function getLoginRedirectUrl(): string {
 }
 
 /**
+ * Generates a public referral landing URL pointing to the Pricing page.
+ */
+export function getPricingReferralUrl(code: string, customOrigin?: string): string {
+  const base = customOrigin ? customOrigin.replace(/\/+$/, "") : getAppUrl();
+  return `${base}/pricing?ref=${encodeURIComponent(code.trim().toUpperCase())}`;
+}
+
+/**
  * Validates a target redirect path/URL to prevent Open Redirect vulnerabilities.
  * Only allows safe internal relative paths or URLs matching the trusted application origin.
  *

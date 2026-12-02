@@ -672,5 +672,17 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       });
       expect(crossTenantGet.status).toBe(403);
     });
+
+    it("enforces auth and tenant isolation on /api/user/purchases", async () => {
+      const unauthPur = await fetch(`${httpServer.baseUrl}/api/user/purchases?businessId=${BIZ_A}`);
+      expect(unauthPur.status).toBe(401);
+
+      const tokenB = makeUnsignedJwt({ sub: OWNER_B, email: "owner-b@example.com" });
+      const crossTenantPur = await fetch(`${httpServer.baseUrl}/api/user/purchases?businessId=${BIZ_A}`, {
+        headers: { Authorization: `Bearer ${tokenB}` },
+      });
+      expect(crossTenantPur.status).toBe(403);
+    });
   });
 });
+

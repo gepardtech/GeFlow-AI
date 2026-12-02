@@ -107,10 +107,15 @@ const captureOrder = async (
     throw new Error(json?.error || "Payment verification failed. No plan changes were made.");
   }
 
+  let hasBusiness = Boolean(json.hasBusiness);
   const { data: { user } } = await supabase.auth.getUser();
-  const { count } = user
-    ? await supabase.from("businesses").select("id", { count: "exact", head: true }).eq("owner_user_id", user.id)
-    : { count: 0 };
+  if (!hasBusiness && user) {
+    const { count } = await supabase
+      .from("businesses")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_user_id", user.id);
+    hasBusiness = (count ?? 0) > 0;
+  }
 
   return {
     status: "COMPLETED",
@@ -122,7 +127,7 @@ const captureOrder = async (
     method: json.method || "PayPal",
     payerEmail: json.payerEmail || user?.email || "",
     invoiceNumber: json.invoiceNumber || `INV-${orderId.slice(-8).toUpperCase()}`,
-    hasBusiness: (count ?? 0) > 0,
+    hasBusiness,
   };
 };
 

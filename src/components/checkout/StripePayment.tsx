@@ -316,10 +316,15 @@ const StripeCardForm = ({
         throw new Error(verifyJson?.error || "Payment verification failed. No plan changes were made.");
       }
 
+      let hasBusiness = Boolean(verifyJson.hasBusiness);
       const { data: { user } } = await supabase.auth.getUser();
-      const { count } = user
-        ? await supabase.from("businesses").select("id", { count: "exact", head: true }).eq("owner_user_id", user.id)
-        : { count: 0 };
+      if (!hasBusiness && user) {
+        const { count } = await supabase
+          .from("businesses")
+          .select("id", { count: "exact", head: true })
+          .eq("owner_user_id", user.id);
+        hasBusiness = (count ?? 0) > 0;
+      }
 
       onSuccess({
         status: "COMPLETED",
@@ -331,7 +336,7 @@ const StripeCardForm = ({
         method: verifyJson.method || "Stripe Card",
         payerEmail: verifyJson.payerEmail || user?.email || email || "",
         invoiceNumber: verifyJson.invoiceNumber || `INV-${String(paymentIntentId).slice(-8).toUpperCase()}`,
-        hasBusiness: (count ?? 0) > 0,
+        hasBusiness,
       });
     } catch (err: any) {
       const msg = err?.message || "Card payment could not be completed.";

@@ -189,7 +189,7 @@ export const UserReferralDashboard: React.FC = () => {
   const handleCopyLink = () => {
     const code = data?.account?.activeCode;
     if (!code) return;
-    const shareUrl = `${window.location.origin}/signup?ref=${encodeURIComponent(code)}`;
+    const shareUrl = `${window.location.origin}/pricing?ref=${encodeURIComponent(code)}`;
     navigator.clipboard.writeText(shareUrl).catch(() => {});
     setCopiedLink(true);
     toast({ title: "Referral link copied", description: shareUrl });
@@ -199,7 +199,7 @@ export const UserReferralDashboard: React.FC = () => {
   const handleShare = async () => {
     const code = data?.account?.activeCode;
     if (!code) return;
-    const shareUrl = `${window.location.origin}/signup?ref=${encodeURIComponent(code)}`;
+    const shareUrl = `${window.location.origin}/pricing?ref=${encodeURIComponent(code)}`;
     if (typeof navigator !== "undefined" && typeof (navigator as any).share === "function") {
       try {
         await (navigator as any).share({
@@ -593,8 +593,8 @@ export const UserReferralDashboard: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     readOnly
-                    aria-label="Shareable referral signup URL"
-                    value={`${window.location.origin}/signup?ref=${account.activeCode}`}
+                    aria-label="Shareable referral pricing URL"
+                    value={`${window.location.origin}/pricing?ref=${account.activeCode}`}
                     className="h-9 font-mono text-xs bg-muted/40 flex-1 min-w-[200px]"
                   />
                   <Button
@@ -623,7 +623,7 @@ export const UserReferralDashboard: React.FC = () => {
                     href={`mailto:?subject=${encodeURIComponent(
                       "Join GeFlow AI with my referral code"
                     )}&body=${encodeURIComponent(
-                      `Sign up for GeFlow AI using my partner link for an instant plan discount:\n${window.location.origin}/signup?ref=${account.activeCode}`
+                      `Explore GeFlow AI plans using my partner link for an instant plan discount:\n${window.location.origin}/pricing?ref=${account.activeCode}`
                     )}`}
                   >
                     <Button

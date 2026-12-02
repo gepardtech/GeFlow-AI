@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
@@ -14,6 +14,7 @@ import ScrollToTop from "./components/ScrollToTop";
 import { useBusinessRealtimeSync } from "./hooks/useBusinessRealtimeSync";
 import { FullWorkspaceSkeleton } from "./components/ui/PageSkeletons";
 import { getCanonicalUrl } from "./lib/appUrl";
+import { captureAndValidateReferralCode } from "./lib/onboardingRedirect";
 
 // Eagerly load primary public landing
 import Index from "./pages/Index";
@@ -167,6 +168,7 @@ function BusinessSyncObserver() {
 
 function ReferralAndSeoObserver() {
   const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     try {
@@ -195,26 +197,25 @@ function ReferralAndSeoObserver() {
       const rawRef = (params.get("ref") || params.get("referral") || "").trim().toUpperCase();
       if (!rawRef) return;
 
-      // First-valid-wins local capture across all public landing routes
-      const existing = localStorage.getItem("geflow_referral_code")?.trim().toUpperCase();
-      if (!existing) {
-        localStorage.setItem("geflow_referral_code", rawRef);
+      // BUG 1 fix: Referral entry links hitting /signup?ref= must land on public /pricing?ref=
+      // unless visitor intentionally arrived from Pricing Free CTA (?from=pricing) or checkout auth redirect.
+      const fromSource = (params.get("from") || "").trim().toLowerCase();
+      const redirectTarget = (params.get("redirect") || "").trim();
+      if (
+        location.pathname === "/signup" &&
+        fromSource !== "pricing" &&
+        !redirectTarget.startsWith("/checkout")
+      ) {
+        captureAndValidateReferralCode(rawRef, "/pricing").catch(() => {});
+        navigate(`/pricing${location.search}`, { replace: true });
+        return;
       }
 
-      // Track referral link click once per session for this code
-      const sessionKey = `geflow_ref_click_${rawRef}`;
-      if (!sessionStorage.getItem(sessionKey)) {
-        sessionStorage.setItem(sessionKey, "1");
-        fetch("/api/referrals/click", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: rawRef, path: location.pathname }),
-        }).catch(() => {});
-      }
+      captureAndValidateReferralCode(rawRef, location.pathname).catch(() => {});
     } catch {
       /* ignore storage/network errors */
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, navigate]);
 
   return null;
 }

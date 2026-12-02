@@ -1392,6 +1392,113 @@ export async function createCheckoutOrder(params: {
   };
 }
 
+async function checkUserHasOwnedBusiness(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    const queryDb = async (client: any): Promise<number> => {
+      try {
+        const res = await client
+          .from("businesses")
+          .select("id")
+          .eq("owner_user_id", userId)
+          .limit(1);
+        return Array.isArray(res?.data) ? res.data.length : 0;
+      } catch {
+        return 0;
+      }
+    };
+    const [srvCount, bgCount] = await Promise.all([
+      queryDb(serverSupabase),
+      queryDb(bgSupabase),
+    ]);
+    return srvCount > 0 || bgCount > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function getCheckoutOrderStatus(params: {
+  orderId: string;
+  callerUserId: string;
+  callerEmail?: string | null;
+  isAdminCaller?: boolean;
+}): Promise<{
+  success: true;
+  orderId: string;
+  status: CheckoutOrderStatus;
+  plan: PaidPlanKey;
+  cycle: BillingCycleKey;
+  amount: number;
+  currency: string;
+  invoiceNumber: string | null;
+  hasBusiness: boolean;
+  needsBusinessSetup: boolean;
+}> {
+  const cleanOrderId = String(params.orderId || "").trim();
+  if (!cleanOrderId) {
+    throw new CheckoutValidationError(400, "Order ID is required.");
+  }
+  const store = readStore();
+  let order = store.orders[cleanOrderId];
+  if (!order) {
+    const { data: txRow } = await serverSupabase
+      .from("payment_transactions")
+      .select("*")
+      .eq("provider_order_id", cleanOrderId)
+      .maybeSingle();
+    if (!txRow) {
+      throw new CheckoutValidationError(404, "Payment order record not found.");
+    }
+    const norm = normalizeCheckoutPlanAndCycle(txRow.plan, txRow.cycle);
+    if (!norm.valid || !norm.plan || !norm.cycle) {
+      throw new CheckoutValidationError(400, "Stored order has an invalid plan or cycle.");
+    }
+    order = {
+      orderId: cleanOrderId,
+      userId: String(txRow.user_id || ""),
+      email: String(txRow.payer_email || params.callerEmail || ""),
+      fullName: String(txRow.payer_email || "Customer").split("@")[0],
+      plan: norm.plan,
+      cycle: norm.cycle,
+      currency: String(txRow.currency || "USD").toUpperCase(),
+      subtotalCents: parseDecimalToCents(Number(txRow.amount || 0)),
+      discountCents: 0,
+      taxCents: 0,
+      expectedAmountCents: parseDecimalToCents(Number(txRow.amount || 0)),
+      couponCode: null,
+      referralCode: null,
+      discountSource: "none",
+      status: (String(txRow.status || "created").toLowerCase() as CheckoutOrderStatus) || "created",
+      paymentMethod: "PayPal",
+      captureId: txRow.provider_capture_id || null,
+      payerEmail: txRow.payer_email || null,
+      consumedAt: txRow.status === "completed" || txRow.status === "captured" ? txRow.updated_at || txRow.created_at : null,
+      invoiceNumber: `INV-${cleanOrderId.slice(-8).toUpperCase()}`,
+      createdAt: txRow.created_at || new Date().toISOString(),
+      updatedAt: txRow.updated_at || new Date().toISOString(),
+    };
+  }
+  if (!params.isAdminCaller && order.userId && order.userId !== params.callerUserId) {
+    throw new CheckoutValidationError(403, "This payment order belongs to a different user account.");
+  }
+  const targetUserId = order.userId || params.callerUserId;
+  const hasBusiness = await checkUserHasOwnedBusiness(targetUserId);
+  const ownerEmail = String(order.payerEmail || order.email || params.callerEmail || "").toLowerCase();
+  const isAdminAccount = ownerEmail === "gepardwebs@gmail.com";
+  return {
+    success: true,
+    orderId: cleanOrderId,
+    status: order.status,
+    plan: order.plan,
+    cycle: order.cycle,
+    amount: +(order.expectedAmountCents / 100).toFixed(2),
+    currency: order.currency,
+    invoiceNumber: order.invoiceNumber || null,
+    hasBusiness,
+    needsBusinessSetup: order.status === "completed" && !isAdminAccount && !hasBusiness,
+  };
+}
+
 export async function verifyAndActivateCheckoutOrder(params: {
   orderId: string;
   callerUserId: string | null;
@@ -1415,6 +1522,8 @@ export async function verifyAndActivateCheckoutOrder(params: {
   payerEmail: string;
   invoiceNumber: string;
   userId: string;
+  hasBusiness: boolean;
+  needsBusinessSetup: boolean;
 }> {
   const orderId = String(params.orderId || "").trim();
   if (!orderId) {
@@ -1501,6 +1610,9 @@ export async function verifyAndActivateCheckoutOrder(params: {
     // 3. Idempotent return if this order already completed activation for the same user & plan
     if (order.status === "completed" && order.consumedAt) {
       const invoiceNumber = order.invoiceNumber || `INV-${orderId.slice(-8).toUpperCase()}`;
+      const hasBusiness = await checkUserHasOwnedBusiness(order.userId);
+      const ownerEmail = String(order.payerEmail || order.email || params.callerEmail || "").toLowerCase();
+      const isAdminAccount = ownerEmail === "gepardwebs@gmail.com";
       return {
         success: true,
         status: "COMPLETED",
@@ -1514,6 +1626,8 @@ export async function verifyAndActivateCheckoutOrder(params: {
         payerEmail: order.payerEmail || order.email,
         invoiceNumber,
         userId: order.userId,
+        hasBusiness,
+        needsBusinessSetup: !isAdminAccount && !hasBusiness,
       };
     }
 
@@ -1759,6 +1873,10 @@ export async function verifyAndActivateCheckoutOrder(params: {
       console.warn("Notice running referral hook after verified payment:", refErr);
     }
 
+    const hasBusiness = await checkUserHasOwnedBusiness(order.userId);
+    const ownerEmail = String(payerEmail || order.email || params.callerEmail || "").toLowerCase();
+    const isAdminAccount = ownerEmail === "gepardwebs@gmail.com";
+
     return {
       success: true,
       status: "COMPLETED",
@@ -1771,6 +1889,8 @@ export async function verifyAndActivateCheckoutOrder(params: {
       payerEmail: payerEmail || order.email,
       invoiceNumber: invoiceNum,
       userId: order.userId,
+      hasBusiness,
+      needsBusinessSetup: !isAdminAccount && !hasBusiness,
     };
   } finally {
     inFlightOrderLocks.delete(orderId);

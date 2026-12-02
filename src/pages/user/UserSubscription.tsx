@@ -46,7 +46,14 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  clearPendingBusinessOnboarding,
+  clearStoredReferralCode,
+  fetchAuthoritativeUserBusinessStatus,
+  isAdminEmail,
+  markPendingBusinessOnboarding,
+} from "@/lib/onboardingRedirect";
 import {
   validateCoupon,
   getPendingCoupon,
@@ -136,7 +143,7 @@ const loadImageAsPngDataUrl = (src?: string | null): Promise<{ dataUrl: string; 
 
 export const UserSubscription = () => {
   const [searchParams] = useSearchParams();
-  const { planId, fullName, email, userId, refreshPlan } = usePlan();
+  const { planId, rawPlan, paidTier, planCycle, plan: planSummary, fullName, email, userId, refreshPlan } = usePlan();
   const { plans: livePricing, loading: pricingLoading, priceOf, ctaTextOf, badgeOf } = usePricingPlans();
   const { activeBusiness } = useActiveBusiness();
   const { settings } = usePlatformSettings();
@@ -362,12 +369,25 @@ export const UserSubscription = () => {
       if (subData) {
         setActiveSub(subData);
         if (subData.cycle === "yearly") setBillingCycle("yearly");
+        else if (subData.cycle === "lifetime") setBillingCycle("lifetime");
+      } else if (lifecycleRes?.subscription) {
+        const lr = lifecycleRes.subscription;
+        setActiveSub({
+          tier: lr.paidTier || lr.effectivePlan,
+          cycle: lr.cycle,
+          status: lr.status,
+          next_billing_date: lr.expiryDate,
+          created_at: lr.startDate,
+          source: lr.source,
+        });
+        if (lr.cycle === "yearly") setBillingCycle("yearly");
+        else if (lr.cycle === "lifetime") setBillingCycle("lifetime");
       }
 
       // Load user's real payment method (Card or PayPal)
       await loadPaymentMethod(user.id);
 
-      // 2. Fetch user's invoices
+      // 2. Fetch user's invoices (direct Supabase first, then authenticated backend endpoint)
       let userInvoices: any[] = [];
       try {
         const { data: invData } = await supabase
@@ -383,16 +403,16 @@ export const UserSubscription = () => {
         /* fallback below */
       }
 
-      if (userInvoices.length === 0 && user.email) {
+      if (userInvoices.length === 0 && token) {
         try {
-          const res = await fetch(`/api/admin/invoices?search=${encodeURIComponent(user.email)}`);
-          const json = await res.json();
-          if (json.success && Array.isArray(json.invoices) && json.invoices.length > 0) {
-            userInvoices = json.invoices.filter(
-              (i: any) =>
-                i.billing_email?.toLowerCase() === user.email?.toLowerCase() ||
-                i.owner_user_id === user.id
-            );
+          const res = await fetch("/api/user/invoices", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.success && Array.isArray(json.invoices) && json.invoices.length > 0) {
+              userInvoices = json.invoices;
+            }
           }
         } catch {
           /* ignore */
@@ -428,6 +448,39 @@ export const UserSubscription = () => {
 
   // Current Plan Details
   const currentPlanNormalized = (planId || "free").toLowerCase();
+  const effectiveTier = useMemo(() => {
+    const raw = (rawPlan || "").toLowerCase();
+    const tier = (paidTier || "").toLowerCase();
+    if (tier === "standard" || raw.includes("standard")) return "standard";
+    if (tier === "premium" || raw.includes("premium") || raw === "pro" || raw.startsWith("pro_")) return "premium";
+    if (currentPlanNormalized === "lifetime") return "lifetime";
+    return currentPlanNormalized;
+  }, [rawPlan, paidTier, currentPlanNormalized]);
+
+  const activeCycleIsLifetime =
+    currentPlanNormalized === "lifetime" ||
+    planCycle === "lifetime" ||
+    activeSub?.cycle === "lifetime" ||
+    (rawPlan || "").toLowerCase().includes("lifetime");
+
+  const currentPlanDisplayName = useMemo(() => {
+    const raw = (rawPlan || "").toLowerCase();
+    if (raw === "standard_lifetime" || (activeCycleIsLifetime && effectiveTier === "standard")) {
+      return "Standard Lifetime Plan";
+    }
+    if (raw === "premium_lifetime" || (activeCycleIsLifetime && effectiveTier === "premium")) {
+      return "Premium Lifetime Plan";
+    }
+    if (raw === "unlimited" || currentPlanNormalized === "lifetime") {
+      return "Lifetime VIP Plan";
+    }
+    if (effectiveTier === "premium") return "Premium Plan";
+    if (effectiveTier === "standard") return "Standard Plan";
+    if (planSummary?.label && planSummary.label !== "Free") {
+      return `${planSummary.label} Plan`;
+    }
+    return "Free Plan";
+  }, [rawPlan, activeCycleIsLifetime, effectiveTier, currentPlanNormalized, planSummary?.label]);
 
   const planPricing = useMemo(() => {
     const freeRow = livePricing.find((p) => p.plan_key === "free");
@@ -1043,12 +1096,10 @@ export const UserSubscription = () => {
     return true;
   }, [toast]);
 
+  const navigate = useNavigate();
+
   const handleUpgradeCheckoutSuccess = async (result: CaptureResult) => {
-    try {
-      localStorage.removeItem("geflow_referral_code");
-    } catch {
-      /* ignore */
-    }
+    clearStoredReferralCode();
     const newInv: InvoiceRecord = {
       id: `inv-${Date.now()}`,
       invoice_number: result.invoiceNumber || `INV-${(result.orderId || Date.now().toString()).slice(-8).toUpperCase()}`,
@@ -1073,6 +1124,24 @@ export const UserSubscription = () => {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("panel:refresh"));
       window.dispatchEvent(new CustomEvent("geflow:plan-changed"));
+    }
+
+    // Check if the upgraded payer needs to complete Business Registration
+    if (!isAdminEmail(email)) {
+      let hasBiz = Boolean(result.hasBusiness);
+      if (!hasBiz) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          const status = await fetchAuthoritativeUserBusinessStatus(session.access_token);
+          if (status && status.ownedCount > 0) hasBiz = true;
+        }
+      }
+      if (!hasBiz) {
+        markPendingBusinessOnboarding(userId);
+        navigate("/setup/business", { replace: true });
+      } else {
+        clearPendingBusinessOnboarding();
+      }
     }
   };
 
@@ -1516,8 +1585,8 @@ export const UserSubscription = () => {
                 </div>
                 <div>
                   <div className="flex items-center gap-3">
-                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground capitalize">
-                      {currentPlanNormalized} Plan
+                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+                      {currentPlanDisplayName}
                     </h2>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-muted text-muted-foreground border border-border">
                       CYCLE: {activeCycleDisplay}
@@ -1528,12 +1597,12 @@ export const UserSubscription = () => {
 
               <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
                 You are currently on the{" "}
-                <span className="font-bold text-foreground capitalize">{currentPlanNormalized} Plan</span>. Your
+                <span className="font-bold text-foreground">{currentPlanDisplayName}</span>. Your
                 architectural limits allow for{" "}
                 <span className="font-semibold text-foreground">
-                  {currentPlanNormalized === "premium" || currentPlanNormalized === "lifetime"
+                  {effectiveTier === "premium" || currentPlanNormalized === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")
                     ? "Unlimited SKUs, multi-branch synchronization, and automated AI financial forecasting."
-                    : currentPlanNormalized === "standard"
+                    : effectiveTier === "standard" || currentPlanNormalized === "standard"
                     ? "1,000 SKUs, full POS & returns, and supplier intelligence."
                     : "100 SKUs and standard core POS terminal access."}
                 </span>
@@ -1628,13 +1697,17 @@ export const UserSubscription = () => {
                     ? "CANCELLED (ACTIVE UNTIL EXPIRY)"
                     : lifecycleRec?.status === "requires_action"
                     ? "3DS ACTION REQUIRED"
+                    : effectiveTier === "standard" && activeCycleIsLifetime
+                    ? "STANDARD LIFETIME"
+                    : effectiveTier === "premium" && activeCycleIsLifetime
+                    ? "PREMIUM LIFETIME"
                     : lifecycleRec?.status === "lifetime" || currentPlanNormalized === "lifetime"
                     ? "LIFETIME VIP"
                     : `STATUS: ${String(lifecycleRec?.status || (currentPlanNormalized === "free" ? "FREE" : "ACTIVE")).toUpperCase()}`}
                 </span>
                 <p className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground mt-1">
                   {currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime"
-                    ? "PERPETUAL VIP ACCESS"
+                    ? effectiveTier === "standard" ? "PERPETUAL STANDARD ACCESS" : "PERPETUAL VIP ACCESS"
                     : currentPlanNormalized === "free"
                     ? "FREE WORKSPACE TIER"
                     : `EXPIRES: ${nextAuditDate}`}
@@ -1891,7 +1964,7 @@ export const UserSubscription = () => {
             {/* 2. STANDARD PLAN */}
             <div
               className={`premium-card card-glow-indigo animate-enter stagger-2 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
-                currentPlanNormalized === "standard"
+                effectiveTier === "standard"
                   ? "border-sky-500/60 ring-2 ring-sky-500/20"
                   : ""
               }`}
@@ -1948,20 +2021,24 @@ export const UserSubscription = () => {
               <div className="pt-6">
                 <Button
                   disabled={
-                    currentPlanNormalized === "lifetime" ||
-                    (currentPlanNormalized === "standard" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime"))
+                    effectiveTier === "premium" ||
+                    (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ||
+                    (effectiveTier === "standard" && (billingCycle !== "lifetime" || activeCycleIsLifetime))
                   }
                   onClick={() => openUpgradeModal("standard")}
                   className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
-                    currentPlanNormalized === "lifetime" ||
-                    (currentPlanNormalized === "standard" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime"))
+                    effectiveTier === "premium" ||
+                    (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ||
+                    (effectiveTier === "standard" && (billingCycle !== "lifetime" || activeCycleIsLifetime))
                       ? "border-border bg-muted/60 text-muted-foreground cursor-default"
                       : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center justify-center gap-1.5"
                   }`}
                 >
-                  {currentPlanNormalized === "lifetime" ? (
+                  {effectiveTier === "standard" && activeCycleIsLifetime ? (
+                    "ACTIVE TIER (LIFETIME)"
+                  ) : effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ? (
                     "LIFETIME VIP ACTIVE"
-                  ) : currentPlanNormalized === "standard" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime") ? (
+                  ) : effectiveTier === "standard" && billingCycle !== "lifetime" ? (
                     "ACTIVE TIER"
                   ) : (
                     <>
@@ -1975,7 +2052,7 @@ export const UserSubscription = () => {
             {/* 3. PREMIUM PLAN */}
             <div
               className={`premium-card card-glow-violet animate-enter stagger-3 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
-                currentPlanNormalized === "premium"
+                effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")
                   ? "border-purple-500/60 ring-2 ring-purple-500/20"
                   : ""
               }`}
@@ -2031,16 +2108,21 @@ export const UserSubscription = () => {
 
               <div className="pt-6">
                 <Button
-                  disabled={currentPlanNormalized === "premium" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime")}
+                  disabled={
+                    (effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
+                    (billingCycle !== "lifetime" || activeCycleIsLifetime)
+                  }
                   onClick={() => openUpgradeModal("premium")}
                   className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
-                    currentPlanNormalized === "premium" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime")
+                    (effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
+                    (billingCycle !== "lifetime" || activeCycleIsLifetime)
                       ? "border-border bg-muted/60 text-muted-foreground cursor-default"
                       : "cta-btn bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white border-0 flex items-center justify-center gap-1.5"
                   }`}
                 >
-                  {currentPlanNormalized === "premium" && (billingCycle !== "lifetime" || activeSub?.cycle === "lifetime") ? (
-                    "ACTIVE TIER"
+                  {(effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
+                  (billingCycle !== "lifetime" || activeCycleIsLifetime) ? (
+                    activeCycleIsLifetime ? "ACTIVE TIER (LIFETIME)" : "ACTIVE TIER"
                   ) : (
                     <>
                       {billingCycle === "lifetime" ? ctaTextOf("premium", "UNLOCK LIFETIME", "lifetime") : "UPGRADE NOW"} <ArrowRight className="w-4 h-4" />

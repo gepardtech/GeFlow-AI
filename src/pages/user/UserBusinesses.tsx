@@ -92,55 +92,62 @@ const UserBusinesses = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
+      const { data: sessionData } = await supabase.auth.getSession();
+      let user = sessionData?.session?.user || null;
+      const token = sessionData?.session?.access_token;
       if (!user) {
+        const { data: authData } = await supabase.auth.getUser();
+        user = authData?.user || null;
+      }
+
+      if (!user && !token) {
         setLoading(false);
         return;
       }
 
       let finalBizRows: any[] = [];
       let loadedCats: any[] = [];
-      let userPlan = "Standard";
+      let userPlan = plan?.label || "Free";
 
       // 1. Direct Supabase Query
-      try {
-        const [{ data: bizRows, error: bizErr }, { data: catRows }, { data: profile }] =
-          await Promise.all([
-            supabase
-              .from("businesses")
-              .select("*")
-              .eq("owner_user_id", user.id)
-              .order("created_at", { ascending: true }),
-            supabase.from("business_categories").select("*"),
-            supabase.from("profiles").select("plan").eq("user_id", user.id).maybeSingle(),
-          ]);
+      if (user) {
+        try {
+          const [{ data: bizRows, error: bizErr }, { data: catRows }] =
+            await Promise.all([
+              supabase
+                .from("businesses")
+                .select("*")
+                .eq("owner_user_id", user.id)
+                .order("created_at", { ascending: true }),
+              supabase.from("business_categories").select("*"),
+            ]);
 
-        if (!bizErr && bizRows && bizRows.length > 0) {
-          finalBizRows = bizRows;
+          if (!bizErr && bizRows && bizRows.length > 0) {
+            finalBizRows = bizRows;
+          }
+          if (catRows) loadedCats = catRows as any[];
+        } catch (directErr) {
+          console.warn("Direct businesses query notice:", directErr);
         }
-        if (catRows) loadedCats = catRows as any[];
-        if (profile?.plan) userPlan = profile.plan;
-      } catch (directErr) {
-        console.warn("Direct businesses query notice:", directErr);
       }
 
-      // 2. Fallback to /api/user/businesses if 0 rows or error (bypasses RLS)
-      if (finalBizRows.length === 0) {
+      // 2. Fallback / Authoritative Plan via /api/user/businesses (bypasses RLS)
+      if (token && (finalBizRows.length === 0 || !plan?.label || plan.id === "free")) {
         try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const token = sessionData?.session?.access_token;
           const apiRes = await fetch("/api/user/businesses", {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers: { Authorization: `Bearer ${token}` },
           });
           if (apiRes.ok) {
             const apiJson = await apiRes.json();
             if (apiJson?.success) {
               const combined = [...(apiJson.owned || []), ...(apiJson.staff || [])];
-              if (combined.length > 0) {
+              if (finalBizRows.length === 0 && combined.length > 0) {
                 finalBizRows = combined;
+              }
+              if (apiJson.rawPlan) {
+                userPlan = plan?.label || apiJson.rawPlan;
+              } else if (apiJson.plan) {
+                userPlan = plan?.label || apiJson.plan;
               }
             }
           }
@@ -182,7 +189,7 @@ const UserBusinesses = () => {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, plan?.label, plan?.id]);
 
   useEffect(() => {
     loadData();

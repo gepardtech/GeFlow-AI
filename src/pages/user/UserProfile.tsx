@@ -255,14 +255,21 @@ export default function UserProfile() {
   // Load User Profile & Usage Data
   const loadUserData = useCallback(async () => {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const { data: sessionData } = await supabase.auth.getSession();
+      let user = sessionData?.session?.user || null;
+      const token = sessionData?.session?.access_token;
+      if (!user) {
+        const { data: authData } = await supabase.auth.getUser();
+        user = authData?.user || null;
+      }
 
       if (user) {
         const userMeta = user.user_metadata || {};
         let fullName = userMeta.full_name || userMeta.name || "SG Bilal";
-        const avatar = userMeta.avatar_url || localStorage.getItem("geflow_user_avatar") || "";
+        const metaAvatar = typeof userMeta.avatar_url === "string" ? userMeta.avatar_url : "";
+        const safeMetaAvatar = metaAvatar && !metaAvatar.startsWith("data:") ? metaAvatar : "";
+        const storedAvatar = localStorage.getItem("geflow_user_avatar") || "";
+        const avatar = safeMetaAvatar || storedAvatar || metaAvatar || "";
         const phone = userMeta.phone || "+92 300 1234567";
 
         const { data: dbProfile } = await supabase
@@ -326,11 +333,27 @@ export default function UserProfile() {
         let tCount = 1;
 
         if (targetBizId) {
-          const { count: prodCount } = await supabase
+          const { count: prodCount, error: prodCountErr } = await supabase
             .from("products")
             .select("id", { count: "exact", head: true })
             .eq("business_id", targetBizId);
           pCount = prodCount || 0;
+
+          if ((prodCountErr || pCount === 0) && token) {
+            try {
+              const pRes = await fetch(`/api/user/products?businessId=${encodeURIComponent(targetBizId)}`, {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              if (pRes.ok) {
+                const pJson = await pRes.json();
+                if (pJson?.success && Array.isArray(pJson.products)) {
+                  pCount = pJson.products.length;
+                }
+              }
+            } catch {
+              /* ignore */
+            }
+          }
 
           const { count: teamCount } = await supabase
             .from("support_team_members")
@@ -389,28 +412,61 @@ export default function UserProfile() {
     reader.onload = async () => {
       const dataUrl = reader.result as string;
       setProfile((prev) => ({ ...prev, avatarUrl: dataUrl }));
-      localStorage.setItem("geflow_user_avatar", dataUrl);
 
       try {
-        await supabase.auth.updateUser({
-          data: { avatar_url: dataUrl },
-        });
-      } catch {
-        /* ignore */
-      }
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (token) {
+          const res = await fetch("/api/user/profile/avatar", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ dataUrl }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (res.ok && json?.success && json.avatarUrl) {
+            setProfile((prev) => ({ ...prev, avatarUrl: json.avatarUrl }));
+            localStorage.setItem("geflow_user_avatar", json.avatarUrl);
+          } else {
+            throw new Error(json?.error || "Failed to save avatar.");
+          }
+        } else {
+          localStorage.setItem("geflow_user_avatar", dataUrl);
+        }
 
-      toast({
-        title: "Photo updated",
-        description: "Your profile photo has been updated successfully.",
-      });
+        toast({
+          title: "Photo updated",
+          description: "Your profile photo has been updated successfully.",
+        });
+      } catch (err: any) {
+        toast({
+          title: "Photo upload failed",
+          description: err?.message || "Could not upload profile photo.",
+          variant: "destructive",
+        });
+      }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleRemovePhoto = () => {
+  const handleRemovePhoto = async () => {
     setProfile((prev) => ({ ...prev, avatarUrl: "" }));
     localStorage.removeItem("geflow_user_avatar");
     if (fileInputRef.current) fileInputRef.current.value = "";
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (token) {
+        await fetch("/api/user/profile/avatar", {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch {
+      /* ignore */
+    }
     toast({
       title: "Photo removed",
       description: "Profile photo reset to default avatar.",

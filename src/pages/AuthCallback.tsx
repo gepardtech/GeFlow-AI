@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { validateRedirectPath } from "@/lib/appUrl";
+import {
+  getCheckoutIntent,
+  getStoredReferralCode,
+  hasValidatedReferralCode,
+  resolvePostAuthDestination,
+} from "@/lib/onboardingRedirect";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertCircle,
@@ -119,7 +125,7 @@ export const AuthCallback = () => {
         // Standard auth success routing
         if (session?.user?.id) {
           try {
-            const pendingRef = localStorage.getItem("geflow_referral_code")?.trim().toUpperCase();
+            const pendingRef = hasValidatedReferralCode() ? getStoredReferralCode() : "";
             if (pendingRef) {
               await fetch("/api/referrals/attribute", {
                 method: "POST",
@@ -144,17 +150,14 @@ export const AuthCallback = () => {
         setStatusMessage("Setting up your workspace dashboard...");
 
         const userEmail = session?.user?.email?.toLowerCase() || "";
-        const isAdmin = userEmail === "gepardwebs@gmail.com";
-
-        // Determine destination
-        let targetRoute = "/dashboard";
-        if (nextParam) {
-          targetRoute = validateRedirectPath(nextParam, "/dashboard");
-        } else if (isAdmin) {
-          targetRoute = "/admin";
-        } else {
-          targetRoute = "/dashboard";
-        }
+        const safeNext = nextParam ? validateRedirectPath(nextParam, "") : "";
+        const targetRoute = await resolvePostAuthDestination({
+          accessToken: session?.access_token || null,
+          email: userEmail,
+          userId: session?.user?.id || null,
+          requestedRedirect: safeNext || null,
+          resumeCheckoutIntent: Boolean(safeNext.startsWith("/checkout") || getCheckoutIntent()),
+        });
 
         toast({
           title: "Welcome to GeFlow",

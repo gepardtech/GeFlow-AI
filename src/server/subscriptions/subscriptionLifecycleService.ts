@@ -335,7 +335,7 @@ export function normalizeCanonicalPlanId(rawPlan?: string | null, rawCycle?: str
   if (c === "lifetime" || p === "lifetime" || p === "unlimited" || p.endsWith("_lifetime")) {
     return "lifetime";
   }
-  if (p.includes("premium")) return "premium";
+  if (p.includes("premium") || p === "pro" || p.startsWith("pro_")) return "premium";
   if (p.includes("standard")) return "standard";
   return "free";
 }
@@ -352,10 +352,14 @@ export function normalizeBillingCycle(rawPlan?: string | null, rawCycle?: string
   return "monthly";
 }
 
-export function formatCanonicalPlanSlug(plan: CanonicalPlanId, cycle: BillingCycle): string {
+export function formatCanonicalPlanSlug(
+  plan: CanonicalPlanId,
+  cycle: BillingCycle,
+  paidTier?: PaidTierKey | null
+): string {
   if (plan === "free") return "free";
   if (plan === "lifetime" || cycle === "lifetime") {
-    return "premium_lifetime";
+    return paidTier === "standard" ? "standard_lifetime" : "premium_lifetime";
   }
   return `${plan}_${cycle === "yearly" ? "yearly" : "monthly"}`;
 }
@@ -556,7 +560,13 @@ async function syncUserPlanAndSubscriptionToDatabases(params: {
       serverSupabase.auth.admin
         .getUserById(params.userId)
         .then(({ data }) => {
-          const existingMeta = data?.user?.user_metadata || {};
+          const existingMeta = { ...(data?.user?.user_metadata || {}) } as Record<string, any>;
+          if (
+            typeof existingMeta.avatar_url === "string" &&
+            (existingMeta.avatar_url.startsWith("data:") || existingMeta.avatar_url.length > 1024)
+          ) {
+            delete existingMeta.avatar_url;
+          }
           return serverSupabase.auth.admin.updateUserById(params.userId, {
             user_metadata: {
               ...existingMeta,
@@ -708,10 +718,15 @@ async function hydrateRecordFromSupabaseIfNeeded(
 
 function buildRecordFromSupabaseRow(userId: string, subRow: any, existing?: UserSubscriptionLifecycleRecord): UserSubscriptionLifecycleRecord {
   const nowIso = getLifecycleNow().toISOString();
+  const tierNorm = String(subRow.tier || "").toLowerCase().trim();
   const cycle = normalizeBillingCycle(subRow.tier, subRow.cycle);
   const plan = normalizeCanonicalPlanId(subRow.tier, cycle);
   const paidTier: PaidTierKey | null =
-    plan === "standard" ? "standard" : plan === "premium" || plan === "lifetime" ? "premium" : null;
+    plan === "free"
+      ? null
+      : tierNorm.includes("standard")
+      ? "standard"
+      : "premium";
   const startDate = subRow.start_date || subRow.created_at || existing?.startDate || nowIso;
   let expiryDate: string | null = null;
   if (cycle === "lifetime" || plan === "lifetime") {
@@ -735,7 +750,7 @@ function buildRecordFromSupabaseRow(userId: string, subRow: any, existing?: User
     userId,
     plan,
     paidTier,
-    rawPlan: formatCanonicalPlanSlug(plan, cycle),
+    rawPlan: formatCanonicalPlanSlug(plan, cycle, paidTier),
     cycle,
     status,
     source:
@@ -864,7 +879,7 @@ export async function recordVerifiedSubscriptionActivation(params: {
       userId: params.userId,
       plan: canonicalPlan,
       paidTier: params.plan,
-      rawPlan: formatCanonicalPlanSlug(canonicalPlan, params.cycle),
+      rawPlan: formatCanonicalPlanSlug(canonicalPlan, params.cycle, params.plan),
       cycle: params.cycle,
       status,
       source: "checkout",
@@ -949,7 +964,10 @@ export async function recordVerifiedSubscriptionActivation(params: {
       },
     });
 
-    const prettyPlan = params.cycle === "lifetime" ? "Premium Lifetime" : `${params.plan.toUpperCase()} (${params.cycle.toUpperCase()})`;
+    const prettyPlan =
+      params.cycle === "lifetime"
+        ? `${params.plan === "standard" ? "Standard" : "Premium"} Lifetime`
+        : `${params.plan.toUpperCase()} (${params.cycle.toUpperCase()})`;
     dispatchLifecycleNotification(store, {
       userId: params.userId,
       subscriptionId: updated.subscriptionId,
@@ -978,6 +996,7 @@ export async function recordAdminSubscriptionAssignment(params: {
   cycle: BillingCycle;
   status: "active" | "suspended";
   nextBillingDate: string | null;
+  paidTier?: PaidTierKey | null;
   adminUserId?: string;
   reason?: string;
 }): Promise<UserSubscriptionLifecycleRecord> {
@@ -991,14 +1010,18 @@ export async function recordAdminSubscriptionAssignment(params: {
     }
 
     const paidTier: PaidTierKey | null =
-      params.plan === "standard" ? "standard" : params.plan === "premium" || params.plan === "lifetime" ? "premium" : null;
+      params.plan === "free"
+        ? null
+        : params.paidTier === "standard" || params.plan === "standard"
+        ? "standard"
+        : "premium";
 
     const record: UserSubscriptionLifecycleRecord = {
       subscriptionId: `sub_admin_${Date.now()}`,
       userId: params.userId,
       plan: params.plan,
       paidTier,
-      rawPlan: formatCanonicalPlanSlug(params.plan, params.cycle),
+      rawPlan: formatCanonicalPlanSlug(params.plan, params.cycle, paidTier),
       cycle: params.cycle,
       status: params.plan === "free" ? "free" : params.plan === "lifetime" ? "lifetime" : params.status === "suspended" ? "past_due" : "active",
       source: "admin_manual",
@@ -1360,21 +1383,42 @@ export async function evaluateUserSubscriptionLifecycle(
       const liveStatus = String(liveSubRow.status || "").toLowerCase();
       const storeUpdatedMs = record ? new Date(record.updatedAt || 0).getTime() : 0;
       const dbUpdatedMs = new Date(liveSubRow.updated_at || liveSubRow.created_at || 0).getTime();
-
-      if (!record) {
-        record = buildRecordFromSupabaseRow(userId, liveSubRow);
-        store.recordsByUserId[userId] = record;
-        writeStore(store);
-      } else if (
+      const rebuilt = buildRecordFromSupabaseRow(userId, liveSubRow, record);
+      const isSyntheticFreePlaceholder =
+        Boolean(record) &&
+        record.plan === "free" &&
+        !record.downgradedAt &&
+        String(record.subscriptionId || "").startsWith("sub_free_");
+      const tierOrPlanDrifted =
+        Boolean(record) &&
         (liveStatus === "active" || liveStatus === "trialing") &&
+        rebuilt.plan !== "free" &&
+        record.status !== "expired" &&
+        record.status !== "cancelled" &&
+        record.status !== "refunded" &&
+        (record.paidTier !== rebuilt.paidTier ||
+          record.rawPlan !== rebuilt.rawPlan ||
+          record.plan !== rebuilt.plan ||
+          record.cycle !== rebuilt.cycle);
+      const newerDbRowThanDowngrade =
+        Boolean(record) &&
+        (liveStatus === "active" || liveStatus === "trialing") &&
+        rebuilt.plan !== "free" &&
         (record.plan === "free" ||
           record.status === "expired" ||
           record.status === "refunded" ||
           record.status === "cancelled") &&
-        dbUpdatedMs > storeUpdatedMs
-      ) {
-        // DB has a newer verified activation than our local cache
-        record = buildRecordFromSupabaseRow(userId, liveSubRow, record);
+        (isSyntheticFreePlaceholder ||
+          (dbUpdatedMs > storeUpdatedMs &&
+            (!record.downgradedAt || dbUpdatedMs > new Date(record.downgradedAt).getTime())));
+
+      if (!record) {
+        record = rebuilt;
+        store.recordsByUserId[userId] = record;
+        writeStore(store);
+      } else if (newerDbRowThanDowngrade || tierOrPlanDrifted) {
+        // Reconcile local cache against authoritative active Supabase subscription row
+        record = rebuilt;
         store.recordsByUserId[userId] = record;
         writeStore(store);
       } else if (
@@ -1470,10 +1514,21 @@ export async function evaluateUserSubscriptionLifecycle(
           downgradedNow: false,
         };
       }
+      const resolvedPaidTier: PaidTierKey = record.paidTier === "standard" ? "standard" : "premium";
+      const resolvedRawPlan = formatCanonicalPlanSlug("lifetime", "lifetime", resolvedPaidTier);
       return {
-        record: { ...record, plan: "lifetime", cycle: "lifetime", status: "lifetime", expiryDate: null, nextRenewalDate: null },
+        record: {
+          ...record,
+          plan: "lifetime",
+          paidTier: resolvedPaidTier,
+          rawPlan: resolvedRawPlan,
+          cycle: "lifetime",
+          status: "lifetime",
+          expiryDate: null,
+          nextRenewalDate: null,
+        },
         effectivePlan: "lifetime",
-        rawPlan: "premium_lifetime",
+        rawPlan: resolvedRawPlan,
         cycle: "lifetime",
         isAdmin: false,
         isExpired: false,
@@ -2587,17 +2642,17 @@ export async function adminReviewSubscriptionLifecycle(params: {
 
   // grant_complimentary (must explicitly mark source="admin_manual" and amount=0, never fake payment)
   const targetCycle: BillingCycle = params.cycle || (params.plan === "lifetime" ? "lifetime" : "monthly");
+  const requestedTier: PaidTierKey = params.plan === "standard" ? "standard" : "premium";
   const targetPlan: CanonicalPlanId =
     params.plan === "lifetime" || targetCycle === "lifetime"
       ? "lifetime"
-      : params.plan === "standard"
-      ? "standard"
-      : "premium";
+      : requestedTier;
   const nextDate = targetCycle === "lifetime" ? null : computePeriodEndUTC(getLifecycleNow(), targetCycle);
   const rec = await recordAdminSubscriptionAssignment({
     userId: params.targetUserId,
     plan: targetPlan,
     cycle: targetCycle,
+    paidTier: requestedTier,
     status: "active",
     nextBillingDate: nextDate,
     adminUserId: params.adminUserId,
@@ -2612,7 +2667,7 @@ export async function adminReviewSubscriptionLifecycle(params: {
   await serverSupabase.from("subscriptions").update({ status: "superseded" }).eq("owner_user_id", params.targetUserId).in("status", ["active", "trialing"]);
   await serverSupabase.from("subscriptions").insert({
     owner_user_id: params.targetUserId,
-    tier: targetPlan === "lifetime" ? "premium" : targetPlan,
+    tier: requestedTier,
     cycle: targetCycle,
     status: "active",
     amount: 0,

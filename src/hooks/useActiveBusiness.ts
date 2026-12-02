@@ -393,7 +393,12 @@ async function fetchBusinessData(force = false): Promise<void> {
 
       // Auto switch mode only on initial state if user has no stores in current mode and hasn't explicitly chosen business mode
       const explicitMode = typeof window !== "undefined" ? localStorage.getItem(LS_MODE_KEY) : null;
-      const isSetupRoute = typeof window !== "undefined" && window.location.pathname.startsWith("/setup-business");
+      const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+      const isSetupRoute =
+        pathname.startsWith("/setup") ||
+        pathname.startsWith("/business-setup") ||
+        pathname.startsWith("/business/setup") ||
+        pathname.startsWith("/onboarding");
 
       if (currentMode === "business" && ownedRows.length === 0 && staffRows.length > 0) {
         if (explicitMode === "business" || isSetupRoute) {

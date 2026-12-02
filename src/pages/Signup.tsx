@@ -5,7 +5,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
-import { getAuthRedirectUrl } from "@/lib/appUrl";
+import { getAuthRedirectUrl, validateRedirectPath } from "@/lib/appUrl";
+import {
+  captureAndValidateReferralCode,
+  getCheckoutIntent,
+  getStoredReferralCode,
+  hasValidatedReferralCode,
+  resolvePostAuthDestination,
+} from "@/lib/onboardingRedirect";
 import { useToast } from "@/hooks/use-toast";
 import { Camera, CheckCircle2, Eye, EyeOff, Heart, Loader2, Lock, Mail, ShieldCheck, Sparkles, User, Gift } from "lucide-react";
 
@@ -22,21 +29,42 @@ const Signup = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  const rawRedirectParam = searchParams.get("redirect");
+  const safeRedirectParam = rawRedirectParam ? validateRedirectPath(rawRedirectParam, "") : "";
+  const pendingIntent = getCheckoutIntent();
+
   useEffect(() => {
-    const existing = localStorage.getItem("geflow_referral_code") || "";
-    const urlCode = searchParams.get("ref") || searchParams.get("referral") || "";
-    const code = existing || urlCode;
-    if (code) {
-      const cleanCode = code.trim().toUpperCase();
-      setReferralCode(cleanCode);
-      if (!existing) {
-        localStorage.setItem("geflow_referral_code", cleanCode);
-      }
+    const urlCode = (searchParams.get("ref") || searchParams.get("referral") || "").trim().toUpperCase();
+    const fromSource = (searchParams.get("from") || "").trim().toLowerCase();
+
+    // BUG 1: Direct referral link hits to /signup?ref= must open public /pricing?ref=
+    // unless coming from Pricing Free CTA (?from=pricing) or returning for checkout.
+    if (urlCode && fromSource !== "pricing" && !safeRedirectParam.startsWith("/checkout")) {
+      captureAndValidateReferralCode(urlCode, "/pricing").catch(() => {});
+      const qs = window.location.search || `?ref=${encodeURIComponent(urlCode)}`;
+      navigate(`/pricing${qs}`, { replace: true });
+      return;
     }
-  }, [searchParams]);
+
+    if (hasValidatedReferralCode()) {
+      setReferralCode(getStoredReferralCode());
+    }
+
+    if (urlCode) {
+      captureAndValidateReferralCode(urlCode, "/signup")
+        .then((res) => {
+          if (res.valid && res.code) {
+            setReferralCode(getStoredReferralCode() || res.code);
+          } else {
+            setReferralCode(hasValidatedReferralCode() ? getStoredReferralCode() : "");
+          }
+        })
+        .catch(() => {});
+    }
+  }, [searchParams, navigate, safeRedirectParam]);
 
   const attributeNewUser = async (userId: string, userEmail?: string) => {
-    const activeRef = referralCode || localStorage.getItem("geflow_referral_code");
+    const activeRef = referralCode || (hasValidatedReferralCode() ? getStoredReferralCode() : "");
     if (!activeRef || !userId) return;
     try {
       await fetch("/api/referrals/attribute", {
@@ -73,10 +101,20 @@ const Signup = () => {
 
     try {
       const cleanEmail = email.trim().toLowerCase();
-      const goHome = () => {
-        if (cleanEmail === "gepardwebs@gmail.com") navigate("/admin");
-        else navigate("/dashboard");
+      const goHome = async (accessToken?: string | null, createdUserId?: string | null) => {
+        const dest = await resolvePostAuthDestination({
+          accessToken: accessToken || null,
+          email: cleanEmail,
+          userId: createdUserId || null,
+          requestedRedirect: safeRedirectParam || null,
+          resumeCheckoutIntent: Boolean(safeRedirectParam.startsWith("/checkout") || pendingIntent),
+        });
+        navigate(dest, { replace: true });
       };
+
+      const callbackRedirect = safeRedirectParam
+        ? getAuthRedirectUrl(`/auth/callback?next=${encodeURIComponent(safeRedirectParam)}`)
+        : getAuthRedirectUrl("/auth/callback");
 
       // 1) PRIMARY: direct Supabase signUp
       const { data, error } = await supabase.auth.signUp({
@@ -84,14 +122,14 @@ const Signup = () => {
         password,
         options: {
           data: { full_name: fullName.trim(), plan: "free" },
-          emailRedirectTo: getAuthRedirectUrl("/auth/callback"),
+          emailRedirectTo: callbackRedirect,
         },
       });
 
       if (!error && data?.session) {
         if (data.session.user?.id) await attributeNewUser(data.session.user.id, cleanEmail);
         toast({ title: "Account created!", description: "Welcome to GeFlow 🚀" });
-        goHome();
+        await goHome(data.session.access_token, data.session.user?.id);
         return;
       }
 
@@ -104,7 +142,7 @@ const Signup = () => {
         });
         if (!logErr && logData?.session) {
           toast({ title: "Account created!", description: "Welcome to GeFlow 🚀" });
-          goHome();
+          await goHome(logData.session.access_token, logData.session.user?.id);
           return;
         }
       }
@@ -131,7 +169,7 @@ const Signup = () => {
           });
           if (!setErr) {
             toast({ title: "Account created!", description: "Welcome to GeFlow 🚀" });
-            goHome();
+            await goHome(regJson.session.access_token, regJson.session.user?.id);
             return;
           }
         }
@@ -149,7 +187,9 @@ const Signup = () => {
             title: "Account Already Exists",
             description: "An account with this email already exists. Redirecting to sign in...",
           });
-          navigate(`/login?email=${encodeURIComponent(cleanEmail)}`);
+          const loginQuery = new URLSearchParams({ email: cleanEmail });
+          if (safeRedirectParam) loginQuery.set("redirect", safeRedirectParam);
+          navigate(`/login?${loginQuery.toString()}`);
           return;
         }
         toast({
@@ -165,7 +205,7 @@ const Signup = () => {
         description:
           "Account created. Confirm your email if required, then sign in from the login page.",
       });
-      navigate("/login");
+      navigate(safeRedirectParam ? `/login?redirect=${encodeURIComponent(safeRedirectParam)}` : "/login");
     } catch (err: any) {
       toast({ title: "Signup failed", description: err?.message || "Failed to create account", variant: "destructive" });
     } finally {
@@ -360,7 +400,10 @@ const Signup = () => {
 
             <p className="text-center text-xs sm:text-sm text-muted-foreground mt-6">
               Already have an account?{" "}
-              <Link to="/login" className="text-primary font-bold hover:underline">
+              <Link
+                to={safeRedirectParam ? `/login?redirect=${encodeURIComponent(safeRedirectParam)}` : "/login"}
+                className="text-primary font-bold hover:underline"
+              >
                 Sign In
               </Link>
             </p>

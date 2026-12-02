@@ -95,7 +95,11 @@ export async function fetchReturnsHistory(businessId: string): Promise<ReturnRec
 
   const local = getLocalReturns(businessId);
   try {
-    const res = await fetch(`/api/sync/returns?businessId=${encodeURIComponent(businessId)}`);
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    const res = await fetch(`/api/sync/returns?businessId=${encodeURIComponent(businessId)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.returns)) {
@@ -221,7 +225,12 @@ export async function searchSalesForReturn(
 
   // 1. Fetch from Sync Server
   try {
-    const res = await fetch(`/api/sync/business-data?businessId=${encodeURIComponent(businessId)}`);
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    const res = await fetch(
+      `/api/sync/business-data?businessId=${encodeURIComponent(businessId)}&refresh=true`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+    );
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.sales)) {

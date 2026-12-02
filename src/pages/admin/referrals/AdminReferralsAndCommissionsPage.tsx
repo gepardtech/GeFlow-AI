@@ -1469,7 +1469,7 @@ export const AdminReferralsAndCommissionsPage: React.FC = () => {
                         </thead>
                         <tbody>
                           {codes.map((c) => {
-                            const link = `${appOriginUrl}/signup?ref=${encodeURIComponent(c.code)}`;
+                            const link = `${appOriginUrl}/pricing?ref=${encodeURIComponent(c.code)}`;
                             return (
                               <tr
                                 key={c.id}

@@ -23,6 +23,20 @@ import {
 } from "@/lib/couponHelper";
 import { Tag } from "lucide-react";
 import { trackAnnouncementConversion } from "@/lib/promotionsClient";
+import {
+  captureAndValidateReferralCode,
+  clearCheckoutIntent,
+  clearPendingBusinessOnboarding,
+  clearStoredReferralCode,
+  fetchAuthoritativeUserBusinessStatus,
+  getStoredReferralCode,
+  hasValidatedReferralCode,
+  isAdminEmail as isPlatformAdminEmail,
+  markPendingBusinessOnboarding,
+  resolvePostPaymentDestination,
+  saveCheckoutIntent,
+  saveValidatedReferralCode,
+} from "@/lib/onboardingRedirect";
 
 
 type Plan = "standard" | "premium";
@@ -160,12 +174,38 @@ const Checkout = () => {
   const [referralCode, setReferralCode] = useState(() => {
     try {
       const fromUrl = params.get("ref") || params.get("referral") || "";
-      const stored = localStorage.getItem("geflow_referral_code") || "";
+      const stored = hasValidatedReferralCode() ? getStoredReferralCode() : "";
       return (fromUrl || stored).trim().toUpperCase();
     } catch {
       return "";
     }
   });
+
+  // Preserve checkout intent & validate any incoming referral code without blocking
+  useEffect(() => {
+    const urlRef = (params.get("ref") || params.get("referral") || "").trim().toUpperCase();
+    const urlCouponParam = (params.get("coupon") || params.get("code") || params.get("promo") || "").trim().toUpperCase();
+    saveCheckoutIntent({
+      plan,
+      period,
+      coupon: urlCouponParam || null,
+      referralCode: urlRef || (hasValidatedReferralCode() ? getStoredReferralCode() : null) || null,
+      isRenewal,
+    });
+    if (urlRef) {
+      captureAndValidateReferralCode(urlRef, "/checkout")
+        .then((res) => {
+          if (res.valid && res.code) {
+            setReferralCode(getStoredReferralCode() || res.code);
+          } else if (!hasValidatedReferralCode()) {
+            setReferralCode("");
+          } else {
+            setReferralCode(getStoredReferralCode());
+          }
+        })
+        .catch(() => {});
+    }
+  }, [plan, period, isRenewal, params]);
   const [referralApplied, setReferralApplied] = useState<{
     code: string;
     discountBps: number;
@@ -272,14 +312,22 @@ const Checkout = () => {
   }, [coupon, plan, subtotal, period, toast, appliedCoupon, referralApplied]);
 
   const applyReferralDiscount = useCallback(async (overrideCode?: string, silent: boolean = false) => {
+    if (referralLoading && !silent) return;
     const code = (overrideCode !== undefined ? overrideCode : referralCode).trim().toUpperCase();
     if (!code) {
-      setReferralError("Enter a referral code to preview savings.");
-      return;
+      if (!silent) {
+        setReferralError("Enter a referral code to preview savings.");
+        return;
+      }
+      if (!currentUser?.id) return;
     }
-    setReferralCode(code);
+    if (code) {
+      setReferralCode(code);
+    }
     setReferralLoading(true);
-    setReferralError("");
+    if (!silent) {
+      setReferralError("");
+    }
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;
@@ -290,7 +338,7 @@ const Checkout = () => {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          referralCode: code,
+          referralCode: code || undefined,
           referredUserId: currentUser?.id,
           plan,
           cycle: period,
@@ -298,13 +346,15 @@ const Checkout = () => {
           existingCouponCode: appliedCoupon?.code || null,
         }),
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || "Unable to verify referral code.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Unable to verify referral code.");
       }
       if (!json.valid) {
         setReferralApplied(null);
-        setReferralError(json.reason || "Referral code is invalid or inactive.");
+        if (!silent || code) {
+          setReferralError(json.reason || "Referral code is invalid or inactive.");
+        }
         if (!silent) {
           toast({
             title: json.stackingBlocked ? "Referral Not Applied" : "Referral Code Invalid",
@@ -314,9 +364,25 @@ const Checkout = () => {
         }
         return;
       }
-      const appliedCode = (json.codeUsed || code).toUpperCase();
+      const appliedCode = String(json.codeUsed || code).toUpperCase();
       const discountCents = Number(json.discountCents ?? json.discountAmountCents ?? 0);
-      try { localStorage.setItem("geflow_referral_code", appliedCode); } catch { /* ignore */ }
+      const saved = saveValidatedReferralCode(appliedCode);
+      const lockedCode = hasValidatedReferralCode() ? getStoredReferralCode() : "";
+      if (!saved && lockedCode && lockedCode !== appliedCode) {
+        setReferralCode(lockedCode);
+        setReferralError(`Referral attribution (${lockedCode}) is locked and cannot be overwritten.`);
+        if (!silent) {
+          toast({
+            title: "Referral Attribution Locked",
+            description: `Existing referral code ${lockedCode} is locked for this session.`,
+            variant: "destructive",
+          });
+        }
+        return;
+      }
+      userRemovedReferralRef.current = false;
+      setReferralCode(appliedCode);
+      setReferralError("");
       setReferralApplied({
         code: appliedCode,
         discountBps: Number(json.discountBps || 0),
@@ -328,11 +394,13 @@ const Checkout = () => {
       }
     } catch (e: any) {
       setReferralApplied(null);
-      setReferralError(e?.message || "Failed to validate referral code.");
+      if (!silent || code) {
+        setReferralError(e?.message || "Failed to validate referral code.");
+      }
     } finally {
       setReferralLoading(false);
     }
-  }, [referralCode, currentUser?.id, plan, period, subtotal, appliedCoupon?.code, toast]);
+  }, [referralLoading, referralCode, currentUser?.id, plan, period, subtotal, appliedCoupon?.code, toast]);
 
   useEffect(() => {
     if (userRemovedReferralRef.current) return;
@@ -531,22 +599,40 @@ const Checkout = () => {
   };
 
   const handleSuccess = async (result: CaptureResult) => {
+    const { data: { session } } = await supabase.auth.getSession();
     const { data: { user } } = await supabase.auth.getUser();
-    const activeUser = user || currentUser;
-    let userHasBusiness = !!result.hasBusiness;
+    const activeUser = user || session?.user || currentUser;
+    let userHasBusiness = Boolean(result.hasBusiness);
 
     if (activeUser) {
-      try {
-        localStorage.removeItem("geflow_referral_code");
-      } catch {
-        /* ignore */
+      clearStoredReferralCode();
+      clearCheckoutIntent();
+
+      if (!userHasBusiness && session?.access_token) {
+        const status = await fetchAuthoritativeUserBusinessStatus(session.access_token);
+        if (status && status.ownedCount > 0) {
+          userHasBusiness = true;
+        }
       }
 
-      const { count } = await supabase
-        .from("businesses")
-        .select("id", { count: "exact", head: true })
-        .eq("owner_user_id", activeUser.id);
-      userHasBusiness = (count ?? 0) > 0;
+      if (!userHasBusiness) {
+        const { count } = await supabase
+          .from("businesses")
+          .select("id", { count: "exact", head: true })
+          .eq("owner_user_id", activeUser.id);
+        userHasBusiness = (count ?? 0) > 0;
+      }
+    }
+
+    const adminUser =
+      isPlatformAdminEmail(email) || isPlatformAdminEmail(activeUser?.email);
+
+    if (!adminUser && activeUser) {
+      if (userHasBusiness) {
+        clearPendingBusinessOnboarding();
+      } else {
+        markPendingBusinessOnboarding(activeUser.id);
+      }
     }
 
     const inv: InvoiceData = {
@@ -567,9 +653,14 @@ const Checkout = () => {
     };
     setInvoice(inv);
     setHasBusiness(userHasBusiness);
-    setIsAdminEmail(email.toLowerCase() === "gepardwebs@gmail.com" || activeUser?.email?.toLowerCase() === "gepardwebs@gmail.com");
+    setIsAdminEmail(adminUser);
     setShowInvoice(true);
     toast({ title: "Payment successful!", description: `${data.name} activated on your account.` });
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("geflow:plan-changed"));
+      window.dispatchEvent(new CustomEvent("panel:refresh"));
+    }
 
     // Track announcement conversion & earnings if coupon or announcement CTA was used
     try {
@@ -588,8 +679,12 @@ const Checkout = () => {
 
   const handleContinue = () => {
     setShowInvoice(false);
-    if (isAdminEmail) { navigate("/admin"); return; }
-    navigate("/dashboard");
+    const dest = resolvePostPaymentDestination({
+      isAdmin: isAdminEmail,
+      email: currentUser?.email || email,
+      hasBusiness,
+    });
+    navigate(dest, { replace: true });
   };
   const payProps = {
     plan,
@@ -940,7 +1035,7 @@ const Checkout = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => { userRemovedReferralRef.current = true; setReferralApplied(null); setReferralCode(""); setReferralError(""); try { localStorage.removeItem("geflow_referral_code"); } catch { /* ignore */ } }}
+                      onClick={() => { userRemovedReferralRef.current = true; setReferralApplied(null); setReferralCode(""); setReferralError(""); clearStoredReferralCode(); }}
                       className="text-muted-foreground hover:text-destructive text-xs font-semibold underline ml-2 cursor-pointer"
                     >
                       Remove
@@ -978,7 +1073,12 @@ const Checkout = () => {
           </div>
         </div>
       </section>
-      <InvoiceDialog open={showInvoice} onClose={() => setShowInvoice(false)} onContinue={handleContinue} invoice={invoice} />
+      <InvoiceDialog
+        open={showInvoice}
+        onClose={handleContinue}
+        onContinue={handleContinue}
+        invoice={invoice}
+      />
     </Layout>
   );
 };

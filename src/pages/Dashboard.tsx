@@ -7,6 +7,7 @@ import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { useMoney } from "@/lib/currency";
 import { useStaffRole } from "@/hooks/useStaffRole";
 import { fetchSyncedReportsData } from "@/lib/businessSync";
+import { hasPendingBusinessOnboarding, isAdminEmail } from "@/lib/onboardingRedirect";
 import {
   Package,
   ShoppingCart,
@@ -85,7 +86,7 @@ const Stat = ({
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { plan, planId, fullName, loading: planLoading } = usePlan();
+  const { plan, planId, fullName, email, userId, isPaid, isExpired, loading: planLoading } = usePlan();
   const { active, businesses, staffBusinesses, hasLoaded, loading: bizLoading, mode, reload: reloadBiz } = useActiveBusiness();
   const { isCashier, isInventoryClerk, isManager, isOwner } = useStaffRole();
 
@@ -171,14 +172,14 @@ const Dashboard = () => {
     let allSaleItems = saleItems ?? [];
     let allMovements = movements ?? [];
 
-    // Only fallback if Supabase query completely failed
-    if (products === null && sales === null) {
+    // Fallback when direct Supabase queries fail or return empty under RLS/staff scope
+    if ((products === null && sales === null) || (prods.length === 0 && allSales.length === 0 && allMovements.length === 0)) {
       const synced = await fetchSyncedReportsData(bizId, staffRole, isStaff);
-      if (synced.products.length > 0 || synced.sales.length > 0) {
-        prods = synced.products;
-        allSales = synced.sales;
-        allSaleItems = synced.sale_items;
-        allMovements = synced.stock_movements;
+      if (synced.products.length > 0 || synced.sales.length > 0 || synced.stock_movements.length > 0) {
+        if (prods.length === 0) prods = synced.products;
+        if (allSales.length === 0) allSales = synced.sales;
+        if (allSaleItems.length === 0) allSaleItems = synced.sale_items;
+        if (allMovements.length === 0) allMovements = synced.stock_movements;
       }
     }
 
@@ -263,7 +264,7 @@ const Dashboard = () => {
         status: s.status === "completed" ? "COMPLETED" : "PENDING",
       })
     );
-    (movements ?? []).slice(0, 2).forEach((m) =>
+    allMovements.slice(0, 2).forEach((m) =>
       ops.push({
         id: m.id,
         type: "Purchase",
@@ -277,7 +278,7 @@ const Dashboard = () => {
 
     // Top growth items
     const agg: Record<string, TopItem> = {};
-    (saleItems ?? []).forEach((it) => {
+    allSaleItems.forEach((it) => {
       const k = it.product_name;
       if (!agg[k]) agg[k] = { name: k, units: 0, profit: 0 };
       agg[k].units += it.quantity;
@@ -359,6 +360,19 @@ const Dashboard = () => {
       supabase.removeChannel(ch);
     };
   }, [activeId, load, hasLoaded]);
+
+  // BUG 2 recovery guard: if a paid user (or user with pending post-checkout onboarding)
+  // reaches /dashboard without any registered owned business, route cleanly to /setup/business.
+  useEffect(() => {
+    if (planLoading || bizLoading || !hasLoaded) return;
+    if (!userId || isAdminEmail(email)) return;
+    if (mode === "employee" && staffBusinesses.length > 0) return;
+    const paidActive = Boolean(isPaid && !isExpired && planId !== "free");
+    const pendingOnboarding = hasPendingBusinessOnboarding(userId);
+    if (businesses.length === 0 && (paidActive || pendingOnboarding)) {
+      navigate("/setup/business", { replace: true });
+    }
+  }, [planLoading, bizLoading, hasLoaded, userId, email, mode, staffBusinesses.length, isPaid, isExpired, planId, businesses.length, navigate]);
 
   const firstName = fullName?.split(" ")[0] || "there";
   const initial = firstName.charAt(0).toUpperCase();

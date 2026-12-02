@@ -11,6 +11,8 @@ export interface PlanSummary {
 export interface PlanState {
   loading: boolean;
   planId: PlanId;
+  rawPlan: string;
+  paidTier: string | null;
   plan: PlanSummary;
   planCycle: "monthly" | "yearly" | "lifetime";
   subscriptionStatus: string | null;
@@ -41,6 +43,7 @@ const PLAN_LABELS: Record<string, string> = {
   premium_monthly: "Premium (Monthly)",
   premium_yearly: "Premium (Yearly)",
   premium_lifetime: "Premium (Lifetime)",
+  pro: "Premium",
   lifetime: "Lifetime VIP",
   unlimited: "Unlimited Lifetime",
 };
@@ -49,7 +52,7 @@ export const normalizePlan = (raw?: string | null): PlanId => {
   const p = (raw || "free").toLowerCase().trim();
   if (!p || p === "free") return "free";
   if (p === "lifetime" || p === "unlimited") return "lifetime";
-  if (p === "premium_lifetime" || p.startsWith("premium") || p.includes("premium")) return "premium";
+  if (p === "premium_lifetime" || p.startsWith("premium") || p.includes("premium") || p === "pro" || p.startsWith("pro_")) return "premium";
   if (p === "standard_lifetime" || p.startsWith("standard") || p.includes("standard")) return "standard";
   return "free";
 };
@@ -64,6 +67,7 @@ interface InternalPlanStore {
   hasLoadedFromSupabase: boolean;
   planId: PlanId;
   rawPlan: string;
+  paidTier: string | null;
   planCycle: "monthly" | "yearly" | "lifetime";
   subscriptionStatus: string | null;
   expiryDate: string | null;
@@ -83,6 +87,7 @@ const planStore: InternalPlanStore = {
   hasLoadedFromSupabase: false,
   planId: "free",
   rawPlan: "free",
+  paidTier: null,
   planCycle: "monthly",
   subscriptionStatus: null,
   expiryDate: null,
@@ -120,14 +125,20 @@ async function fetchAuthoritativePlan(): Promise<void> {
   isPlanFetching = true;
   planFetchPromise = (async () => {
     try {
-      const { data: authData } = await supabase.auth.getUser();
-      const user = authData?.user;
-
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token || null;
+      let user = sessionData?.session?.user || null;
       if (!user) {
+        const { data: authData } = await supabase.auth.getUser();
+        user = authData?.user || null;
+      }
+
+      if (!user && !token) {
         planStore.loading = false;
         planStore.hasLoadedFromSupabase = true;
         planStore.planId = "free";
         planStore.rawPlan = "free";
+        planStore.paidTier = null;
         planStore.planCycle = "monthly";
         planStore.subscriptionStatus = "free";
         planStore.expiryDate = null;
@@ -144,116 +155,135 @@ async function fetchAuthoritativePlan(): Promise<void> {
         return;
       }
 
-      planStore.userId = user.id;
-      planStore.email = user.email ?? null;
-      planStore.fullName = (user.user_metadata?.full_name as string) || null;
-
-      // 1. Profile from Supabase (identity metadata only — never overrides missing/expired subscription)
-      const { data: profData } = await supabase
-        .from("profiles")
-        .select("full_name, email, plan")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (profData?.full_name) planStore.fullName = profData.full_name;
-      if (profData?.email) planStore.email = profData.email;
-
-      // 2. Admin → lifetime
-      let isAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
-      if (!isAdmin) {
-        const { data: roleRow } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", user.id)
-          .eq("role", "admin")
-          .maybeSingle();
-        isAdmin = Boolean(roleRow);
+      if (user) {
+        planStore.userId = user.id;
+        planStore.email = user.email ?? null;
+        planStore.fullName = (user.user_metadata?.full_name as string) || null;
       }
 
-      // 3. Active subscription from Supabase (validate expiry date strictly)
-      const { data: subData } = await supabase
-        .from("subscriptions")
-        .select("tier, cycle, status, next_billing_date")
-        .eq("owner_user_id", user.id)
-        .eq("status", "active")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
+      let isAdmin = user?.email?.toLowerCase() === "gepardwebs@gmail.com";
       let resolvedPlan: PlanId = "free";
       let resolvedRaw = "free";
+      let resolvedPaidTier: string | null = null;
       let resolvedCycle: "monthly" | "yearly" | "lifetime" = "monthly";
 
-      if (isAdmin) {
-        resolvedPlan = "lifetime";
-        resolvedRaw = "premium_lifetime";
-        resolvedCycle = "lifetime";
-        planStore.subscriptionStatus = "lifetime";
-        planStore.isExpired = false;
-      } else {
-        const subCycleNorm = String(subData?.cycle || "").toLowerCase();
-        const subTierNorm = String(subData?.tier || "").toLowerCase();
-        const subIsLifetime = subCycleNorm === "lifetime" || subTierNorm.includes("lifetime");
-        const endMs = subData?.next_billing_date ? new Date(subData.next_billing_date).getTime() : NaN;
-        const subIsExpired = !subIsLifetime && Number.isFinite(endMs) && endMs <= Date.now();
-
-        if (subData && !subIsExpired) {
-          const subPlanRaw = subData.tier
-            ? subData.tier === "free"
-              ? "free"
-              : subData.cycle && !String(subData.tier).includes("_")
-              ? `${subData.tier}_${subData.cycle}`
-              : String(subData.tier)
-            : "free";
-          resolvedPlan = normalizePlan(subPlanRaw);
-          resolvedRaw = subPlanRaw;
-          resolvedCycle = subIsLifetime ? "lifetime" : subCycleNorm === "yearly" ? "yearly" : "monthly";
-          planStore.subscriptionStatus = resolvedPlan === "lifetime" ? "lifetime" : "active";
-          planStore.expiryDate = subData.next_billing_date || null;
-          planStore.nextRenewalDate = subIsLifetime ? null : subData.next_billing_date || null;
-          planStore.isExpired = false;
-        } else {
-          resolvedPlan = "free";
-          resolvedRaw = "free";
-          resolvedCycle = "monthly";
-          planStore.subscriptionStatus = subIsExpired ? "expired" : "free";
-          planStore.isExpired = subIsExpired;
-        }
-
-        // Authoritative backend lifecycle check (single source of truth)
+      // 1. Authoritative backend lifecycle check FIRST whenever session token is available
+      let serverAuthoritativeResolved = false;
+      if (token) {
         try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const token = sessionData?.session?.access_token;
-          if (token) {
-            const planRes = await fetch("/api/user/plan", {
-              headers: { Authorization: `Bearer ${token}` },
-            });
-            if (planRes.ok) {
-              const planJson = await planRes.json();
-              if (planJson?.success && planJson.planId) {
-                resolvedPlan = normalizePlan(planJson.planId);
-                resolvedRaw = planJson.rawPlan || planJson.planId;
-                const cy = String(planJson.planCycle || "").toLowerCase();
-                resolvedCycle = cy === "lifetime" ? "lifetime" : cy === "yearly" ? "yearly" : "monthly";
-                planStore.subscriptionStatus = planJson.status || null;
-                planStore.expiryDate = planJson.expiryDate || null;
-                planStore.nextRenewalDate = planJson.nextRenewalDate || null;
-                planStore.cancelAtPeriodEnd = Boolean(planJson.cancelAtPeriodEnd);
-                planStore.autoRenew = Boolean(planJson.autoRenew);
-                planStore.isExpired = Boolean(planJson.isExpired);
-                planStore.previousPaidPlan = planJson.previousPaidPlan || null;
-                planStore.previousExpiryDate = planJson.previousExpiryDate || null;
-                if (planJson.fullName) planStore.fullName = planJson.fullName;
-              }
+          const planRes = await fetch("/api/user/plan", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (planRes.ok) {
+            const planJson = await planRes.json();
+            if (planJson?.success && planJson.planId) {
+              serverAuthoritativeResolved = true;
+              resolvedPlan = normalizePlan(planJson.planId);
+              resolvedRaw = planJson.rawPlan || planJson.planId;
+              resolvedPaidTier = planJson.paidTier || (resolvedRaw.includes("standard") ? "standard" : resolvedRaw.includes("premium") ? "premium" : null);
+              const cy = String(planJson.planCycle || "").toLowerCase();
+              resolvedCycle = cy === "lifetime" ? "lifetime" : cy === "yearly" ? "yearly" : "monthly";
+              planStore.subscriptionStatus = planJson.status || null;
+              planStore.expiryDate = planJson.expiryDate || null;
+              planStore.nextRenewalDate = planJson.nextRenewalDate || null;
+              planStore.cancelAtPeriodEnd = Boolean(planJson.cancelAtPeriodEnd);
+              planStore.autoRenew = Boolean(planJson.autoRenew);
+              planStore.isExpired = Boolean(planJson.isExpired);
+              planStore.previousPaidPlan = planJson.previousPaidPlan || null;
+              planStore.previousExpiryDate = planJson.previousExpiryDate || null;
+              if (planJson.fullName) planStore.fullName = planJson.fullName;
+              if (planJson.email) planStore.email = planJson.email;
+              if (planJson.userId) planStore.userId = planJson.userId;
+              if (planJson.isAdmin) isAdmin = true;
             }
           }
         } catch {
-          /* ignore network errors */
+          /* fallback to direct Supabase queries below */
+        }
+      }
+
+      // 2. Direct Supabase fallback if backend plan endpoint did not resolve
+      if (!serverAuthoritativeResolved && user) {
+        try {
+          const { data: profData } = await supabase
+            .from("profiles")
+            .select("full_name, email, plan")
+            .eq("user_id", user.id)
+            .maybeSingle();
+
+          if (profData?.full_name) planStore.fullName = profData.full_name;
+          if (profData?.email) planStore.email = profData.email;
+        } catch {
+          /* ignore */
+        }
+
+        if (!isAdmin) {
+          try {
+            const { data: roleRow } = await supabase
+              .from("user_roles")
+              .select("role")
+              .eq("user_id", user.id)
+              .eq("role", "admin")
+              .maybeSingle();
+            isAdmin = Boolean(roleRow);
+          } catch {
+            /* ignore */
+          }
+        }
+
+        if (isAdmin) {
+          resolvedPlan = "lifetime";
+          resolvedRaw = "premium_lifetime";
+          resolvedPaidTier = "premium";
+          resolvedCycle = "lifetime";
+          planStore.subscriptionStatus = "lifetime";
+          planStore.isExpired = false;
+        } else {
+          const { data: subData } = await supabase
+            .from("subscriptions")
+            .select("tier, cycle, status, next_billing_date")
+            .eq("owner_user_id", user.id)
+            .eq("status", "active")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          const subCycleNorm = String(subData?.cycle || "").toLowerCase();
+          const subTierNorm = String(subData?.tier || "").toLowerCase();
+          const subIsLifetime = subCycleNorm === "lifetime" || subTierNorm.includes("lifetime");
+          const endMs = subData?.next_billing_date ? new Date(subData.next_billing_date).getTime() : NaN;
+          const subIsExpired = !subIsLifetime && Number.isFinite(endMs) && endMs <= Date.now();
+
+          if (subData && !subIsExpired) {
+            const subPlanRaw = subData.tier
+              ? subData.tier === "free"
+                ? "free"
+                : subData.cycle && !String(subData.tier).includes("_")
+                ? `${subData.tier}_${subData.cycle}`
+                : String(subData.tier)
+              : "free";
+            resolvedPlan = subIsLifetime ? "lifetime" : normalizePlan(subPlanRaw);
+            resolvedRaw = subPlanRaw;
+            resolvedPaidTier = subTierNorm.includes("standard") ? "standard" : subTierNorm.includes("premium") || subTierNorm.includes("pro") ? "premium" : null;
+            resolvedCycle = subIsLifetime ? "lifetime" : subCycleNorm === "yearly" ? "yearly" : "monthly";
+            planStore.subscriptionStatus = resolvedPlan === "lifetime" ? "lifetime" : "active";
+            planStore.expiryDate = subData.next_billing_date || null;
+            planStore.nextRenewalDate = subIsLifetime ? null : subData.next_billing_date || null;
+            planStore.isExpired = false;
+          } else {
+            resolvedPlan = "free";
+            resolvedRaw = "free";
+            resolvedPaidTier = null;
+            resolvedCycle = "monthly";
+            planStore.subscriptionStatus = subIsExpired ? "expired" : "free";
+            planStore.isExpired = subIsExpired;
+          }
         }
       }
 
       planStore.planId = resolvedPlan;
       planStore.rawPlan = resolvedRaw;
+      planStore.paidTier = resolvedPaidTier;
       planStore.planCycle = resolvedCycle;
       planStore.hasLoadedFromSupabase = true;
       planStore.loading = false;
@@ -286,6 +316,7 @@ function setupGlobalPlanSubscriber() {
     } else if (event === "SIGNED_OUT") {
       planStore.planId = "free";
       planStore.rawPlan = "free";
+      planStore.paidTier = null;
       planStore.planCycle = "monthly";
       planStore.subscriptionStatus = "free";
       planStore.expiryDate = null;
@@ -358,6 +389,7 @@ export const usePlan = (): PlanState => {
 
   const planId = planStore.planId;
   const rawPlan = planStore.rawPlan || planId;
+  const paidTier = planStore.paidTier || (rawPlan.includes("standard") ? "standard" : rawPlan.includes("premium") ? "premium" : null);
   const isPremiumOrLifetime = planId === "premium" || planId === "lifetime";
   const isStandardOrHigher = planId === "standard" || isPremiumOrLifetime;
   const isLifetime = planId === "lifetime" || rawPlan.includes("lifetime") || rawPlan === "unlimited";
@@ -366,6 +398,8 @@ export const usePlan = (): PlanState => {
   return {
     loading: planStore.loading,
     planId,
+    rawPlan,
+    paidTier,
     plan: toSummary(planId, rawPlan),
     planCycle: planStore.planCycle,
     subscriptionStatus: planStore.subscriptionStatus,

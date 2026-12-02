@@ -925,7 +925,7 @@ export class ReferralService {
       }
 
       const domain = (params.originUrl || process.env.APP_URL || process.env.VITE_APP_URL || "https://geflowai.com").replace(/\/+$/, "");
-      const referralLink = `${domain}/signup?ref=${assignedCode}`;
+      const referralLink = `${domain}/pricing?ref=${assignedCode}`;
 
       // Persist active ReferralCodeRecord
       const existingCodeRec = referralStorage.getCodeRecord(assignedCode);
@@ -1530,7 +1530,7 @@ export class ReferralService {
 
     const domain = (params.originUrl || process.env.APP_URL || process.env.VITE_APP_URL || "https://geflowai.com").replace(/\/+$/, "");
     acct.activeCode = clean;
-    acct.referralLink = `${domain}/signup?ref=${clean}`;
+    acct.referralLink = `${domain}/pricing?ref=${clean}`;
     acct.updatedAt = now;
     referralStorage.saveAccount(acct);
 
@@ -1620,7 +1620,7 @@ export class ReferralService {
 
       if (acct) {
         acct.activeCode = rec.code;
-        acct.referralLink = `${domain}/signup?ref=${rec.code}`;
+        acct.referralLink = `${domain}/pricing?ref=${rec.code}`;
         acct.updatedAt = now;
         referralStorage.saveAccount(acct);
       }
@@ -1677,7 +1677,7 @@ export class ReferralService {
 
     if (acct) {
       acct.activeCode = newCode;
-      acct.referralLink = `${domain}/signup?ref=${newCode}`;
+      acct.referralLink = `${domain}/pricing?ref=${newCode}`;
       acct.updatedAt = now;
       referralStorage.saveAccount(acct);
     }

@@ -50,14 +50,56 @@ const UserPurchases = () => {
   const load = useCallback(async () => {
     if (!active) { setLoading(false); return; }
     setLoading(true);
-    let pdRes = await supabase.from("products").select("id, name, description, stock_units, purchase_cost, retail_price, uom, units_per_uom, base_unit").eq("business_id", active.id).eq("status", "active").order("name");
+    let pdRes = await supabase
+      .from("products")
+      .select("id, name, description, stock_units, purchase_cost, retail_price, uom, units_per_uom, base_unit")
+      .eq("business_id", active.id)
+      .eq("status", "active")
+      .order("name");
     if (pdRes.error) {
-      pdRes = await supabase.from("products").select("id, name, description, stock_units, purchase_cost, retail_price").eq("business_id", active.id).eq("status", "active").order("name");
+      pdRes = await supabase
+        .from("products")
+        .select("id, name, description, stock_units, purchase_cost, retail_price")
+        .eq("business_id", active.id)
+        .eq("status", "active")
+        .order("name");
     }
-    const { data: pr } = await supabase.from("purchases").select("*").eq("business_id", active.id).order("created_at", { ascending: false });
-    const pd = pdRes.data;
-    setRows((pr as PurchaseRecord[]) ?? []);
-    setProducts((pd as PurchaseProduct[]) ?? []);
+    const { data: pr, error: prErr } = await supabase
+      .from("purchases")
+      .select("*")
+      .eq("business_id", active.id)
+      .order("created_at", { ascending: false });
+
+    let pd = (pdRes.data as PurchaseProduct[]) ?? [];
+    let finalPurchases = (pr as PurchaseRecord[]) ?? [];
+
+    if (prErr || pdRes.error || (finalPurchases.length === 0 && pd.length === 0)) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (token) {
+          const res = await fetch(`/api/user/purchases?businessId=${encodeURIComponent(active.id)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json?.success) {
+              if (finalPurchases.length === 0 && Array.isArray(json.purchases)) {
+                finalPurchases = json.purchases;
+              }
+              if (pd.length === 0 && Array.isArray(json.products)) {
+                pd = json.products;
+              }
+            }
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
+    setRows(finalPurchases);
+    setProducts(pd);
     setLoading(false);
   }, [active]);
 
@@ -116,10 +158,33 @@ const UserPurchases = () => {
   const confirmDelete = async () => {
     if (!deleteRow) return;
     setDeleting(true);
-    // purchase_items are removed automatically via cascade.
     const { error } = await supabase.from("purchases").delete().eq("id", deleteRow.id);
-    if (error) {
-      toast({ title: "Could not delete", description: error.message, variant: "destructive" });
+    let deleted = !error;
+    let errMsg = error?.message || "";
+
+    if (!deleted) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (token) {
+          const res = await fetch(`/api/user/purchases/${encodeURIComponent(deleteRow.id)}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const json = await res.json().catch(() => ({}));
+          if (res.ok && json?.success) {
+            deleted = true;
+          } else if (json?.error) {
+            errMsg = json.error;
+          }
+        }
+      } catch (e: any) {
+        errMsg = e?.message || errMsg;
+      }
+    }
+
+    if (!deleted) {
+      toast({ title: "Could not delete", description: errMsg || "Delete failed", variant: "destructive" });
     } else {
       toast({ title: "Purchase record removed" });
       setRows((prev) => prev.filter((r) => r.id !== deleteRow.id));

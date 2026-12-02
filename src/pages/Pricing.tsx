@@ -6,6 +6,11 @@ import { Check, Minus, Tag, Crown, Flame, Clock, Sparkles, ArrowRight, ShieldChe
 import { useMoney } from "@/lib/currency";
 import { usePricingPlans } from "@/hooks/usePricingPlans";
 import { getPendingCoupon } from "@/lib/couponHelper";
+import {
+  captureAndValidateReferralCode,
+  getStoredReferralCode,
+  hasValidatedReferralCode,
+} from "@/lib/onboardingRedirect";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Accordion,
@@ -47,6 +52,9 @@ const Pricing = () => {
   const [lifetimeCounts, setLifetimeCounts] = useState<{ standard: number; premium: number }>({ standard: 0, premium: 0 });
   const [planLimits, setPlanLimits] = useState<Record<string, Record<string, { value: number | null; isLocked: boolean }>>>({});
   const [countdown, setCountdown] = useState({ days: 2, hours: 14, minutes: 36, seconds: 45 });
+  const [validatedReferralCode, setValidatedReferralCode] = useState<string>(() =>
+    hasValidatedReferralCode() ? getStoredReferralCode() : ""
+  );
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -196,6 +204,35 @@ const Pricing = () => {
     ];
   }, [planLimits]);
 
+  const urlRef = (searchParams.get("ref") || searchParams.get("referral") || "").trim().toUpperCase();
+
+  useEffect(() => {
+    let active = true;
+    if (!urlRef) {
+      if (hasValidatedReferralCode()) {
+        setValidatedReferralCode(getStoredReferralCode());
+      }
+      return;
+    }
+    captureAndValidateReferralCode(urlRef, "/pricing")
+      .then((res) => {
+        if (!active) return;
+        if (res.valid && res.code) {
+          setValidatedReferralCode(getStoredReferralCode() || res.code);
+        } else {
+          // Fall back cleanly to any already-locked valid attribution or normal pricing page
+          setValidatedReferralCode(hasValidatedReferralCode() ? getStoredReferralCode() : "");
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setValidatedReferralCode(hasValidatedReferralCode() ? getStoredReferralCode() : "");
+      });
+    return () => {
+      active = false;
+    };
+  }, [urlRef]);
+
   const urlCoupon = searchParams.get("coupon") || searchParams.get("code") || searchParams.get("promo");
   const activePromoCode = (urlCoupon || getPendingCoupon() || "").trim().toUpperCase();
 
@@ -203,6 +240,17 @@ const Pricing = () => {
     let url = `/checkout?plan=${encodeURIComponent(plan)}&period=${encodeURIComponent(period)}`;
     if (activePromoCode) {
       url += `&coupon=${encodeURIComponent(activePromoCode)}`;
+    }
+    if (validatedReferralCode) {
+      url += `&ref=${encodeURIComponent(validatedReferralCode)}`;
+    }
+    return url;
+  };
+
+  const getFreeSignupUrl = () => {
+    let url = "/signup?from=pricing";
+    if (validatedReferralCode) {
+      url += `&ref=${encodeURIComponent(validatedReferralCode)}`;
     }
     return url;
   };
@@ -216,6 +264,12 @@ const Pricing = () => {
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold mb-4 animate-in fade-in">
               <Tag className="w-3.5 h-3.5" />
               <span>Promo Code {activePromoCode} Active — Discount applied at checkout</span>
+            </div>
+          )}
+          {!activePromoCode && validatedReferralCode && (
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold mb-4 animate-in fade-in">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Partner Referral {validatedReferralCode} Active — Select a plan to claim your discount at checkout</span>
             </div>
           )}
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-4 leading-tight">
@@ -278,7 +332,7 @@ const Pricing = () => {
                     </span>
                   )}
                   <Button className="cta-btn w-full rounded-full" asChild>
-                    <Link to="/signup">{ctaTextOf("free", "GET STARTED")}</Link>
+                    <Link to={getFreeSignupUrl()}>{ctaTextOf("free", "GET STARTED")}</Link>
                   </Button>
                   <p className="text-center text-[10px] font-bold tracking-wider text-muted-foreground mt-3">NO CARD NEEDED</p>
                 </div>
@@ -683,17 +737,17 @@ const Pricing = () => {
                     <td className="p-4"></td>
                     <td className="p-4 text-center">
                       <Button size="sm" className="cta-btn rounded-full text-xs font-bold" asChild>
-                        <Link to="/signup">{ctaTextOf("free", "GET STARTED", billingPeriod)}</Link>
+                        <Link to={getFreeSignupUrl()}>{ctaTextOf("free", "GET STARTED", billingPeriod)}</Link>
                       </Button>
                     </td>
                     <td className="p-4 text-center">
                       <Button size="sm" className="cta-btn rounded-full text-xs font-bold" asChild>
-                        <Link to={`/checkout?plan=standard&period=${billingPeriod}`}>{ctaTextOf("standard", "CHOOSE STANDARD", billingPeriod)}</Link>
+                        <Link to={getCheckoutUrl("standard", billingPeriod)}>{ctaTextOf("standard", "CHOOSE STANDARD", billingPeriod)}</Link>
                       </Button>
                     </td>
                     <td className="p-4 text-center">
                       <Button size="sm" className="cta-btn rounded-full text-xs font-bold" asChild>
-                        <Link to={`/checkout?plan=premium&period=${billingPeriod}`}>{ctaTextOf("premium", "CHOOSE PREMIUM", billingPeriod)}</Link>
+                        <Link to={getCheckoutUrl("premium", billingPeriod)}>{ctaTextOf("premium", "CHOOSE PREMIUM", billingPeriod)}</Link>
                       </Button>
                     </td>
                   </tr>
@@ -775,7 +829,7 @@ const Pricing = () => {
               No credit card required. Get instant access to powerful business analysis.
             </p>
             <Button size="lg" className="cta-btn rounded-full px-8" asChild>
-              <Link to="/signup">SIGN UP FREE</Link>
+              <Link to={getFreeSignupUrl()}>SIGN UP FREE</Link>
             </Button>
           </div>
         </div>

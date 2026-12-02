@@ -444,6 +444,7 @@ export class BusinessDataSyncService {
       ownerUserId?: string;
       businessName?: string;
       replace?: boolean;
+      skipSupabasePush?: boolean;
     }
   ): { success: boolean; syncedCounts: Record<string, number> } {
     const unit = this.getOrCreateBusinessUnit(businessId, payload.ownerUserId, payload.businessName);
@@ -586,8 +587,10 @@ export class BusinessDataSyncService {
     unit.lastSyncedAt = now;
     this.persist();
 
-    // Asynchronously push products to Supabase collection
-    this.syncProductsToSupabase(businessId, unit.products, unit.ownerUserId || payload.ownerUserId);
+    // Asynchronously push products to Supabase collection unless skipped (e.g. read hydration)
+    if (!payload.skipSupabasePush && Array.isArray(payload.products) && payload.products.length > 0) {
+      this.syncProductsToSupabase(businessId, unit.products, unit.ownerUserId || payload.ownerUserId);
+    }
 
     return {
       success: true,

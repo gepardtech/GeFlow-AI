@@ -60,6 +60,7 @@ import { AdminAgentPermission } from "./src/server/agents/adminAgentManagementTy
 import {
   CheckoutValidationError,
   createCheckoutOrder,
+  getCheckoutOrderStatus,
   getPublicPayPalGatewayConfig,
   getPublicStripeGatewayConfig,
   invalidatePayPalConfigCache,
@@ -190,6 +191,10 @@ if (!fs.existsSync(uploadsDir)) {
 const membersUploadDir = path.join(uploadsDir, "members");
 if (!fs.existsSync(membersUploadDir)) {
   fs.mkdirSync(membersUploadDir, { recursive: true });
+}
+const avatarsUploadDir = path.join(uploadsDir, "avatars");
+if (!fs.existsSync(avatarsUploadDir)) {
+  fs.mkdirSync(avatarsUploadDir, { recursive: true });
 }
 app.use("/uploads", express.static(uploadsDir));
 
@@ -2085,16 +2090,17 @@ app.post("/api/user/notifications/stock-alert/read", async (req: Request, res: R
 // held orders, and reports between Owner & Staff
 // ==========================================
 
-// Get synced data for a business (tailored to role, synced with Supabase)
+// Get synced data for a business (tailored to role, hydrated directly from Supabase)
 app.get("/api/sync/business-data", async (req: Request, res: Response) => {
   try {
     const businessId = req.query.businessId as string | undefined;
     const role = (req.query.role as string | undefined) || "manager";
+    const forceRefresh = String(req.query.refresh || "").toLowerCase() === "true";
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId query parameter is required." });
     }
 
-    // Step 07: Organization-Level Authorization check
+    // Organization-Level Authorization check
     const user = await organizationAuthService.resolveUser(req);
     if (user) {
       const authDec = await organizationAuthService.authorizeOrganizationAccess({
@@ -2113,19 +2119,80 @@ app.get("/api/sync/business-data", async (req: Request, res: Response) => {
     }
 
     let data = businessDataSyncService.getBusinessData(businessId, role);
-    if (!data.products || data.products.length === 0) {
+    const needProducts = forceRefresh || !data.products || data.products.length === 0;
+    const needSales = forceRefresh || !data.sales || data.sales.length === 0;
+    const needSaleItems = forceRefresh || !data.sale_items || data.sale_items.length === 0;
+    const needMovements = forceRefresh || !data.stock_movements || data.stock_movements.length === 0;
+    const needPurchases = forceRefresh || !data.purchases || data.purchases.length === 0;
+    const needPurchaseItems = forceRefresh || !data.purchase_items || data.purchase_items.length === 0;
+    const needCategories = forceRefresh || !data.categories || data.categories.length === 0;
+
+    if (
+      needProducts ||
+      needSales ||
+      needSaleItems ||
+      needMovements ||
+      needPurchases ||
+      needPurchaseItems ||
+      needCategories
+    ) {
       try {
-        const { data: dbProds } = await serverSupabase
-          .from("products")
-          .select("*")
-          .eq("business_id", businessId)
-          .order("name");
-        if (dbProds && dbProds.length > 0) {
-          businessDataSyncService.syncBatch(businessId, { products: dbProds, replace: false });
+        const [
+          prodRes,
+          salesRes,
+          movRes,
+          purRes,
+          catRes,
+        ] = await Promise.all([
+          needProducts
+            ? serverSupabase.from("products").select("*").eq("business_id", businessId).order("name")
+            : Promise.resolve({ data: null }),
+          needSales || needSaleItems
+            ? serverSupabase.from("sales").select("*").eq("business_id", businessId).order("created_at", { ascending: false }).limit(500)
+            : Promise.resolve({ data: null }),
+          needMovements
+            ? serverSupabase.from("stock_movements").select("*").eq("business_id", businessId).order("created_at", { ascending: false }).limit(500)
+            : Promise.resolve({ data: null }),
+          needPurchases || needPurchaseItems
+            ? serverSupabase.from("purchases").select("*").eq("business_id", businessId).order("created_at", { ascending: false }).limit(500)
+            : Promise.resolve({ data: null }),
+          needCategories
+            ? serverSupabase.from("product_categories").select("*").order("name")
+            : Promise.resolve({ data: null }),
+        ]);
+
+        const loadedSales = Array.isArray(salesRes.data) ? salesRes.data : data.sales || [];
+        const loadedPurchases = Array.isArray(purRes.data) ? purRes.data : data.purchases || [];
+        const saleIds = loadedSales.map((s: any) => s.id).filter(Boolean).slice(0, 500);
+        const purIds = loadedPurchases.map((p: any) => p.id).filter(Boolean).slice(0, 500);
+
+        const [saleItemsRes, purchaseItemsRes] = await Promise.all([
+          needSaleItems && saleIds.length > 0
+            ? serverSupabase.from("sale_items").select("*").in("sale_id", saleIds)
+            : Promise.resolve({ data: null }),
+          needPurchaseItems && purIds.length > 0
+            ? serverSupabase.from("purchase_items").select("*").in("purchase_id", purIds)
+            : Promise.resolve({ data: null }),
+        ]);
+
+        const batchPayload: any = {
+          replace: forceRefresh,
+          skipSupabasePush: true,
+        };
+        if (Array.isArray(prodRes.data) && prodRes.data.length > 0) batchPayload.products = prodRes.data;
+        if (Array.isArray(salesRes.data) && salesRes.data.length > 0) batchPayload.sales = salesRes.data;
+        if (Array.isArray(saleItemsRes.data) && saleItemsRes.data.length > 0) batchPayload.sale_items = saleItemsRes.data;
+        if (Array.isArray(movRes.data) && movRes.data.length > 0) batchPayload.stock_movements = movRes.data;
+        if (Array.isArray(purRes.data) && purRes.data.length > 0) batchPayload.purchases = purRes.data;
+        if (Array.isArray(purchaseItemsRes.data) && purchaseItemsRes.data.length > 0) batchPayload.purchase_items = purchaseItemsRes.data;
+        if (Array.isArray(catRes.data) && catRes.data.length > 0) batchPayload.categories = catRes.data;
+
+        if (Object.keys(batchPayload).length > 2) {
+          businessDataSyncService.syncBatch(businessId, batchPayload);
           data = businessDataSyncService.getBusinessData(businessId, role);
         }
       } catch (dbErr) {
-        console.warn("Notice syncing products from database for business:", dbErr);
+        console.warn("Notice hydrating business data from database:", dbErr);
       }
     }
     res.json(data);
@@ -2284,6 +2351,23 @@ app.get("/api/user/products", async (req: Request, res: Response) => {
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId query parameter is required" });
     }
+
+    const user = await organizationAuthService.resolveUser(req);
+    if (user) {
+      const authDec = await organizationAuthService.authorizeOrganizationAccess({
+        userId: user.userId,
+        businessId,
+        isPlatformAdmin: user.isPlatformAdmin,
+      });
+      if (!authDec.allowed) {
+        return res.status(403).json({
+          success: false,
+          code: "ORG_ACCESS_DENIED",
+          error: authDec.reason || "Unauthorized access to target organization products.",
+        });
+      }
+    }
+
     const [bgRes, srvRes] = await Promise.all([
       bgSupabase.from("products").select("*").eq("business_id", businessId).order("created_at", { ascending: false }),
       serverSupabase.from("products").select("*").eq("business_id", businessId).order("created_at", { ascending: false }),
@@ -2291,6 +2375,10 @@ app.get("/api/user/products", async (req: Request, res: Response) => {
     const prodMap = new Map<string, any>();
     (bgRes.data || []).forEach((p: any) => prodMap.set(p.id, p));
     (srvRes.data || []).forEach((p: any) => prodMap.set(p.id, p));
+    if (prodMap.size === 0) {
+      const cached = businessDataSyncService.getBusinessData(businessId, "manager");
+      (cached.products || []).forEach((p: any) => prodMap.set(p.id, p));
+    }
     const products = Array.from(prodMap.values());
     return res.json({ success: true, products });
   } catch (err: any) {
@@ -3872,6 +3960,46 @@ app.post("/api/upload/member-photo", async (req: Request, res: Response) => {
   }
 });
 
+// Strip oversized or inline data: base64 avatar_url from auth.users.user_metadata
+// so Supabase JWTs stay compact (<2KB) and never fail with HTTP 400 Header Too Large.
+async function sanitizeOversizedUserMetadataAvatar(userObj: any): Promise<boolean> {
+  try {
+    if (!userObj?.id || !userObj?.user_metadata) return false;
+    const rawAvatar = String(userObj.user_metadata.avatar_url || "").trim();
+    if (!rawAvatar) return false;
+    const isDataUri = rawAvatar.startsWith("data:image/");
+    const isTooLong = rawAvatar.length > 2048;
+    if (!isDataUri && !isTooLong) return false;
+
+    const safeUserId = String(userObj.id).replace(/[^a-zA-Z0-9_-]/g, "");
+    let nextAvatarUrl = "";
+    const match = rawAvatar.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+    if (match && safeUserId) {
+      const ext = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
+      const buf = Buffer.from(match[2], "base64");
+      if (buf.length > 0 && buf.length <= 5 * 1024 * 1024) {
+        const fileName = `${safeUserId}.${ext}`;
+        fs.writeFileSync(path.join(avatarsUploadDir, fileName), buf);
+        nextAvatarUrl = `/uploads/avatars/${fileName}`;
+      }
+    }
+
+    const updatedMeta: Record<string, any> = { ...userObj.user_metadata };
+    if (nextAvatarUrl) {
+      updatedMeta.avatar_url = nextAvatarUrl;
+    } else {
+      delete updatedMeta.avatar_url;
+    }
+    await serverSupabase.auth.admin.updateUserById(userObj.id, {
+      user_metadata: updatedMeta,
+    });
+    return true;
+  } catch (err) {
+    console.warn("Notice sanitizing oversized user metadata avatar:", err);
+    return false;
+  }
+}
+
 // ==========================================
 // UNIFIED AUTHENTICATION ENDPOINTS
 // ==========================================
@@ -3908,11 +4036,18 @@ app.post("/api/auth/register", async (req: Request, res: Response) => {
           targetPlan = sub.data?.tier || prof.data?.plan || (existing.user_metadata?.plan as string) || "free";
         }
 
+        // Clean oversized avatar metadata before updating
+        await sanitizeOversizedUserMetadataAvatar(existing);
+        const cleanMeta = { ...(existing.user_metadata || {}) };
+        if (typeof cleanMeta.avatar_url === "string" && (cleanMeta.avatar_url.startsWith("data:") || cleanMeta.avatar_url.length > 2048)) {
+          delete cleanMeta.avatar_url;
+        }
+
         // Update user password and ensure email is auto-confirmed
         await serverSupabase.auth.admin.updateUserById(existing.id, {
           password,
           email_confirm: true,
-          user_metadata: { ...existing.user_metadata, full_name: cleanName, plan: targetPlan },
+          user_metadata: { ...cleanMeta, full_name: cleanName, plan: targetPlan },
         });
       }
     } catch (findErr) {
@@ -4040,6 +4175,7 @@ app.post("/api/auth/login", async (req: Request, res: Response) => {
         const { data: userList } = await serverSupabase.auth.admin.listUsers({ perPage: 1000 });
         const matched = userList?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
         if (matched) {
+          await sanitizeOversizedUserMetadataAvatar(matched);
           // Set user's password to their provided credentials and ensure email is confirmed
           await serverSupabase.auth.admin.updateUserById(matched.id, {
             password,
@@ -4064,6 +4200,16 @@ app.post("/api/auth/login", async (req: Request, res: Response) => {
     }
 
     if (!srvRes.error && srvRes.data?.session) {
+      // Strip oversized base64 avatar from JWT user_metadata and re-issue a clean compact JWT
+      if (srvRes.data.user && await sanitizeOversizedUserMetadataAvatar(srvRes.data.user)) {
+        const refreshed = await serverSupabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (!refreshed.error && refreshed.data?.session) {
+          srvRes = refreshed;
+        }
+      }
       recordSystemActivity({
         type: "user_login",
         title: `User Login: ${srvRes.data.user.email?.split("@")[0] || "User"}`,
@@ -4121,6 +4267,81 @@ app.get("/api/auth/me", async (req: Request, res: Response) => {
     res.json({ success: true, user });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Authenticated User Profile Avatar Upload & Removal (writes disk asset instead of bloating JWT user_metadata)
+app.post("/api/user/profile/avatar", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const dataUrl = String(req.body?.dataUrl || "").trim();
+    const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+    if (!match) {
+      return res.status(400).json({ success: false, error: "Please provide a valid PNG, JPG, or WebP image." });
+    }
+
+    const ext = match[1].toLowerCase() === "jpeg" ? "jpg" : match[1].toLowerCase();
+    const buf = Buffer.from(match[2], "base64");
+    if (buf.length === 0 || buf.length > 5 * 1024 * 1024) {
+      return res.status(400).json({ success: false, error: "Avatar image must be between 1 byte and 5 MB." });
+    }
+
+    const safeUserId = String(user.id).replace(/[^a-zA-Z0-9_-]/g, "");
+    if (!safeUserId) {
+      return res.status(400).json({ success: false, error: "Invalid user identifier." });
+    }
+
+    const fileName = `${safeUserId}.${ext}`;
+    fs.writeFileSync(path.join(avatarsUploadDir, fileName), buf);
+    const avatarUrl = `/uploads/avatars/${fileName}?t=${Date.now()}`;
+
+    try {
+      const nextMeta: Record<string, any> = { ...(user.user_metadata || {}), avatar_url: `/uploads/avatars/${fileName}` };
+      await serverSupabase.auth.admin.updateUserById(user.id, { user_metadata: nextMeta });
+    } catch (metaErr) {
+      console.warn("Notice updating avatar_url in user_metadata:", metaErr);
+    }
+
+    return res.json({ success: true, avatarUrl });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to upload avatar." });
+  }
+});
+
+app.delete("/api/user/profile/avatar", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const safeUserId = String(user.id).replace(/[^a-zA-Z0-9_-]/g, "");
+    for (const ext of ["png", "jpg", "webp", "gif"]) {
+      const filePath = path.join(avatarsUploadDir, `${safeUserId}.${ext}`);
+      if (fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    try {
+      const nextMeta: Record<string, any> = { ...(user.user_metadata || {}) };
+      delete nextMeta.avatar_url;
+      await serverSupabase.auth.admin.updateUserById(user.id, { user_metadata: nextMeta });
+    } catch {
+      /* ignore */
+    }
+
+    return res.json({ success: true });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to remove avatar." });
   }
 });
 
@@ -4220,11 +4441,15 @@ app.get("/api/user/businesses", async (req: Request, res: Response) => {
 
     // 5. Authoritative plan calculation via lifecycle engine (blocks expired subscriptions & stale profile/metadata leaks)
     let userPlan = "free";
+    let rawPlan = "free";
+    let paidTier: string | null = null;
     let fullName = (user.user_metadata?.full_name as string) || null;
     const isAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
 
     if (isAdmin) {
       userPlan = "lifetime";
+      rawPlan = "premium_lifetime";
+      paidTier = "premium";
     } else {
       try {
         const [profRes, bgProfRes, lifecycleEval] = await Promise.all([
@@ -4236,8 +4461,11 @@ app.get("/api/user/businesses", async (req: Request, res: Response) => {
           fullName = profRes.data?.full_name || bgProfRes.data?.full_name;
         }
         userPlan = lifecycleEval.effectivePlan;
+        rawPlan = lifecycleEval.rawPlan;
+        paidTier = lifecycleEval.record.paidTier || null;
       } catch {
         userPlan = "free";
+        rawPlan = "free";
       }
     }
 
@@ -4246,6 +4474,8 @@ app.get("/api/user/businesses", async (req: Request, res: Response) => {
       owned: ownedList,
       staff: staffBizs,
       plan: userPlan,
+      rawPlan,
+      paidTier,
       user: {
         id: user.id,
         email: user.email,
@@ -4290,6 +4520,7 @@ app.get("/api/user/plan", async (req: Request, res: Response) => {
       success: true,
       planId: lifecycleEval.effectivePlan,
       rawPlan: lifecycleEval.rawPlan,
+      paidTier: lifecycleEval.record.paidTier || null,
       planCycle: lifecycleEval.cycle,
       status: lifecycleEval.record.status,
       expiryDate: lifecycleEval.record.expiryDate,
@@ -4307,6 +4538,265 @@ app.get("/api/user/plan", async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Authenticated User Invoices Endpoint (scoped strictly to authenticated caller's invoices)
+app.get("/api/user/invoices", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const userEmail = String(user.email || "").trim().toLowerCase();
+    const { data, error } = await serverSupabase
+      .from("invoices")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
+
+    if (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+
+    const scoped = (data || []).filter((inv: any) => {
+      const invEmail = String(inv.billing_email || "").trim().toLowerCase();
+      return inv.owner_user_id === user.id || (userEmail && invEmail === userEmail);
+    });
+
+    return res.json({ success: true, invoices: scoped });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load user invoices." });
+  }
+});
+
+// Authenticated User Purchases Endpoints (scoped strictly to authorized business)
+app.get("/api/user/purchases", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const businessId = String(req.query.businessId || "").trim();
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "businessId query parameter is required" });
+    }
+
+    const isAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
+    const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+      userId: user.id,
+      businessId,
+      isPlatformAdmin: isAdmin,
+    });
+    if (!orgAuth.allowed) {
+      return res.status(403).json({ success: false, error: orgAuth.reason || "Unauthorized access to purchases." });
+    }
+
+    const [purRes, prodRes] = await Promise.all([
+      serverSupabase
+        .from("purchases")
+        .select("*")
+        .eq("business_id", businessId)
+        .order("created_at", { ascending: false }),
+      serverSupabase
+        .from("products")
+        .select("id, name, description, stock_units, purchase_cost, retail_price, uom, units_per_uom, base_unit, status")
+        .eq("business_id", businessId)
+        .eq("status", "active")
+        .order("name"),
+    ]);
+
+    const purchases = purRes.data || [];
+    const products = prodRes.data || [];
+    const purIds = purchases.map((p: any) => p.id).filter(Boolean).slice(0, 500);
+    let purchaseItems: any[] = [];
+    if (purIds.length > 0) {
+      const { data: piData } = await serverSupabase.from("purchase_items").select("*").in("purchase_id", purIds);
+      purchaseItems = piData || [];
+    }
+
+    businessDataSyncService.syncBatch(businessId, {
+      purchases,
+      purchase_items: purchaseItems,
+      products,
+      skipSupabasePush: true,
+    });
+
+    return res.json({ success: true, purchases, purchase_items: purchaseItems, products });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load purchases." });
+  }
+});
+
+app.post("/api/user/purchases/save", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const { businessId, supplier_name, invoice_ref, entry_date, total, items } = req.body || {};
+    if (!businessId || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, error: "businessId and purchase items are required." });
+    }
+
+    const isAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
+    const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+      userId: user.id,
+      businessId: String(businessId),
+      isPlatformAdmin: isAdmin,
+    });
+    if (!orgAuth.allowed) {
+      return res.status(403).json({ success: false, error: orgAuth.reason || "Unauthorized to record purchase." });
+    }
+
+    const { data: purchase, error: perr } = await serverSupabase
+      .from("purchases")
+      .insert({
+        business_id: businessId,
+        owner_user_id: user.id,
+        supplier_name: String(supplier_name || "General Supplier").trim(),
+        invoice_ref: invoice_ref ? String(invoice_ref).trim() : null,
+        entry_date: entry_date ? String(entry_date) : new Date().toISOString().slice(0, 10),
+        total: +(Number(total) || 0).toFixed(2),
+        status: "completed",
+      })
+      .select("*")
+      .single();
+
+    if (perr || !purchase) {
+      return res.status(500).json({ success: false, error: perr?.message || "Failed to record purchase." });
+    }
+
+    const insertedItems: any[] = [];
+    for (const item of items) {
+      const productId = item.product_id;
+      const integerQty = Math.max(1, Math.round(Number(item.quantity) || 1));
+      const baseUnitsAdded = Math.max(0, Math.round(Number(item.base_units_added ?? integerQty) || 0));
+      const purchasePrice = Number(item.purchase_price) || 0;
+      const salePrice = Number(item.sale_price) || 0;
+      const sanitizedExpiry = item.expiry_date && String(item.expiry_date).trim() ? String(item.expiry_date).trim() : null;
+      const batchNumber = item.batch_number && String(item.batch_number).trim() ? String(item.batch_number).trim() : null;
+
+      const { data: pItem } = await serverSupabase
+        .from("purchase_items")
+        .insert({
+          purchase_id: purchase.id,
+          owner_user_id: user.id,
+          product_id: productId,
+          product_name: String(item.product_name || "Product"),
+          quantity: integerQty,
+          purchase_price: purchasePrice,
+          sale_price: salePrice,
+          batch_number: batchNumber,
+          expiry_date: sanitizedExpiry,
+        })
+        .select("*")
+        .maybeSingle();
+
+      if (pItem) insertedItems.push(pItem);
+
+      if (productId) {
+        const { data: curProd } = await serverSupabase
+          .from("products")
+          .select("*")
+          .eq("id", productId)
+          .eq("business_id", businessId)
+          .maybeSingle();
+
+        const nextStock = Number(item.next_stock_units ?? (Number(curProd?.stock_units || 0) + baseUnitsAdded));
+        const prodUpdate: any = {
+          stock_units: nextStock,
+          purchase_cost: purchasePrice,
+          updated_at: new Date().toISOString(),
+        };
+        if (salePrice > 0) prodUpdate.retail_price = salePrice;
+        if (batchNumber) prodUpdate.batch_number = batchNumber;
+        if (sanitizedExpiry) prodUpdate.expiry_date = sanitizedExpiry;
+        if (item.updated_description) prodUpdate.description = item.updated_description;
+
+        const { data: updatedProd } = await serverSupabase
+          .from("products")
+          .update(prodUpdate)
+          .eq("id", productId)
+          .eq("business_id", businessId)
+          .select("*")
+          .maybeSingle();
+
+        if (updatedProd) {
+          businessDataSyncService.saveProduct(businessId, updatedProd, user.id);
+        }
+
+        await serverSupabase.from("stock_movements").insert({
+          business_id: businessId,
+          owner_user_id: user.id,
+          product_id: productId,
+          quantity: baseUnitsAdded,
+          type: "in",
+          reason: "purchase intake",
+          note: String(item.movement_note || `PO: PUR-${purchase.id.slice(0, 8)}`),
+          reference_id: purchase.id,
+          reference_type: "purchase_intake",
+          created_by: user.id,
+        });
+      }
+    }
+
+    businessDataSyncService.syncBatch(businessId, {
+      purchases: [purchase],
+      purchase_items: insertedItems,
+      skipSupabasePush: true,
+    });
+
+    return res.json({ success: true, purchase, items: insertedItems });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to save purchase." });
+  }
+});
+
+app.delete("/api/user/purchases/:id", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+
+    const { id } = req.params;
+    const { data: purchase } = await serverSupabase
+      .from("purchases")
+      .select("id, business_id, owner_user_id")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (!purchase) {
+      return res.status(404).json({ success: false, error: "Purchase record not found." });
+    }
+
+    const isAdmin = user.email?.toLowerCase() === "gepardwebs@gmail.com";
+    const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+      userId: user.id,
+      businessId: purchase.business_id,
+      isPlatformAdmin: isAdmin,
+    });
+    if (!orgAuth.allowed) {
+      return res.status(403).json({ success: false, error: orgAuth.reason || "Unauthorized to delete purchase." });
+    }
+
+    await serverSupabase.from("purchase_items").delete().eq("purchase_id", id);
+    const { error: delErr } = await serverSupabase.from("purchases").delete().eq("id", id);
+    if (delErr) {
+      return res.status(500).json({ success: false, error: delErr.message });
+    }
+
+    const unit = businessDataSyncService.getOrCreateBusinessUnit(purchase.business_id);
+    unit.purchases = (unit.purchases || []).filter((p: any) => p.id !== id);
+    unit.purchase_items = (unit.purchase_items || []).filter((pi: any) => pi.purchase_id !== id);
+
+    return res.json({ success: true, id });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to delete purchase." });
   }
 });
 
@@ -9146,6 +9636,29 @@ app.post("/api/checkout/verify-payment", async (req: Request, res: Response) => 
       return res.status(err.status).json({ success: false, error: err.message });
     }
     return res.status(500).json({ success: false, error: err?.message || "Payment verification failed." });
+  }
+});
+
+app.get("/api/checkout/order-status/:orderId", async (req: Request, res: Response) => {
+  try {
+    const authUser = await getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const orderId = String(req.params.orderId || "").trim();
+    const isAdminCaller = authUser.email?.toLowerCase() === "gepardwebs@gmail.com";
+    const status = await getCheckoutOrderStatus({
+      orderId,
+      callerUserId: authUser.id,
+      callerEmail: authUser.email,
+      isAdminCaller,
+    });
+    return res.json(status);
+  } catch (err: any) {
+    if (err instanceof CheckoutValidationError) {
+      return res.status(err.status).json({ success: false, error: err.message });
+    }
+    return res.status(500).json({ success: false, error: err?.message || "Failed to inspect order status." });
   }
 });
 

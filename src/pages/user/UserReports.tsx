@@ -274,10 +274,18 @@ export const UserReports = () => {
       let purData = purchasesData || [];
       let purItems = purchaseItemsData || [];
 
-      // Only fallback if both queries failed and returned null
-      if (salesData === null && productsData === null) {
+      // Fallback when direct Supabase queries failed or returned empty datasets
+      if (
+        (salesData === null && productsData === null) ||
+        (sData.length === 0 && pData.length === 0 && purData.length === 0 && mData.length === 0)
+      ) {
         const synced = await fetchSyncedReportsData(active.id, active.staff_role || "manager", Boolean(active.is_staff));
-        if (synced.sales.length > 0 || synced.products.length > 0) {
+        if (
+          synced.sales.length > 0 ||
+          synced.products.length > 0 ||
+          synced.purchases.length > 0 ||
+          synced.stock_movements.length > 0
+        ) {
           sData = synced.sales;
           iData = synced.sale_items;
           pData = synced.products;

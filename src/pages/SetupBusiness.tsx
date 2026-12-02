@@ -25,6 +25,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { usePlanLimits } from "@/hooks/usePlanLimits";
 import { FullWorkspaceSkeleton } from "@/components/ui/PageSkeletons";
 import { CURRENCY_SYMBOLS, refreshBusinessMoney } from "@/lib/currency";
+import { clearPendingBusinessOnboarding } from "@/lib/onboardingRedirect";
 
 interface Category {
   id: string;
@@ -71,7 +72,7 @@ const Step = ({
 const SetupBusiness = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { plan, planId, fullName, userId, loading: planLoading } = usePlan();
+  const { plan, planId, fullName, userId, loading: planLoading, refreshPlan } = usePlan();
   const { getLimit, isLocked, loading: limitsLoading } = usePlanLimits();
 
   const [step, setStep] = useState(1);
@@ -147,6 +148,7 @@ const SetupBusiness = () => {
 
       // If user already has a business registered, don't trap them in setup step 1!
       if (effectiveCount > 0) {
+        clearPendingBusinessOnboarding();
         const queryParams = new URLSearchParams(window.location.search);
         if (!queryParams.get("new") && !queryParams.get("create")) {
           navigate("/dashboard", { replace: true });
@@ -157,7 +159,12 @@ const SetupBusiness = () => {
   }, [navigate]);
 
   const handleSubmit = async () => {
-    if (!userId) return;
+    let effectiveUserId = userId;
+    if (!effectiveUserId) {
+      const { data: { user } } = await supabase.auth.getUser();
+      effectiveUserId = user?.id ?? null;
+    }
+    if (!effectiveUserId) return;
     if (!name.trim()) {
       toast({ title: "Business name required", variant: "destructive" });
       return;
@@ -188,7 +195,7 @@ const SetupBusiness = () => {
         : 10;
 
     const payload: Record<string, unknown> = {
-      owner_user_id: userId,
+      owner_user_id: effectiveUserId,
       business_name: name.trim(),
       business_address: address.trim() || null,
       currency: chosenCurrency,
@@ -280,7 +287,8 @@ const SetupBusiness = () => {
       }
     }
 
-    await refreshBusinessMoney();
+    clearPendingBusinessOnboarding();
+    await Promise.allSettled([refreshBusinessMoney(), refreshPlan()]);
     window.dispatchEvent(new CustomEvent("panel:refresh"));
     window.dispatchEvent(new CustomEvent("geflow:business-changed", { detail: { id: createdBizId, currency: chosenCurrency } }));
     window.dispatchEvent(new CustomEvent("geflow:business-updated", { detail: { id: createdBizId, currency: chosenCurrency } }));

@@ -201,7 +201,9 @@ export class ReferralStorage {
                 subscriptionStatus: "active",
                 status: "active",
                 activeCode: codeKey,
-                referralLink: lp.referralLink || `https://geflowai.com/signup?ref=${codeKey}`,
+                referralLink: lp.referralLink
+                  ? String(lp.referralLink).replace("/signup?ref=", "/pricing?ref=")
+                  : `https://geflowai.com/pricing?ref=${codeKey}`,
                 currentLevel: Number(lp.currentLevel || 1) as any,
                 autoCalculatedLevel: Number(lp.currentLevel || 1) as any,
                 manualOverride: null,
@@ -412,7 +414,7 @@ export class ReferralStorage {
           subscriptionStatus: app.subscriptionStatus || "active",
           status: "active",
           activeCode: codeKey,
-          referralLink: `${(process.env.APP_URL || process.env.VITE_APP_URL || "https://geflowai.com").replace(/\/+$/, "")}/signup?ref=${codeKey}`,
+          referralLink: `${(process.env.APP_URL || process.env.VITE_APP_URL || "https://geflowai.com").replace(/\/+$/, "")}/pricing?ref=${codeKey}`,
           currentLevel: 1,
           autoCalculatedLevel: 1,
           manualOverride: null,
@@ -439,7 +441,7 @@ export class ReferralStorage {
             (requestedKey && !this.data.codes[requestedKey] ? requestedKey : "") ||
             `${(app.username || "GEF").replace(/[^a-zA-Z0-9]/g, "").slice(0, 4).toUpperCase() || "GEF"}-${app.userId.slice(-4).toUpperCase()}`;
           acct.activeCode = fallbackCode;
-          acct.referralLink = `${(process.env.APP_URL || process.env.VITE_APP_URL || "https://geflowai.com").replace(/\/+$/, "")}/signup?ref=${fallbackCode}`;
+          acct.referralLink = `${(process.env.APP_URL || process.env.VITE_APP_URL || "https://geflowai.com").replace(/\/+$/, "")}/pricing?ref=${fallbackCode}`;
           if (!this.data.codes[fallbackCode]) {
             this.data.codes[fallbackCode] = {
               id: `rcd_reconcile_${app.userId}`,

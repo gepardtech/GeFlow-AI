@@ -355,12 +355,19 @@ function makeChain(table: string, mode: "server" | "bg") {
       return { data: payload, error: null };
     }
 
-    if (table === "invoices" && op === "insert" && mode === "server") {
-      const targetUid = payload?.owner_user_id;
-      if (targetUid && DB_STATE[targetUid]) {
-        DB_STATE[targetUid].invoices.push(payload);
+    if (table === "invoices") {
+      if (op === "select") {
+        const rows: Array<Record<string, any>> = [];
+        for (const u of Object.values(DB_STATE)) rows.push(...u.invoices);
+        return { data: rows, error: null };
       }
-      return { data: payload, error: null };
+      if (op === "insert" && mode === "server") {
+        const targetUid = payload?.owner_user_id;
+        if (targetUid && DB_STATE[targetUid]) {
+          DB_STATE[targetUid].invoices.push(payload);
+        }
+        return { data: payload, error: null };
+      }
     }
 
     if (table === "payment_transactions" && op === "insert" && mode === "server") {
@@ -1207,4 +1214,90 @@ describe("GeFlow AI Automated Subscription Lifecycle, Renewal & Expiry System (G
     expect(overview.metrics.activeLifetime).toBeGreaterThanOrEqual(1);
     expect(overview.recentSchedulerRuns.length).toBeGreaterThanOrEqual(1);
   });
+
+  it("Group I — Standard Lifetime, Pro normalization, stale free store reconciliation, and /api/user/invoices scoping", async () => {
+    // 1. Seed initial free synthetic store record by calling /api/user/plan for USER_FREE_ID
+    const freeInitial = await fetch(`${baseUrl}/api/user/plan`, {
+      headers: { Authorization: "Bearer tok-free" },
+    });
+    expect(freeInitial.status).toBe(200);
+    expect((await freeInitial.json()).planId).toBe("free");
+
+    // 2. Now User receives an active Standard Lifetime row directly in DB (e.g. migration/admin/checkout)
+    DB_STATE[USER_FREE_ID].subs = [
+      {
+        id: "sub_std_lifetime_reconcile",
+        owner_user_id: USER_FREE_ID,
+        tier: "standard",
+        cycle: "lifetime",
+        status: "active",
+        amount: 199.99,
+        next_billing_date: null,
+        created_at: "2026-01-15T12:05:00.000Z",
+        updated_at: "2026-01-15T12:05:00.000Z",
+      },
+    ];
+
+    const stdLtRes = await fetch(`${baseUrl}/api/user/plan`, {
+      headers: { Authorization: "Bearer tok-free" },
+    });
+    expect(stdLtRes.status).toBe(200);
+    const stdLtJson = await stdLtRes.json();
+    expect(stdLtJson.planId).toBe("lifetime");
+    expect(stdLtJson.rawPlan).toBe("standard_lifetime");
+    expect(stdLtJson.paidTier).toBe("standard");
+    expect(stdLtJson.planCycle).toBe("lifetime");
+
+    // 3. Also verify legacy "pro" tier normalizes cleanly to "premium"
+    DB_STATE[USER_FREE_ID].subs = [
+      {
+        id: "sub_pro_legacy",
+        owner_user_id: USER_FREE_ID,
+        tier: "pro",
+        cycle: "monthly",
+        status: "active",
+        amount: 14.99,
+        next_billing_date: "2026-02-15T12:00:00.000Z",
+        created_at: "2026-01-15T12:10:00.000Z",
+        updated_at: "2026-01-15T12:10:00.000Z",
+      },
+    ];
+    const proRes = await fetch(`${baseUrl}/api/user/plan`, {
+      headers: { Authorization: "Bearer tok-free" },
+    });
+    const proJson = await proRes.json();
+    expect(proJson.planId).toBe("premium");
+    expect(proJson.paidTier).toBe("premium");
+
+    // 4. Verify /api/user/invoices requires authentication and only returns caller's invoices
+    const unauthInv = await fetch(`${baseUrl}/api/user/invoices`);
+    expect(unauthInv.status).toBe(401);
+
+    DB_STATE[USER_FREE_ID].invoices.push({
+      id: "inv_free_1",
+      owner_user_id: USER_FREE_ID,
+      billing_email: "free@geflow.test",
+      amount: 199.99,
+      status: "paid",
+      created_at: "2026-01-15T12:05:00.000Z",
+    });
+    DB_STATE[USER_MONTHLY_ID].invoices.push({
+      id: "inv_other_1",
+      owner_user_id: USER_MONTHLY_ID,
+      billing_email: "monthly@geflow.test",
+      amount: 9.99,
+      status: "paid",
+      created_at: "2026-01-15T12:05:00.000Z",
+    });
+
+    const freeInvRes = await fetch(`${baseUrl}/api/user/invoices`, {
+      headers: { Authorization: "Bearer tok-free" },
+    });
+    expect(freeInvRes.status).toBe(200);
+    const freeInvJson = await freeInvRes.json();
+    expect(freeInvJson.success).toBe(true);
+    expect(freeInvJson.invoices.some((i: any) => i.id === "inv_free_1")).toBe(true);
+    expect(freeInvJson.invoices.some((i: any) => i.id === "inv_other_1")).toBe(false);
+  });
 });
+
