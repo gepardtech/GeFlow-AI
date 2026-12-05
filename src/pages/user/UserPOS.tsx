@@ -6,6 +6,7 @@ import {
   Layers, ChevronRight, User, Phone, FileText, Barcode, Check, RotateCcw,
   FlaskConical, UserPlus, Globe, Clock, PauseCircle,
   Smartphone, Building2, ArrowRightLeft, Tag, Percent, ShieldCheck, Wallet, AlertTriangle,
+  Wifi, WifiOff, RefreshCw, CloudOff, Lock,
 } from "lucide-react";
 import {
   POSBuyerSelectionModal,
@@ -26,6 +27,23 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import SaleReceiptDialog, { ReceiptData } from "@/components/pos/SaleReceiptDialog";
+import OfflineSyncDrawer from "@/components/pos/OfflineSyncDrawer";
+import { useOfflinePos } from "@/hooks/useOfflinePos";
+import {
+  evaluatePaymentOfflineSupport,
+  generateUuidV4,
+  isNetworkUnreachableError,
+  offlineSyncEngine,
+} from "@/lib/offlineSyncEngine";
+import type { OfflineTransactionRecord } from "@/lib/offlinePosDb";
+import {
+  getAnyStoredSupabaseUser,
+  getOfflineAuthSnapshot,
+  isBrowserOnline,
+  resolveEffectiveUserId,
+  wasExplicitSignOut,
+} from "@/lib/offlineAuth";
+import { getOfflineWorkspaceSnapshot } from "@/lib/offlineDataOverlay";
 import {
   SmartUOMCalculatorModal,
   SmartUOMProductInfo,
@@ -113,7 +131,32 @@ const UserPOS = () => {
   const [processing, setProcessing] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
-  const [cashierName, setCashierName] = useState("Cashier");
+  const [cashierName, setCashierName] = useState(() => {
+    try {
+      return localStorage.getItem("geflow_pos_last_cashier_name") || "Cashier";
+    } catch {
+      return "Cashier";
+    }
+  });
+  const [offlineSyncModalOpen, setOfflineSyncModalOpen] = useState(false);
+  const [posVisibleCount, setPosVisibleCount] = useState(48);
+  const checkoutLockRef = useRef(false);
+  const checkoutAttemptRef = useRef<{ signature: string; idempotencyKey: string; txUuid: string; receiptNo: string } | null>(null);
+
+  const {
+    summary: offlineSummary,
+    transactions: offlineTransactions,
+    auditLogs: offlineAuditLogs,
+    conflicts: offlineConflicts,
+    syncNow: triggerOfflineSyncNow,
+    retryTransaction: retryOfflineTransaction,
+    resolveConflict: resolveOfflineStockConflict,
+  } = useOfflinePos(active?.id || "", userId || "");
+
+  const canResolveStockConflicts = useMemo(() => {
+    const role = String(active?.staff_role || (active?.is_staff ? "cashier" : "owner")).toLowerCase();
+    return role === "owner" || role === "admin" || role === "manager";
+  }, [active?.staff_role, active?.is_staff]);
 
   // Product Variations & Options (WooCommerce / Shopify style)
   const [variationsMap, setVariationsMap] = useState<Record<string, ProductVariationsConfig>>({});
@@ -234,6 +277,15 @@ const UserPOS = () => {
     refreshHeldOrders();
   }, [refreshHeldOrders]);
 
+  const categoriesRef = useRef(categories);
+  categoriesRef.current = categories;
+  const activeBizRef = useRef(active);
+  activeBizRef.current = active;
+  const paymentMethodsLenRef = useRef(paymentMethods.length);
+  paymentMethodsLenRef.current = paymentMethods.length;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+
   const catName = useCallback(
     (id: string | null) => categories.find((c) => c.id === id)?.name ?? "General",
     [categories]
@@ -251,29 +303,78 @@ const UserPOS = () => {
   });
 
   const reloadSettings = useCallback(async () => {
+    const currBiz = activeBizRef.current;
+    const currBizId = currBiz?.id;
     try {
-      const key = active?.id ? `geflow_settings_${active.id}` : "geflow_settings_global";
-      const saved = active?.id ? localStorage.getItem(key) : localStorage.getItem("geflow_settings_global");
+      const key = currBizId ? `geflow_settings_${currBizId}` : "geflow_settings_global";
+      const saved = currBizId ? localStorage.getItem(key) : localStorage.getItem("geflow_settings_global");
+      let resolvedSettings: Record<string, any> = saved ? JSON.parse(saved) : {};
       if (saved) {
-        setPosConfig(JSON.parse(saved));
+        setPosConfig(resolvedSettings);
       } else {
         setPosConfig({});
       }
 
-      // Sync settings from server if active business is set (keeps employee and owner POS in 100% sync)
-      if (active?.id) {
+      const effectiveUid =
+        userIdRef.current ||
+        getOfflineAuthSnapshot()?.userId ||
+        getAnyStoredSupabaseUser()?.id ||
+        (() => {
+          try {
+            return localStorage.getItem("geflow_pos_last_user_id") || "";
+          } catch {
+            return "";
+          }
+        })();
+
+      if (currBizId && effectiveUid && (!saved || !isBrowserOnline())) {
+        const snapCfg = await offlineSyncEngine.loadBusinessConfigSnapshot(effectiveUid, currBizId);
+        if (snapCfg) {
+          if (snapCfg.posConfig && Object.keys(snapCfg.posConfig).length > 0 && !saved) {
+            resolvedSettings = snapCfg.posConfig;
+            setPosConfig(snapCfg.posConfig);
+            localStorage.setItem(key, JSON.stringify(snapCfg.posConfig));
+          }
+          if (Array.isArray(snapCfg.paymentMethods) && snapCfg.paymentMethods.length > 0 && paymentMethodsLenRef.current === 0) {
+            setPaymentMethods(snapCfg.paymentMethods);
+          }
+        }
+      }
+
+      // Sync settings from server if active business is set and online
+      if (currBizId && isBrowserOnline()) {
         try {
-          const res = await fetch(`/api/sync/settings?businessId=${encodeURIComponent(active.id)}`);
+          const res = await fetch(`/api/sync/settings?businessId=${encodeURIComponent(currBizId)}`);
           if (res.ok) {
             const data = await res.json();
             if (data.success && data.settings && Object.keys(data.settings).length > 0) {
+              resolvedSettings = { ...resolvedSettings, ...data.settings };
               setPosConfig((prev: any) => ({ ...prev, ...data.settings }));
               localStorage.setItem(key, JSON.stringify(data.settings));
             }
           }
         } catch {
-          // ignore network glitches
+          // ignore network glitches when offline
         }
+      }
+
+      if (currBiz && currBizId && effectiveUid) {
+        await offlineSyncEngine.saveBusinessConfigSnapshot({
+          userId: effectiveUid,
+          businessId: currBizId,
+          businessMeta: {
+            id: currBiz.id,
+            business_name: currBiz.business_name,
+            business_address: currBiz.business_address,
+            currency: currBiz.currency,
+            default_tax: Number(currBiz.default_tax ?? 0),
+            stock_alert_limit: Number(currBiz.stock_alert_limit ?? 5),
+            owner_user_id: currBiz.owner_user_id,
+            staff_role: currBiz.staff_role,
+          },
+          posConfig: resolvedSettings,
+          paymentMethods: getBusinessPaymentMethods(currBiz).filter((m) => m.enabled),
+        });
       }
     } catch (e) {
       console.warn("Failed to reload POS config", e);
@@ -406,10 +507,72 @@ const UserPOS = () => {
 
   const load = useCallback(async (isSilent = false) => {
     if (!activeId) { setLoading(false); return; }
-    if (!isSilent) setLoading(true);
+    if (!isSilent && productsRef.current.length === 0) setLoading(true);
     let data: any[] | null = null;
+    const effectiveUid =
+      userIdRef.current ||
+      getOfflineAuthSnapshot()?.userId ||
+      getAnyStoredSupabaseUser()?.id ||
+      (() => {
+        try {
+          return localStorage.getItem("geflow_pos_last_user_id") || "";
+        } catch {
+          return "";
+        }
+      })();
+    const offlineNow = !isBrowserOnline();
+
+    const applyPendingLocalStockOverlay = async (items: POSProduct[]) => {
+      if (!effectiveUid || !activeId) return items;
+      try {
+        const pendingDetails = await offlineSyncEngine.getSummaryAndDetails(activeId, effectiveUid);
+        const unconfirmed = pendingDetails.transactions.filter(
+          (t) => !t.serverConfirmed && t.status !== "synced" && t.status !== "conflict"
+        );
+        if (unconfirmed.length === 0) return items;
+        const deductedByProduct = new Map<string, number>();
+        for (const tx of unconfirmed) {
+          for (const it of tx.items) {
+            if (!it.product_id) continue;
+            deductedByProduct.set(
+              it.product_id,
+              (deductedByProduct.get(it.product_id) || 0) + Number(it.deductionUnits ?? it.quantity ?? 0)
+            );
+          }
+        }
+        return items.map((p) => {
+          const ded = deductedByProduct.get(p.id) || 0;
+          if (ded <= 0) return p;
+          return {
+            ...p,
+            stock_units: Math.max(0, Math.round(Number(p.stock_units || 0) - ded)),
+          };
+        });
+      } catch {
+        return items;
+      }
+    };
 
     try {
+      if (offlineNow) {
+        if (effectiveUid) {
+          const snapshot = await offlineSyncEngine.loadCatalogSnapshot(effectiveUid, activeId);
+          if (snapshot && Array.isArray(snapshot.products) && snapshot.products.length > 0) {
+            setProducts(snapshot.products as POSProduct[]);
+            if (snapshot.variationsMap) {
+              setVariationsMap(snapshot.variationsMap);
+            }
+            return;
+          }
+        }
+        const wsSnap = getOfflineWorkspaceSnapshot(effectiveUid || null, activeId);
+        if (wsSnap && Array.isArray(wsSnap.products) && wsSnap.products.length > 0) {
+          const overlayed = await applyPendingLocalStockOverlay(wsSnap.products as POSProduct[]);
+          setProducts(overlayed);
+          return;
+        }
+      }
+
       // 1. Direct Supabase fetch for all users (real database)
       const { data: initialData, error } = await supabase
         .from("products")
@@ -444,7 +607,20 @@ const UserPOS = () => {
         }
       }
 
-      const cleanProducts = ((data as POSProduct[]) ?? []).filter((p) => !isDemoProduct(p));
+      const rawProducts = ((data as POSProduct[]) ?? []).filter((p) => !isDemoProduct(p));
+
+      if (rawProducts.length === 0 && effectiveUid) {
+        const snapshot = await offlineSyncEngine.loadCatalogSnapshot(effectiveUid, activeId);
+        if (snapshot && Array.isArray(snapshot.products) && snapshot.products.length > 0) {
+          setProducts(snapshot.products as POSProduct[]);
+          if (snapshot.variationsMap) {
+            setVariationsMap(snapshot.variationsMap);
+          }
+          return;
+        }
+      }
+
+      const cleanProducts = await applyPendingLocalStockOverlay(rawProducts);
       setProducts(cleanProducts);
 
       // Extract variations configuration from descriptions immediately
@@ -462,39 +638,157 @@ const UserPOS = () => {
           }
         }
       });
+      let mergedVMap: Record<string, ProductVariationsConfig> = { ...initialVMap };
       if (Object.keys(initialVMap).length > 0) {
         setVariationsMap((prev) => ({ ...prev, ...initialVMap }));
       }
 
       // Fetch product variations configs
-      try {
-        const vRes = await fetch(`/api/sync/product-variations?business_id=${activeId}`);
-        if (vRes.ok) {
-          const vData = await vRes.json();
-          if (vData.configs && Array.isArray(vData.configs)) {
-            const vMap: Record<string, ProductVariationsConfig> = { ...initialVMap };
-            vData.configs.forEach((c: ProductVariationsConfig) => {
-              vMap[c.product_id] = c;
-            });
-            setVariationsMap(vMap);
+      if (!offlineNow) {
+        try {
+          const vRes = await fetch(`/api/sync/product-variations?business_id=${activeId}`);
+          if (vRes.ok) {
+            const vData = await vRes.json();
+            if (vData.configs && Array.isArray(vData.configs)) {
+              const vMap: Record<string, ProductVariationsConfig> = { ...initialVMap };
+              vData.configs.forEach((c: ProductVariationsConfig) => {
+                vMap[c.product_id] = c;
+              });
+              mergedVMap = vMap;
+              setVariationsMap(vMap);
+            }
           }
+        } catch (vErr) {
+          console.warn("Could not load product variations:", vErr);
         }
-      } catch (vErr) {
-        console.warn("Could not load product variations:", vErr);
+      }
+
+      if (effectiveUid && cleanProducts.length > 0) {
+        await offlineSyncEngine.saveCatalogSnapshot({
+          userId: effectiveUid,
+          businessId: activeId,
+          products: cleanProducts,
+          variationsMap: mergedVMap,
+          categories: categoriesRef.current,
+        });
       }
     } catch (err) {
-      console.warn("POS failed to fetch products:", err);
+      console.warn("POS failed to fetch products, loading cached offline snapshot:", err);
+      if (effectiveUid) {
+        const snapshot = await offlineSyncEngine.loadCatalogSnapshot(effectiveUid, activeId);
+        if (snapshot && Array.isArray(snapshot.products)) {
+          setProducts(snapshot.products as POSProduct[]);
+          if (snapshot.variationsMap) {
+            setVariationsMap(snapshot.variationsMap);
+          }
+        }
+      }
     } finally {
       setLoading(false);
     }
   }, [activeId, isStaff, staffRole, ownerUserId]);
 
   useEffect(() => {
+    let activeFlag = true;
     (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      setUserId(user?.id ?? "");
-      setCashierName(user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Cashier");
+      let resolvedUid = "";
+      let resolvedName = "Cashier";
+      try {
+        if (typeof supabase?.auth?.getSession === "function") {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const sessUser = sessionData?.session?.user;
+          if (sessUser?.id) {
+            resolvedUid = sessUser.id;
+            resolvedName = sessUser.user_metadata?.full_name || sessUser.email?.split("@")[0] || "Cashier";
+          }
+        }
+        if (!resolvedUid && isBrowserOnline() && typeof supabase?.auth?.getUser === "function") {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (user?.id) {
+            resolvedUid = user.id;
+            resolvedName = user.user_metadata?.full_name || user.email?.split("@")[0] || "Cashier";
+          }
+        }
+      } catch {
+        // Offline fallback to cached cashier identity
+      }
+
+      if (!resolvedUid) {
+        const offlineUid = await resolveEffectiveUserId();
+        const snap = getOfflineAuthSnapshot() || undefined;
+        const storedUser = getAnyStoredSupabaseUser();
+        if (offlineUid) {
+          resolvedUid = offlineUid;
+          resolvedName =
+            snap?.fullName ||
+            storedUser?.fullName ||
+            snap?.email?.split("@")[0] ||
+            storedUser?.email?.split("@")[0] ||
+            (() => {
+              try {
+                return localStorage.getItem("geflow_pos_last_cashier_name") || "Cashier";
+              } catch {
+                return "Cashier";
+              }
+            })();
+        } else {
+          try {
+            resolvedUid = localStorage.getItem("geflow_pos_last_user_id") || "";
+            resolvedName = localStorage.getItem("geflow_pos_last_cashier_name") || "Cashier";
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+
+      if (resolvedUid) {
+        try {
+          localStorage.setItem("geflow_pos_last_user_id", resolvedUid);
+          localStorage.setItem("geflow_pos_last_cashier_name", resolvedName);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      if (activeFlag) {
+        setUserId(resolvedUid);
+        setCashierName(resolvedName);
+      }
     })();
+
+    const authSub =
+      typeof supabase?.auth?.onAuthStateChange === "function"
+        ? supabase.auth.onAuthStateChange((event, session) => {
+            if (!activeFlag) return;
+            if (event === "SIGNED_OUT") {
+              if (!isBrowserOnline() && !wasExplicitSignOut()) {
+                return;
+              }
+              try {
+                localStorage.removeItem("geflow_pos_last_user_id");
+                localStorage.removeItem("geflow_pos_last_cashier_name");
+              } catch {
+                /* ignore */
+              }
+              setUserId("");
+            } else if (session?.user?.id) {
+              const name = session.user.user_metadata?.full_name || session.user.email?.split("@")[0] || "Cashier";
+              try {
+                localStorage.setItem("geflow_pos_last_user_id", session.user.id);
+                localStorage.setItem("geflow_pos_last_cashier_name", name);
+              } catch {
+                /* ignore */
+              }
+              setUserId(session.user.id);
+              setCashierName(name);
+            }
+          })
+        : null;
+
+    return () => {
+      activeFlag = false;
+      authSub?.data?.subscription?.unsubscribe?.();
+    };
   }, []);
 
   useEffect(() => { if (!bizLoading && activeId) load(false); }, [bizLoading, activeId, load]);
@@ -571,10 +865,32 @@ const UserPOS = () => {
     });
   }, [products, search, catName, variationsMap, getProductVariations]);
 
+  useEffect(() => {
+    setPosVisibleCount(48);
+  }, [search, active?.id]);
+
+  const visiblePosProducts = useMemo(
+    () => filtered.slice(0, posVisibleCount),
+    [filtered, posVisibleCount]
+  );
+
+  const checkoutSignature = useMemo(() => {
+    const cartSig = cart
+      .map((l) => `${l.lineId}:${l.qty}:${l.unit}:${l.discountAmount || 0}:${l.discountPct || 0}`)
+      .join("|");
+    return `${active?.id || ""}:${cartSig}:${discountPct}:${payMethod}:${isSplitPayment}:${splitMethod1}:${splitAmount1}:${splitMethod2}:${splitAmount2}`;
+  }, [active?.id, cart, discountPct, payMethod, isSplitPayment, splitMethod1, splitAmount1, splitMethod2, splitAmount2]);
+
+  useEffect(() => {
+    if (checkoutAttemptRef.current && checkoutAttemptRef.current.signature !== checkoutSignature) {
+      checkoutAttemptRef.current = null;
+    }
+  }, [checkoutSignature]);
+
   const addToCart = async (p: POSProduct) => {
     // If product is variable, measured, or has custom modifiers or created variants, open POSVariantSelectionModal
     let vConfig = variationsMap[p.id] || getProductVariations(p);
-    if (!vConfig && activeId) {
+    if (!vConfig && activeId && isBrowserOnline()) {
       try {
         const vRes = await fetch(`/api/sync/product-variations?productId=${p.id}&businessId=${activeId}`);
         if (vRes.ok) {
@@ -1144,7 +1460,43 @@ const UserPOS = () => {
   const changeDue = isCashLike ? Math.max(cashNum - grandTotal, 0) : 0;
 
   const completeTransaction = async () => {
-    if (!active || !userId || cart.length === 0) return;
+    if (checkoutLockRef.current) return;
+    const effectiveUid =
+      userId ||
+      getOfflineAuthSnapshot()?.userId ||
+      getAnyStoredSupabaseUser()?.id ||
+      (() => {
+        try {
+          return localStorage.getItem("geflow_pos_last_user_id") || "";
+        } catch {
+          return "";
+        }
+      })();
+    if (!active || !effectiveUid || cart.length === 0) return;
+    checkoutLockRef.current = true;
+    try {
+
+    const paymentSupport = evaluatePaymentOfflineSupport({
+      payMethod,
+      methodType: activeMethodObj?.type,
+      isSplitPayment,
+      splitMethod1,
+      splitMethod2,
+      paymentMethods,
+    });
+    const isCurrentlyOffline =
+      offlineSummary.isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+
+    if (isCurrentlyOffline && !paymentSupport.supportedOffline) {
+      toast({
+        title: "Online Verification Required",
+        description:
+          paymentSupport.reason ||
+          "This payment method requires live server verification. Switch to Cash to complete the sale offline.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     // Financial rules: identify Store Credit Deposit and Udhar usage
     const isPayingDeposit = !isSplitPayment && payMethod === "credit_deposit";
@@ -1154,7 +1506,6 @@ const UserPOS = () => {
 
     const requiresBuyer = isPayingDeposit || isPayingUdhar || isSplitDeposit || isSplitUdhar;
 
-    // Rule: Never apply credit to a buyer based only on a matching name or without explicit verified profile
     if (requiresBuyer && !selectedBuyer) {
       toast({
         title: "Verified Buyer Required",
@@ -1210,7 +1561,14 @@ const UserPOS = () => {
         if (isCashLike && cashNum < grandTotal) {
           const remainingUnpaid = Math.round((grandTotal - cashNum) * 100) / 100;
           if (remainingUnpaid > 0) {
-            // Partial cash or full credit balance tendered: e.g. Paid $75 on $100 -> automatically add remaining $25 to buyer's Udhar or Store Credit
+            if (isCurrentlyOffline) {
+              toast({
+                title: "Full Cash Tender Required Offline",
+                description: `While offline, Udhar or Store Credit allocation requires live server verification. Enter at least ${fmt(grandTotal)} cash received.`,
+                variant: "destructive",
+              });
+              return;
+            }
             if (!selectedBuyer) {
               toast({
                 title: "Buyer Account Required for Remaining Balance",
@@ -1241,7 +1599,6 @@ const UserPOS = () => {
       }
     }
 
-    // Financial rule: Store credit can only be deducted up to the validated available balance
     if (depositToSpend > 0) {
       if (!selectedBuyer || (selectedBuyer.availableDeposit < depositToSpend)) {
         toast({
@@ -1253,7 +1610,6 @@ const UserPOS = () => {
       }
     }
 
-    // Financial rule: Outstanding udhar increases only by the unpaid portion of an eligible sale up to credit limit
     if (udharToCharge > 0) {
       if (!selectedBuyer) {
         toast({ title: "Buyer Account Missing", description: "Cannot add to Udhar without a verified buyer profile.", variant: "destructive" });
@@ -1272,7 +1628,20 @@ const UserPOS = () => {
 
     setProcessing(true);
     const profit = cart.reduce((s, l) => s + (getLineTotal(l) - Number(l.proportionalCost) * l.qty), 0) - cartDiscountValue;
-    const professionalReceiptNo = generateProfessionalReceiptNo(active.business_name);
+    if (!checkoutAttemptRef.current || checkoutAttemptRef.current.signature !== checkoutSignature) {
+      const freshUuid = generateUuidV4();
+      checkoutAttemptRef.current = {
+        signature: checkoutSignature,
+        txUuid: freshUuid,
+        idempotencyKey: `pos_off_${freshUuid}`,
+        receiptNo: generateProfessionalReceiptNo(active.business_name),
+      };
+    }
+    const {
+      txUuid,
+      idempotencyKey,
+      receiptNo: professionalReceiptNo,
+    } = checkoutAttemptRef.current;
 
     const saleItems = cart.map((l) => ({
       product_id: l.id,
@@ -1283,37 +1652,240 @@ const UserPOS = () => {
       discount: getLineDiscount(l),
       total: getLineTotal(l),
       deductionUnits: (l.stockUnitsDeducted || 1) * l.qty,
+      variant_id: l.variantId || null,
       barcode: l.barcode || null,
-      batch_number: l.batch_number || null,
+      batch_number: (l as any).batch_number || null,
       internal_sku: l.internal_sku || null,
     }));
 
-    // Post to unified sync engine (preserving subtotal, discount, exact tax & business currency)
-    const syncRes = await recordSyncedSale(active.id, {
-      sale: {
-        invoice_no: professionalReceiptNo,
-        receipt_no: professionalReceiptNo,
-        customer_name: selectedBuyer ? `${selectedBuyer.customerName} [${selectedBuyer.buyerId}]` : (customerName.trim() || undefined),
-        customer_phone: selectedBuyer?.customerPhone || fullCustomerPhone || undefined,
-        subtotal: taxed,
-        discount: totalDiscount,
-        tax: gst,
-        secondary_tax: secondaryGst,
-        tax_rate: effectiveTaxRate,
-        tax_pricing_mode: taxPricingMode,
-        currency: active.currency,
-        payment_method: finalPayMethodName,
-        total: grandTotal,
-        profit,
-        status: "completed",
-        processed_by: cashierName || "Cashier",
-        owner_user_id: active.owner_user_id || userId,
-      },
-      items: saleItems,
-      cashierName: cashierName || "Cashier",
-      userId,
-      isStaff: Boolean(active.is_staff),
-    });
+    const productDeductions: Record<string, { product: POSProduct; totalBaseUnitsDeducted: number; summaryLabels: string[] }> = {};
+    for (const l of cart) {
+      const deduction = (l.stockUnitsDeducted || 1) * l.qty;
+      if (!productDeductions[l.id]) {
+        productDeductions[l.id] = { product: l, totalBaseUnitsDeducted: 0, summaryLabels: [] };
+      }
+      productDeductions[l.id].totalBaseUnitsDeducted += deduction;
+      productDeductions[l.id].summaryLabels.push(`${l.qty}x ${l.displayUnitLabel}`);
+    }
+
+    const variantDeductions = cart
+      .filter((l) => Boolean(l.variantId && l.id))
+      .map((l) => ({
+        productId: l.id,
+        variantId: l.variantId as string,
+        deltaQuantity: -l.qty,
+      }));
+
+    const salePayload = {
+      id: txUuid,
+      invoice_no: professionalReceiptNo,
+      receipt_no: professionalReceiptNo,
+      customer_name: selectedBuyer ? `${selectedBuyer.customerName} [${selectedBuyer.buyerId}]` : (customerName.trim() || undefined),
+      customer_phone: selectedBuyer?.customerPhone || fullCustomerPhone || undefined,
+      subtotal: taxed,
+      discount: totalDiscount,
+      tax: gst,
+      secondary_tax: secondaryGst,
+      tax_rate: effectiveTaxRate,
+      tax_pricing_mode: taxPricingMode,
+      currency: active.currency,
+      payment_method: finalPayMethodName,
+      total: grandTotal,
+      profit,
+      status: "completed",
+      processed_by: cashierName || "Cashier",
+      owner_user_id: active.owner_user_id || effectiveUid,
+    };
+
+    const finishOfflineCheckout = async (reasonNote: string) => {
+      try {
+        await offlineSyncEngine.queueSaleOffline({
+          businessId: active.id,
+          branchId: active.id,
+          ownerUserId: active.owner_user_id || effectiveUid,
+          cashierUserId: effectiveUid,
+          cashierName: cashierName || "Cashier",
+          staffRole: active.staff_role || (active.is_staff ? "cashier" : "owner"),
+          receiptNo: professionalReceiptNo,
+          transactionId: txUuid,
+          idempotencyKey,
+          sale: salePayload,
+          items: saleItems,
+          variantDeductions,
+          heldOrderId: activeHeldOrderId,
+          payment: {
+            methodId: payMethod,
+            methodType: activeMethodObj?.type || "cash",
+            methodName: finalPayMethodName,
+            cashGiven: tenderAmount,
+            changeDue,
+            isOfflineCash: true,
+          },
+          reasonNote,
+        });
+
+        setProducts((prev) =>
+          prev.map((prod) => {
+            const ded = productDeductions[prod.id];
+            if (!ded) return prod;
+            const stockInfo = computeProductStock(
+              prod.stock_units,
+              prod.name,
+              prod.description,
+              prod.uom,
+              prod.units_per_uom,
+              prod.base_unit
+            );
+            const nextStock = Math.max(Math.round(stockInfo.totalSubUnits - ded.totalBaseUnitsDeducted), 0);
+            return { ...prod, stock_units: nextStock };
+          })
+        );
+
+        for (const pid of Object.keys(productDeductions)) {
+          const { product: p, totalBaseUnitsDeducted } = productDeductions[pid];
+          const stockInfo = computeProductStock(p.stock_units, p.name, p.description, p.uom, p.units_per_uom, p.base_unit);
+          const nextStock = Math.max(Math.round(stockInfo.totalSubUnits - totalBaseUnitsDeducted), 0);
+          try {
+            const alertRes = await triggerStockAlertIfNeeded({
+              businessId: active.id,
+              productId: pid,
+              productName: p.name,
+              prevStock: stockInfo.totalSubUnits,
+              nextStock,
+              minStockAlert: p.min_stock_alert,
+              uomLabel: stockInfo.subUnitName?.toLowerCase() || "unit",
+              source: "pos_sale",
+              userId: effectiveUid,
+            });
+            if (alertRes.triggered && alertRes.evaluation.alertType === "zero_stock") {
+              toast({
+                title: alertRes.evaluation.title || `🚨 Zero Stock Alarm: ${p.name}`,
+                description: alertRes.evaluation.description,
+                variant: "destructive",
+              });
+            }
+          } catch {
+            /* non-blocking offline alert notice */
+          }
+        }
+
+        if (activeHeldOrderId) {
+          try {
+            await deleteHeldOrder(activeHeldOrderId, active.id);
+          } catch {
+            /* ignore when offline */
+          }
+          setActiveHeldOrderId(null);
+          refreshHeldOrders();
+        }
+
+        setReceipt({
+          invoiceNo: professionalReceiptNo,
+          date: new Date(),
+          businessName: active.business_name,
+          businessAddress: posConfig.businessAddress || active.business_address || "",
+          businessPhone: posConfig.businessPhone || "",
+          logoUrl: posConfig.logoUrl || null,
+          receiptHeader: posConfig.receiptHeader?.trim() || active.business_name,
+          receiptSubheader: "Offline Mode Receipt · Saved Locally (Pending Sync)",
+          receiptFooter: posConfig.receiptFooter || "Thank you for choosing us! Returns accepted within 14 days.",
+          cashierName: cashierName || "Cashier",
+          customerName: customerName.trim() || undefined,
+          customerPhone: fullCustomerPhone,
+          patientNote: customerNote.trim() || undefined,
+          showLogoOnReceipt: posConfig.showLogoOnReceipt !== false,
+          showTaxBreakdown: posConfig.showTaxBreakdown !== false && isTaxEnabled && effectiveTaxRate > 0,
+          showCashierName: posConfig.showCashierName !== false,
+          showBarcodeOnReceipt: posConfig.showBarcodeOnReceipt !== false,
+          autoPrintReceipt: Boolean(posConfig.autoPrintReceipt),
+          receiptFont: posConfig.receiptFont || "poppins",
+          lines: cart.map((l) => ({
+            name: l.fractionOfPack !== 1 ? `${l.name} (${l.displayUnitLabel})` : l.name,
+            qty: l.qty,
+            unit: l.unit,
+            total: getLineTotal(l),
+          })),
+          subtotal,
+          discount: totalDiscount,
+          taxRate: effectiveTaxRate,
+          tax: gst,
+          secondaryTax: secondaryGst,
+          secondaryTaxRate,
+          secondaryTaxLabel: posConfig.secondaryTaxLabel || "Secondary Tax",
+          taxLabel: posConfig.taxLabel || "Tax",
+          taxPricingMode,
+          taxRegistrationNumber: posConfig.taxRegistrationNumber || "",
+          total: grandTotal,
+          payMethod: finalPayMethodName,
+          cashGiven: tenderAmount,
+          changeDue,
+          symbol,
+        });
+        setReceiptOpen(true);
+
+        toast({
+          title: "Saved Offline (Pending Sync) 🧾",
+          description: `${cart.length} item(s) · ${fmt(grandTotal)} persisted locally in IndexedDB. Will auto-sync when online.`,
+        });
+        clearCart();
+      } finally {
+        setProcessing(false);
+      }
+    };
+
+    if (isCurrentlyOffline) {
+      await finishOfflineCheckout("Completed while offline — saved locally to IndexedDB.");
+      checkoutAttemptRef.current = null;
+      return;
+    }
+
+    let syncRes: any = null;
+    let checkoutConnectionError: any = null;
+    try {
+      syncRes = await recordSyncedSale(active.id, {
+        sale: salePayload,
+        items: saleItems,
+        cashierName: cashierName || "Cashier",
+        userId: effectiveUid,
+        isStaff: Boolean(active.is_staff),
+        idempotencyKey,
+      });
+    } catch (netErr) {
+      checkoutConnectionError = netErr;
+    }
+
+    if (syncRes?.rejected) {
+      setProcessing(false);
+      toast({
+        title: syncRes.code === "INSUFFICIENT_STOCK" ? "Insufficient Stock" : "Checkout Rejected",
+        description: syncRes.error || "Unable to complete sale due to stock or validation error.",
+        variant: "destructive",
+      });
+      load(true);
+      return;
+    }
+
+    const lostNetworkMidCheckout =
+      Boolean(checkoutConnectionError && isNetworkUnreachableError(checkoutConnectionError)) ||
+      (typeof navigator !== "undefined" && navigator.onLine === false) ||
+      (!syncRes?.success && !syncRes?.sale?.id && !(await offlineSyncEngine.checkReachabilityAndSync()));
+
+    if (lostNetworkMidCheckout) {
+      if (paymentSupport.supportedOffline) {
+        await finishOfflineCheckout("Internet disconnected during checkout — persisted locally to IndexedDB.");
+        checkoutAttemptRef.current = null;
+        return;
+      }
+      setProcessing(false);
+      toast({
+        title: "Connection Lost During Online Payment",
+        description:
+          paymentSupport.reason ||
+          "Server could not be reached to verify non-cash payment. Cart was preserved — retry when online or switch to Cash.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     const saleId = syncRes?.sale?.id || `sale_${Date.now()}`;
 
@@ -1406,122 +1978,114 @@ const UserPOS = () => {
       }
     }
 
-    // Group stock deductions in BASE UNITS per product to ensure accurate atomic updates
-    const productDeductions: Record<string, { product: POSProduct; totalBaseUnitsDeducted: number; summaryLabels: string[] }> = {};
-    for (const l of cart) {
-      const deduction = (l.stockUnitsDeducted || 1) * l.qty;
-      if (!productDeductions[l.id]) {
-        productDeductions[l.id] = { product: l, totalBaseUnitsDeducted: 0, summaryLabels: [] };
-      }
-      productDeductions[l.id].totalBaseUnitsDeducted += deduction;
-      productDeductions[l.id].summaryLabels.push(`${l.qty}x ${l.displayUnitLabel}`);
-    }
+    // Group stock deductions in BASE UNITS per product (skip when idempotent replay already deducted stock)
+    if (!syncRes?.duplicate) {
+      for (const pid of Object.keys(productDeductions)) {
+        const { product: p, totalBaseUnitsDeducted, summaryLabels } = productDeductions[pid];
+        const stockInfo = computeProductStock(p.stock_units, p.name, p.description, p.uom, p.units_per_uom, p.base_unit);
+        const newBaseStock = Math.max(Math.round(stockInfo.totalSubUnits - totalBaseUnitsDeducted), 0);
 
-    for (const pid of Object.keys(productDeductions)) {
-      const { product: p, totalBaseUnitsDeducted, summaryLabels } = productDeductions[pid];
-      const stockInfo = computeProductStock(p.stock_units, p.name, p.description, p.uom, p.units_per_uom, p.base_unit);
-      const newBaseStock = Math.max(Math.round(stockInfo.totalSubUnits - totalBaseUnitsDeducted), 0);
+        const updatePayload: { stock_units: number; description?: string } = {
+          stock_units: newBaseStock,
+        };
 
-      const updatePayload: { stock_units: number; description?: string } = {
-        stock_units: newBaseStock,
-      };
-
-      if (p.description) {
-        let updatedDesc = p.description;
-        const newPackQty = stockInfo.packSize > 0 ? +(newBaseStock / stockInfo.packSize).toFixed(2) : newBaseStock;
-        if (updatedDesc.includes("[PACK_QTY:")) {
-          updatedDesc = updatedDesc.replace(/\[PACK_QTY:\s*[^\]]+\]/i, `[PACK_QTY: ${newPackQty}]`);
-        }
-        if (updatedDesc.includes("[BASE_QTY:")) {
-          updatedDesc = updatedDesc.replace(/\[BASE_QTY:\s*[^\]]+\]/i, `[BASE_QTY: ${newBaseStock}]`);
-        }
-        // Keep embedded [VARIATIONS_DATA] variant stock synchronized with sold quantities
-        const vConfig = variationsMap[pid] || getProductVariations(p);
-        if (vConfig && Array.isArray(vConfig.variants) && updatedDesc.includes("[VARIATIONS_DATA:")) {
-          const soldVariantQtyById: Record<string, number> = {};
-          for (const cl of cart) {
-            if (cl.id === pid && cl.variantId) {
-              soldVariantQtyById[cl.variantId] = (soldVariantQtyById[cl.variantId] || 0) + cl.qty;
+        if (p.description) {
+          let updatedDesc = p.description;
+          const newPackQty = stockInfo.packSize > 0 ? +(newBaseStock / stockInfo.packSize).toFixed(2) : newBaseStock;
+          if (updatedDesc.includes("[PACK_QTY:")) {
+            updatedDesc = updatedDesc.replace(/\[PACK_QTY:\s*[^\]]+\]/i, `[PACK_QTY: ${newPackQty}]`);
+          }
+          if (updatedDesc.includes("[BASE_QTY:")) {
+            updatedDesc = updatedDesc.replace(/\[BASE_QTY:\s*[^\]]+\]/i, `[BASE_QTY: ${newBaseStock}]`);
+          }
+          // Keep embedded [VARIATIONS_DATA] variant stock synchronized with sold quantities
+          const vConfig = variationsMap[pid] || getProductVariations(p);
+          if (vConfig && Array.isArray(vConfig.variants) && updatedDesc.includes("[VARIATIONS_DATA:")) {
+            const soldVariantQtyById: Record<string, number> = {};
+            for (const cl of cart) {
+              if (cl.id === pid && cl.variantId) {
+                soldVariantQtyById[cl.variantId] = (soldVariantQtyById[cl.variantId] || 0) + cl.qty;
+              }
+            }
+            if (Object.keys(soldVariantQtyById).length > 0) {
+              const updatedVConfig = {
+                ...vConfig,
+                variants: vConfig.variants.map((v) =>
+                  soldVariantQtyById[v.id]
+                    ? { ...v, stock_units: Math.max(0, Math.round((v.stock_units || 0) - soldVariantQtyById[v.id])) }
+                    : v
+                ),
+                updated_at: new Date().toISOString(),
+              };
+              const cleanNoVar = updatedDesc.replace(/\[VARIATIONS_DATA:\s*[^\]]+\]/gi, "").trim();
+              updatedDesc = `${cleanNoVar}\n[VARIATIONS_DATA: ${encodeURIComponent(JSON.stringify(updatedVConfig))}]`;
             }
           }
-          if (Object.keys(soldVariantQtyById).length > 0) {
-            const updatedVConfig = {
-              ...vConfig,
-              variants: vConfig.variants.map((v) =>
-                soldVariantQtyById[v.id]
-                  ? { ...v, stock_units: Math.max(0, Math.round((v.stock_units || 0) - soldVariantQtyById[v.id])) }
-                  : v
-              ),
-              updated_at: new Date().toISOString(),
-            };
-            const cleanNoVar = updatedDesc.replace(/\[VARIATIONS_DATA:\s*[^\]]+\]/gi, "").trim();
-            updatedDesc = `${cleanNoVar}\n[VARIATIONS_DATA: ${encodeURIComponent(JSON.stringify(updatedVConfig))}]`;
-          }
+          updatePayload.description = updatedDesc;
         }
-        updatePayload.description = updatedDesc;
-      }
 
-      try {
-        await supabase.from("products").update(updatePayload).eq("id", pid);
-        await recordStockMovement({
-          business_id: active.id,
-          owner_user_id: userId,
-          product_id: pid,
-          quantity: -totalBaseUnitsDeducted,
-          type: "out",
-          reason: "POS sale (UOM accurate)",
-          note: `Sale ${saleId.slice(0, 8)} · Sold: ${summaryLabels.join(", ")} (-${totalBaseUnitsDeducted} ${stockInfo.subUnitName.toLowerCase()}s)`,
-          reference_id: saleId,
-          reference_type: "pos_sale",
-          created_by: userId,
-        });
-      } catch {
-        /* ignore supabase errors */
-      }
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("geflow:stock-updated", {
-            detail: { businessId: active.id, productId: pid, newStock: newBaseStock },
-          })
-        );
-      }
-
-      const alertRes = await triggerStockAlertIfNeeded({
-        businessId: active.id,
-        productId: pid,
-        productName: p.name,
-        prevStock: stockInfo.totalSubUnits,
-        nextStock: newBaseStock,
-        minStockAlert: p.min_stock_alert,
-        uomLabel: stockInfo.subUnitName?.toLowerCase() || "unit",
-        source: "pos_sale",
-        userId,
-      });
-      if (alertRes.triggered && alertRes.evaluation.alertType === "zero_stock") {
-        toast({
-          title: alertRes.evaluation.title || `🚨 Zero Stock Alarm: ${p.name}`,
-          description: alertRes.evaluation.description,
-          variant: "destructive",
-        });
-      }
-    }
-
-    // Deduct stock for specific product variants if purchased
-    for (const l of cart) {
-      if (l.variantId && l.id) {
         try {
-          await fetch("/api/sync/product-variations/adjust-stock", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              productId: l.id,
-              variantId: l.variantId,
-              deltaQuantity: -l.qty,
-            }),
+          await supabase.from("products").update(updatePayload).eq("id", pid);
+          await recordStockMovement({
+            business_id: active.id,
+            owner_user_id: effectiveUid,
+            product_id: pid,
+            quantity: -totalBaseUnitsDeducted,
+            type: "out",
+            reason: "POS sale (UOM accurate)",
+            note: `Sale ${saleId.slice(0, 8)} · Sold: ${summaryLabels.join(", ")} (-${totalBaseUnitsDeducted} ${stockInfo.subUnitName.toLowerCase()}s)`,
+            reference_id: saleId,
+            reference_type: "pos_sale",
+            created_by: effectiveUid,
           });
-        } catch (err) {
-          console.warn("Notice adjusting variant stock in POS:", err);
+        } catch {
+          /* ignore supabase errors */
+        }
+
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("geflow:stock-updated", {
+              detail: { businessId: active.id, productId: pid, newStock: newBaseStock },
+            })
+          );
+        }
+
+        const alertRes = await triggerStockAlertIfNeeded({
+          businessId: active.id,
+          productId: pid,
+          productName: p.name,
+          prevStock: stockInfo.totalSubUnits,
+          nextStock: newBaseStock,
+          minStockAlert: p.min_stock_alert,
+          uomLabel: stockInfo.subUnitName?.toLowerCase() || "unit",
+          source: "pos_sale",
+          userId: effectiveUid,
+        });
+        if (alertRes.triggered && alertRes.evaluation.alertType === "zero_stock") {
+          toast({
+            title: alertRes.evaluation.title || `🚨 Zero Stock Alarm: ${p.name}`,
+            description: alertRes.evaluation.description,
+            variant: "destructive",
+          });
+        }
+      }
+
+      // Deduct stock for specific product variants if purchased
+      for (const l of cart) {
+        if (l.variantId && l.id) {
+          try {
+            await fetch("/api/sync/product-variations/adjust-stock", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                productId: l.id,
+                variantId: l.variantId,
+                deltaQuantity: -l.qty,
+              }),
+            });
+          } catch (err) {
+            console.warn("Notice adjusting variant stock in POS:", err);
+          }
         }
       }
     }
@@ -1585,8 +2149,13 @@ const UserPOS = () => {
       title: "Transaction complete 🧾",
       description: `${cart.length} item(s) · ${fmt(grandTotal)} via ${finalPayMethodName}${isCashLike ? ` · change ${fmt(changeDue)}` : ""}`,
     });
+    checkoutAttemptRef.current = null;
     clearCart();
     load();
+    } finally {
+      checkoutLockRef.current = false;
+      setProcessing(false);
+    }
   };
 
   const handleHoldCart = async () => {
@@ -1660,6 +2229,75 @@ const UserPOS = () => {
       <div className="flex flex-col xl:flex-row items-start gap-4 sm:gap-6 min-w-0 pb-16">
         {/* Product selection */}
         <div className="flex-1 min-w-0 w-full flex flex-col">
+          {/* Offline-First POS Connectivity & Sync Status Banner */}
+          <div
+            data-testid="pos-connectivity-banner"
+            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl border mb-2.5 text-xs ${
+              offlineSummary.indicator === "online"
+                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300"
+                : offlineSummary.indicator === "syncing"
+                  ? "bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300"
+                  : offlineSummary.indicator === "offline"
+                    ? "bg-amber-500/12 border-amber-500/30 text-amber-800 dark:text-amber-200"
+                    : "bg-rose-500/12 border-rose-500/30 text-rose-700 dark:text-rose-300"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {offlineSummary.indicator === "online" ? (
+                <Wifi className="h-3.5 w-3.5 shrink-0" />
+              ) : offlineSummary.indicator === "syncing" ? (
+                <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              ) : offlineSummary.indicator === "needs_reauth" ? (
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+              ) : offlineSummary.indicator === "sync_failed" ? (
+                <CloudOff className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="font-bold">
+                {offlineSummary.indicator === "online"
+                  ? "Online"
+                  : offlineSummary.indicator === "syncing"
+                    ? "Syncing"
+                    : offlineSummary.indicator === "needs_reauth"
+                      ? "Sign In Required to Resume Sync"
+                      : offlineSummary.indicator === "sync_failed"
+                        ? "Sync Failed"
+                        : "Offline Mode · Cash Sales Active"}
+              </span>
+              {(offlineSummary.pendingCount > 0 || offlineSummary.failedCount > 0 || offlineSummary.conflictCount > 0) && (
+                <span className="px-2 py-0.5 rounded-full bg-background/80 border border-current/20 text-[10px] font-bold">
+                  {offlineSummary.pendingCount + offlineSummary.failedCount + offlineSummary.needsReauthCount} pending
+                  {offlineSummary.conflictCount > 0 ? ` · ${offlineSummary.conflictCount} rejected` : ""}
+                </span>
+              )}
+              {offlineSummary.unresolvedStockConflictsCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-200 border border-amber-500/30 text-[10px] font-bold">
+                  {offlineSummary.unresolvedStockConflictsCount} stock conflict
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {(offlineSummary.pendingCount > 0 || offlineSummary.failedCount > 0) && offlineSummary.isOnline && (
+                <button
+                  type="button"
+                  onClick={() => void triggerOfflineSyncNow()}
+                  className="px-2.5 py-1 rounded-xl bg-background/85 hover:bg-background border border-current/25 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                >
+                  <RefreshCw className="h-3 w-3" /> Sync Now
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="pos-open-sync-queue"
+                onClick={() => setOfflineSyncModalOpen(true)}
+                className="px-2.5 py-1 rounded-xl bg-background/85 hover:bg-background border border-current/25 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+              >
+                Queue{offlineTransactions.length > 0 ? ` (${offlineTransactions.length})` : ""}
+              </button>
+            </div>
+          </div>
+
           {/* Search / Scan / Image bar */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 glass-card card-glow-sky p-2 mb-3 sm:mb-4 min-w-0">
             <div className="relative flex-1 min-w-0">
@@ -1759,8 +2397,9 @@ const UserPOS = () => {
                 <p className="text-sm text-muted-foreground mt-1">{search ? "Try a different search." : "Add products in Inventory to sell them here."}</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4 min-w-0">
-                {filtered.map((p) => {
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4 min-w-0">
+                  {visiblePosProducts.map((p) => {
                   const stockInfo = computeProductStock(p.stock_units, p.name, p.description, p.uom, p.units_per_uom, p.base_unit);
                   const isMadeOnOrder = Boolean(stockInfo.isMadeOnOrder);
                   const vConfig = variationsMap[p.id] || getProductVariations(p);
@@ -1887,13 +2526,43 @@ const UserPOS = () => {
                     </div>
                   );
                 })}
-              </div>
+                </div>
+                {filtered.length > posVisibleCount && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 mt-4 p-3 rounded-2xl bg-card border border-border text-xs">
+                    <span className="text-muted-foreground font-medium">
+                      Showing {visiblePosProducts.length} of {filtered.length} products
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setPosVisibleCount((prev) => prev + 48)}
+                        className="h-8 text-xs font-bold rounded-xl"
+                      >
+                        Load More (+{Math.min(48, filtered.length - posVisibleCount)})
+                      </Button>
+                      {filtered.length <= 240 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setPosVisibleCount(filtered.length)}
+                          className="h-8 text-xs font-semibold rounded-xl"
+                        >
+                          Show All ({filtered.length})
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
 
         {/* Cart panel */}
-        <div className="w-full xl:w-[400px] 2xl:w-[440px] flex-shrink-0 bg-card border border-border rounded-2xl card-glow-indigo flex flex-col overflow-hidden shadow-xl min-w-0 xl:sticky xl:top-4 h-auto xl:h-[calc(100vh-5.5rem)] max-h-[calc(100dvh-5rem)] mb-16 xl:mb-0">
+        <div className="w-full xl:w-[400px] 2xl:w-[440px] flex-shrink-0 bg-card border border-border rounded-2xl card-glow-indigo flex flex-col overflow-hidden shadow-xl min-w-0 xl:sticky xl:top-4 h-auto xl:h-[calc(100vh-5.5rem)] xl:max-h-[calc(100dvh-5rem)] mb-16 xl:mb-0">
           {/* Header */}
           <div className="flex items-center justify-between p-3.5 border-b border-border flex-shrink-0 bg-card">
             <div className="flex items-center gap-3">
@@ -2299,7 +2968,7 @@ const UserPOS = () => {
           </div>
 
           {/* Financial summary + payment (Scrollable container so CTA button is never overlapped or pushed off) */}
-          <div className="border-t border-border p-3.5 space-y-2.5 overflow-y-auto max-h-[38vh] xl:max-h-[46vh] shrink min-h-0 bg-card z-20 mt-auto">
+          <div className="border-t border-border p-3.5 space-y-2.5 xl:overflow-y-auto xl:max-h-[46vh] shrink min-h-0 bg-card z-20 mt-auto">
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground">Subtotal ({cart.length} items)</span>
               <span className="font-bold">{fmt(grossSubtotal)}</span>
@@ -2368,29 +3037,38 @@ const UserPOS = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {paymentMethods
                       .filter((pm) => pm.id !== "credit" && pm.type !== "credit")
-                      .map((pm) => (
-                        <button
-                          key={pm.id}
-                          type="button"
-                          onClick={() => setPayMethod(pm.id)}
-                          className={`h-9 px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer truncate ${
-                            payMethod === pm.id
-                              ? "bg-foreground text-background shadow-xs"
-                              : "bg-muted/60 text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {pm.type === "cash" ? (
-                            <Banknote className="h-3.5 w-3.5 shrink-0" />
-                          ) : pm.type === "card" ? (
-                            <CreditCard className="h-3.5 w-3.5 shrink-0" />
-                          ) : pm.type === "wallet" || pm.type === "digital" ? (
-                            <Smartphone className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <Building2 className="h-3.5 w-3.5 shrink-0" />
-                          )}
-                          <span className="truncate">{pm.name}</span>
-                        </button>
-                      ))}
+                      .map((pm) => {
+                        const isOnlineOnlyMethod = offlineSummary.isOffline && pm.type !== "cash";
+                        return (
+                          <button
+                            key={pm.id}
+                            type="button"
+                            onClick={() => setPayMethod(pm.id)}
+                            title={isOnlineOnlyMethod ? `${pm.name} requires online verification` : pm.name}
+                            className={`h-9 px-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer truncate ${
+                              payMethod === pm.id
+                                ? "bg-foreground text-background shadow-xs"
+                                : "bg-muted/60 text-muted-foreground hover:text-foreground"
+                            } ${isOnlineOnlyMethod ? "opacity-60" : ""}`}
+                          >
+                            {pm.type === "cash" ? (
+                              <Banknote className="h-3.5 w-3.5 shrink-0" />
+                            ) : pm.type === "card" ? (
+                              <CreditCard className="h-3.5 w-3.5 shrink-0" />
+                            ) : pm.type === "wallet" || pm.type === "digital" ? (
+                              <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                              <Building2 className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <span className="truncate">{pm.name}</span>
+                            {isOnlineOnlyMethod && (
+                              <span className="text-[8px] uppercase px-1 py-0.2 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300 shrink-0">
+                                Net
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                   </div>
 
                   {/* Dedicated Store Credit / Udhar Balance Payment Options */}
@@ -2828,7 +3506,7 @@ const UserPOS = () => {
               className="cta-btn w-full h-12 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 font-extrabold text-sm disabled:opacity-40 shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer"
             >
               {processing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-              Complete Sale &bull; {fmt(grandTotal)}
+              {offlineSummary.isOffline ? `Complete Sale (Offline) • ${fmt(grandTotal)}` : `Complete Sale • ${fmt(grandTotal)}`}
             </Button>
           </div>
         </div>
@@ -2885,6 +3563,72 @@ const UserPOS = () => {
         variationConfig={selectedVariantConfig || (selectedProductForVariant ? variationsMap[selectedProductForVariant.id] : null) || getProductVariations(selectedProductForVariant)}
         onConfirm={handleConfirmVariantSelection}
         formatMoney={fmt}
+      />
+
+      {/* Offline POS Sync Queue, History, Conflicts & Audit Log Modal */}
+      <OfflineSyncDrawer
+        open={offlineSyncModalOpen}
+        onOpenChange={setOfflineSyncModalOpen}
+        summary={offlineSummary}
+        transactions={offlineTransactions}
+        auditLogs={offlineAuditLogs}
+        conflicts={offlineConflicts}
+        canResolveConflicts={canResolveStockConflicts}
+        formatMoney={fmt}
+        onSyncNow={async () => {
+          await triggerOfflineSyncNow();
+        }}
+        onRetryTransaction={async (key) => {
+          await retryOfflineTransaction(key);
+        }}
+        onReprintTransaction={(tx: OfflineTransactionRecord) => {
+          if (!active) return;
+          setReceipt({
+            invoiceNo: tx.receiptNo,
+            date: new Date(tx.createdAt),
+            businessName: active.business_name,
+            businessAddress: posConfig.businessAddress || active.business_address || "",
+            businessPhone: posConfig.businessPhone || "",
+            logoUrl: posConfig.logoUrl || null,
+            receiptHeader: posConfig.receiptHeader?.trim() || active.business_name,
+            receiptSubheader: tx.serverConfirmed
+              ? posConfig.receiptSubheader || "Official Store Receipt & Fiscal Log"
+              : "Offline Mode Receipt · Saved Locally (Pending Sync)",
+            receiptFooter: posConfig.receiptFooter || "Thank you for choosing us! Returns accepted within 14 days.",
+            cashierName: tx.cashierName || cashierName || "Cashier",
+            customerName: tx.sale.customer_name || undefined,
+            customerPhone: tx.sale.customer_phone || undefined,
+            showLogoOnReceipt: posConfig.showLogoOnReceipt !== false,
+            showTaxBreakdown: posConfig.showTaxBreakdown !== false && Number(tx.sale.tax_rate || 0) > 0,
+            showCashierName: posConfig.showCashierName !== false,
+            showBarcodeOnReceipt: posConfig.showBarcodeOnReceipt !== false,
+            autoPrintReceipt: false,
+            receiptFont: posConfig.receiptFont || "poppins",
+            lines: tx.items.map((it) => ({
+              name: it.product_name,
+              qty: it.quantity,
+              unit: it.unit_price,
+              total: Number(it.total ?? it.quantity * it.unit_price),
+            })),
+            subtotal: tx.sale.subtotal,
+            discount: tx.sale.discount,
+            taxRate: tx.sale.tax_rate,
+            tax: tx.sale.tax,
+            secondaryTax: tx.sale.secondary_tax,
+            secondaryTaxRate,
+            secondaryTaxLabel: posConfig.secondaryTaxLabel || "Secondary Tax",
+            taxLabel: posConfig.taxLabel || "Tax",
+            taxPricingMode: tx.sale.tax_pricing_mode,
+            taxRegistrationNumber: posConfig.taxRegistrationNumber || "",
+            total: tx.sale.total,
+            payMethod: tx.sale.payment_method,
+            cashGiven: tx.payment.cashGiven,
+            changeDue: tx.payment.changeDue,
+            symbol,
+          });
+          setReceiptOpen(true);
+        }}
+        onResolveConflict={resolveOfflineStockConflict}
       />
     </UserPanelGate>
   );

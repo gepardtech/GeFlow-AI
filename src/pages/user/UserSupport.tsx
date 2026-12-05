@@ -561,14 +561,14 @@ const UserSupport = () => {
 
         {/* Modal: New Ticket Dialog */}
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="max-w-lg p-6 sm:p-7 rounded-3xl bg-card border-border shadow-2xl">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] p-0 gap-0 overflow-hidden rounded-2xl sm:rounded-3xl bg-card border-border shadow-2xl flex flex-col min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
                   <Headphones className="w-5 h-5" />
                 </div>
-                <div>
-                  <DialogTitle className="text-xl font-bold tracking-tight text-foreground">
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
                     New Support Ticket
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
@@ -578,7 +578,7 @@ const UserSupport = () => {
               </div>
             </DialogHeader>
 
-            <div className="space-y-4 pt-2">
+            <div className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
               <div>
                 <Label className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
                   SUBJECT
@@ -591,7 +591,7 @@ const UserSupport = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <Label className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
                     CATEGORY
@@ -676,7 +676,9 @@ const UserSupport = () => {
                   </div>
                 </div>
               )}
+            </div>
 
+            <div className="p-4 sm:px-6 border-t border-border bg-muted/20 shrink-0">
               <Button
                 onClick={createTicket}
                 disabled={submitting}
@@ -691,18 +693,18 @@ const UserSupport = () => {
 
         {/* Modal: Ticket Conversation Thread */}
         <Dialog open={!!active} onOpenChange={(o) => !o && setActive(null)}>
-          <DialogContent className="max-w-xl p-0 overflow-hidden rounded-3xl bg-card border-border shadow-2xl">
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-xl max-h-[92dvh] p-0 gap-0 overflow-hidden rounded-2xl sm:rounded-3xl bg-card border-border shadow-2xl flex flex-col min-w-0">
             {active && (
               <>
-                <DialogHeader className="p-4 sm:p-5 border-b border-border bg-muted/20">
+                <DialogHeader className="p-4 sm:p-5 pr-10 border-b border-border bg-muted/20 shrink-0">
                   <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
                     <button
                       onClick={() => setActive(null)}
-                      className="h-7 w-7 rounded-lg hover:bg-muted inline-flex items-center justify-center md:hidden"
+                      className="h-7 w-7 rounded-lg hover:bg-muted inline-flex items-center justify-center md:hidden shrink-0"
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </button>
-                    {active.subject}
+                    <span className="truncate">{active.subject}</span>
                   </DialogTitle>
                   <DialogDescription className="flex items-center gap-2 pt-1">
                     <span className="font-mono text-[10px] bg-muted px-2 py-0.5 rounded border border-border text-foreground font-bold">
@@ -718,7 +720,7 @@ const UserSupport = () => {
                   </DialogDescription>
                 </DialogHeader>
 
-                <div className="max-h-[50vh] overflow-y-auto p-4 sm:p-5 space-y-3 bg-muted/10">
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3 bg-muted/10">
                   {messages.length === 0 ? (
                     <p className="text-center text-xs text-muted-foreground py-8">
                       No messages recorded in this conversation yet.
@@ -756,7 +758,7 @@ const UserSupport = () => {
                   <div ref={endRef} />
                 </div>
 
-                <div className="p-3 sm:p-4 border-t border-border flex items-center gap-2 bg-card">
+                <div className="p-3 sm:p-4 border-t border-border flex items-center gap-2 bg-card shrink-0">
                   <Input
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
@@ -772,7 +774,7 @@ const UserSupport = () => {
                   <Button
                     onClick={sendReply}
                     disabled={!reply.trim()}
-                    className="cta-btn h-11 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold border-0"
+                    className="cta-btn h-11 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold border-0 shrink-0"
                   >
                     <Send className="w-4 h-4" />
                   </Button>

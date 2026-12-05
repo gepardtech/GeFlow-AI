@@ -69,6 +69,7 @@ export interface SyncedSale {
   id: string;
   business_id: string;
   owner_user_id?: string;
+  idempotency_key?: string | null;
   total: number;
   profit: number;
   subtotal?: number;
@@ -81,6 +82,9 @@ export interface SyncedSale {
   status: string;
   processed_by?: string;
   created_at: string;
+  voided_at?: string | null;
+  void_reason?: string | null;
+  voided_by?: string | null;
   customer_name?: string | null;
   customer_phone?: string | null;
   invoice_no?: string | null;
@@ -94,6 +98,7 @@ export interface SyncedSaleItem {
   product_id?: string | null;
   product_name: string;
   quantity: number;
+  deductionUnits?: number;
   unit_price: number;
   unit_cost: number;
   owner_user_id?: string;
@@ -189,6 +194,7 @@ export interface BusinessDataUnit {
     createdAt: string;
     link: string;
   }>;
+  processedIdempotencyKeys?: Record<string, string>;
   lastSyncedAt: string;
 }
 
@@ -767,13 +773,16 @@ export class BusinessDataSyncService {
 
   /**
    * Record a sale checkout from POS (Cashier, Manager, or Owner)
-   * Automatically deducts product stock units and registers stock movements!
+   * Enforces idempotency, positive quantities/prices, and stock availability before mutating state.
    */
   public recordSale(
     businessId: string,
     payload: {
+      idempotencyKey?: string;
+      allowNegativeStock?: boolean;
       sale: {
         id?: string;
+        idempotency_key?: string;
         total: number;
         profit?: number;
         status?: string;
@@ -793,12 +802,152 @@ export class BusinessDataSyncService {
     }
   ): {
     success: boolean;
+    duplicate?: boolean;
+    code?: string;
+    error?: string;
     sale: SyncedSale;
     items: SyncedSaleItem[];
     updatedProducts: { id: string; stock_units: number }[];
   } {
     const unit = this.getOrCreateBusinessUnit(businessId);
+    if (!unit.processedIdempotencyKeys) {
+      unit.processedIdempotencyKeys = {};
+    }
     const now = new Date().toISOString();
+
+    const requestedKey = String(
+      payload.idempotencyKey || payload.sale?.idempotency_key || payload.sale?.id || ""
+    ).trim();
+
+    if (requestedKey) {
+      const mappedSaleId = unit.processedIdempotencyKeys[requestedKey];
+      const existingSale = unit.sales.find(
+        (s) =>
+          (mappedSaleId && s.id === mappedSaleId) ||
+          s.id === requestedKey ||
+          (s.idempotency_key && s.idempotency_key === requestedKey) ||
+          (payload.sale?.id && s.id === payload.sale.id)
+      );
+      if (existingSale) {
+        const existingItems = unit.sale_items.filter((it) => it.sale_id === existingSale.id);
+        return {
+          success: true,
+          duplicate: true,
+          sale: existingSale,
+          items: existingItems,
+          updatedProducts: [],
+        };
+      }
+    }
+
+    if (!Array.isArray(payload.items) || payload.items.length === 0) {
+      return {
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Sale must include at least one item.",
+        sale: null as any,
+        items: [],
+        updatedProducts: [],
+      };
+    }
+
+    const rawSale = (payload.sale || {}) as any;
+    const totalNum = Number(rawSale.total);
+    if (!Number.isFinite(totalNum) || totalNum < 0) {
+      return {
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Sale total must be a non-negative number.",
+        sale: null as any,
+        items: [],
+        updatedProducts: [],
+      };
+    }
+
+    if (rawSale.discount !== undefined && (!Number.isFinite(Number(rawSale.discount)) || Number(rawSale.discount) < 0)) {
+      return {
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Discount must be a non-negative number.",
+        sale: null as any,
+        items: [],
+        updatedProducts: [],
+      };
+    }
+    if (rawSale.tax !== undefined && (!Number.isFinite(Number(rawSale.tax)) || Number(rawSale.tax) < 0)) {
+      return {
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Tax must be a non-negative number.",
+        sale: null as any,
+        items: [],
+        updatedProducts: [],
+      };
+    }
+
+    // Aggregate requested deductions and validate item quantities/prices before mutating any state
+    const requestedDeductions: Record<string, number> = {};
+    for (const item of payload.items) {
+      const qty = Number(item.quantity);
+      const unitPrice = Number(item.unit_price);
+      const unitCost = item.unit_cost !== undefined ? Number(item.unit_cost) : 0;
+      const deduction = item.deductionUnits !== undefined ? Number(item.deductionUnits) : qty;
+
+      if (!Number.isFinite(qty) || qty <= 0) {
+        return {
+          success: false,
+          code: "VALIDATION_ERROR",
+          error: `Invalid quantity for "${item.product_name || "item"}". Quantity must be greater than zero.`,
+          sale: null as any,
+          items: [],
+          updatedProducts: [],
+        };
+      }
+      if (!Number.isFinite(unitPrice) || unitPrice < 0 || !Number.isFinite(unitCost) || unitCost < 0) {
+        return {
+          success: false,
+          code: "VALIDATION_ERROR",
+          error: `Invalid price or cost for "${item.product_name || "item"}".`,
+          sale: null as any,
+          items: [],
+          updatedProducts: [],
+        };
+      }
+      if (!Number.isFinite(deduction) || deduction <= 0) {
+        return {
+          success: false,
+          code: "VALIDATION_ERROR",
+          error: `Invalid stock deduction amount for "${item.product_name || "item"}".`,
+          sale: null as any,
+          items: [],
+          updatedProducts: [],
+        };
+      }
+      if (item.product_id) {
+        requestedDeductions[item.product_id] = (requestedDeductions[item.product_id] || 0) + deduction;
+      }
+    }
+
+    if (!payload.allowNegativeStock) {
+      for (const [prodId, neededQty] of Object.entries(requestedDeductions)) {
+        const prod = unit.products.find((p) => p.id === prodId);
+        if (!prod) continue;
+        const desc = String(prod.description || "");
+        const isMadeOnOrder = desc.includes("[MADE_ON_ORDER]") || desc.includes("[SERVICE]") || Number(prod.stock_units) === -1;
+        if (isMadeOnOrder) continue;
+        const available = Number(prod.stock_units) || 0;
+        if (available + 1e-9 < neededQty) {
+          return {
+            success: false,
+            code: "INSUFFICIENT_STOCK",
+            error: `Insufficient stock for "${prod.name}": requested ${neededQty}, available ${available}.`,
+            sale: null as any,
+            items: [],
+            updatedProducts: [],
+          };
+        }
+      }
+    }
 
     const saleId = payload.sale.id || `sale_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const processedBy = payload.cashierName || payload.sale.processed_by || "POS Cashier";
@@ -807,21 +956,23 @@ export class BusinessDataSyncService {
     const saleItemsList: SyncedSaleItem[] = [];
     const updatedProducts: { id: string; stock_units: number }[] = [];
 
-    // Process each line item and deduct stock
+    // Process each line item and deduct stock atomically after validation passed
     for (const item of payload.items) {
       const unitCost = Number(item.unit_cost) || 0;
       const unitPrice = Number(item.unit_price) || 0;
-      const qty = Number(item.quantity) || 1;
+      const qty = Number(item.quantity);
       const profit = (unitPrice - unitCost) * qty;
       totalProfit += profit;
 
       const saleItemId = `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const deductionUnits = item.deductionUnits !== undefined ? Number(item.deductionUnits) : qty;
       const savedItem: SyncedSaleItem = {
         id: saleItemId,
         sale_id: saleId,
         product_id: item.product_id || null,
         product_name: item.product_name,
         quantity: qty,
+        ...(Number.isFinite(deductionUnits) && deductionUnits !== qty ? { deductionUnits } : {}),
         unit_price: unitPrice,
         unit_cost: unitCost,
         owner_user_id: unit.ownerUserId,
@@ -833,13 +984,14 @@ export class BusinessDataSyncService {
       saleItemsList.push(savedItem);
       unit.sale_items.push(savedItem);
 
-      // Deduct inventory stock
       if (item.product_id) {
         const prodIndex = unit.products.findIndex((p) => p.id === item.product_id);
         if (prodIndex >= 0) {
           const prod = unit.products[prodIndex];
-          const deductionUnits = item.deductionUnits !== undefined ? item.deductionUnits : qty;
-          const newStock = Math.max(0, prod.stock_units - deductionUnits);
+          const desc = String(prod.description || "");
+          const isMadeOnOrder = desc.includes("[MADE_ON_ORDER]") || desc.includes("[SERVICE]") || Number(prod.stock_units) === -1;
+          const deductionUnits = item.deductionUnits !== undefined ? Number(item.deductionUnits) : qty;
+          const newStock = isMadeOnOrder ? prod.stock_units : Math.max(0, Number((prod.stock_units - deductionUnits).toFixed(4)));
           unit.products[prodIndex] = {
             ...prod,
             stock_units: newStock,
@@ -847,7 +999,6 @@ export class BusinessDataSyncService {
           };
           updatedProducts.push({ id: prod.id, stock_units: newStock });
 
-          // Record stock movement
           unit.stock_movements.unshift({
             id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             business_id: businessId,
@@ -866,12 +1017,12 @@ export class BusinessDataSyncService {
       }
     }
 
-    const rawSale = payload.sale as any;
     const savedSale: SyncedSale = {
       id: saleId,
       business_id: businessId,
       owner_user_id: unit.ownerUserId || payload.userId,
-      total: Number(payload.sale.total) || 0,
+      ...(requestedKey ? { idempotency_key: requestedKey } : {}),
+      total: totalNum,
       profit: payload.sale.profit !== undefined ? Number(payload.sale.profit) : totalProfit,
       ...(rawSale.subtotal !== undefined ? { subtotal: Number(rawSale.subtotal) } : {}),
       ...(rawSale.discount !== undefined ? { discount: Number(rawSale.discount) } : {}),
@@ -891,6 +1042,10 @@ export class BusinessDataSyncService {
     };
 
     unit.sales.unshift(savedSale);
+    if (requestedKey) {
+      unit.processedIdempotencyKeys[requestedKey] = saleId;
+    }
+    unit.processedIdempotencyKeys[saleId] = saleId;
     unit.lastSyncedAt = now;
     this.persist();
 
@@ -898,9 +1053,132 @@ export class BusinessDataSyncService {
 
     return {
       success: true,
+      duplicate: false,
       sale: savedSale,
       items: saleItemsList,
       updatedProducts,
+    };
+  }
+
+  /**
+   * Idempotently void a sale and restore deducted product stock exactly once.
+   */
+  public voidSale(
+    businessId: string,
+    saleIdOrInvoice: string,
+    opts?: { actorUserId?: string; actorName?: string; reason?: string }
+  ): {
+    success: boolean;
+    alreadyVoided?: boolean;
+    code?: string;
+    error?: string;
+    sale?: SyncedSale;
+    restoredProducts: { id: string; stock_units: number }[];
+  } {
+    const unit = this.getOrCreateBusinessUnit(businessId);
+    const needle = String(saleIdOrInvoice || "").trim();
+    const sIdx = unit.sales.findIndex(
+      (s) =>
+        s.id === needle ||
+        (s.invoice_no && s.invoice_no.toLowerCase() === needle.toLowerCase()) ||
+        (s.receipt_no && s.receipt_no.toLowerCase() === needle.toLowerCase())
+    );
+    if (sIdx < 0) {
+      return { success: false, code: "NOT_FOUND", error: "Sale not found.", restoredProducts: [] };
+    }
+
+    const sale = unit.sales[sIdx];
+    if (sale.status === "voided") {
+      return { success: true, alreadyVoided: true, sale, restoredProducts: [] };
+    }
+
+    const now = new Date().toISOString();
+    unit.sales[sIdx] = {
+      ...sale,
+      status: "voided",
+      voided_at: now,
+      void_reason: opts?.reason || "Sale Voided",
+      voided_by: opts?.actorName || "Staff",
+    };
+
+    // Determine exact deducted quantities from original pos_sale stock movements (or fallback to sale_items)
+    const restoreMap: Record<string, number> = {};
+    const saleMovements = unit.stock_movements.filter(
+      (m) => m.reference_id === sale.id && m.reference_type === "pos_sale" && m.type === "out"
+    );
+    if (saleMovements.length > 0) {
+      for (const m of saleMovements) {
+        if (m.product_id) {
+          restoreMap[m.product_id] = (restoreMap[m.product_id] || 0) + Math.abs(Number(m.quantity) || 0);
+        }
+      }
+    } else {
+      const items = unit.sale_items.filter((it) => it.sale_id === sale.id);
+      for (const it of items) {
+        if (it.product_id) {
+          restoreMap[it.product_id] = (restoreMap[it.product_id] || 0) + Math.abs(Number(it.quantity) || 0);
+        }
+      }
+    }
+
+    const restoredProducts: { id: string; stock_units: number }[] = [];
+    const isUUID = (str?: string | null) =>
+      Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
+
+    for (const [pid, qtyToRestore] of Object.entries(restoreMap)) {
+      if (qtyToRestore <= 0) continue;
+      const pIdx = unit.products.findIndex((p) => p.id === pid);
+      if (pIdx >= 0) {
+        const prod = unit.products[pIdx];
+        const desc = String(prod.description || "");
+        const isMadeOnOrder = desc.includes("[MADE_ON_ORDER]") || desc.includes("[SERVICE]") || Number(prod.stock_units) === -1;
+        const nextStock = isMadeOnOrder ? prod.stock_units : Number(((Number(prod.stock_units) || 0) + qtyToRestore).toFixed(4));
+        unit.products[pIdx] = {
+          ...prod,
+          stock_units: nextStock,
+          updated_at: now,
+        };
+        restoredProducts.push({ id: pid, stock_units: nextStock });
+
+        if (isUUID(pid)) {
+          try {
+            serverSupabase.from("products").update({ stock_units: nextStock, updated_at: now }).eq("id", pid).then(() => {});
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+
+      unit.stock_movements.unshift({
+        id: `mov_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        business_id: businessId,
+        product_id: pid,
+        owner_user_id: unit.ownerUserId,
+        type: "void",
+        quantity: qtyToRestore,
+        reason: opts?.reason || "Sale Voided",
+        note: `Restored ${qtyToRestore} units from voided sale ${sale.invoice_no || sale.id.slice(0, 8)}`,
+        reference_id: sale.id,
+        reference_type: "sale_void",
+        created_by: opts?.actorUserId || "system",
+        created_at: now,
+      });
+    }
+
+    if (isUUID(sale.id)) {
+      try {
+        serverSupabase.from("sales").update({ status: "voided" }).eq("id", sale.id).then(() => {});
+      } catch {
+        /* ignore */
+      }
+    }
+
+    unit.lastSyncedAt = now;
+    this.persist();
+    return {
+      success: true,
+      sale: unit.sales[sIdx],
+      restoredProducts,
     };
   }
 
@@ -1045,7 +1323,7 @@ export class BusinessDataSyncService {
 
   /**
    * Record a customer return & refund.
-   * Restocks eligible products, registers stock movements, and logs refund record.
+   * Restocks eligible products, validates cumulative return quantities, and logs refund record.
    */
   public async recordReturn(
     businessId: string,
@@ -1074,7 +1352,10 @@ export class BusinessDataSyncService {
     }
   ): Promise<{
     success: boolean;
-    returnRecord: SyncedReturn;
+    duplicate?: boolean;
+    code?: string;
+    error?: string;
+    returnRecord?: SyncedReturn;
     updatedProducts: { id: string; stock_units: number }[];
   }> {
     const unit = this.getOrCreateBusinessUnit(businessId);
@@ -1082,12 +1363,109 @@ export class BusinessDataSyncService {
     const now = new Date().toISOString();
     const returnId = payload.returnRecord.id || `ret_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+    if (payload.returnRecord.id) {
+      const existingReturn = unit.returns.find((r) => r.id === payload.returnRecord.id);
+      if (existingReturn) {
+        return {
+          success: true,
+          duplicate: true,
+          returnRecord: existingReturn,
+          updatedProducts: [],
+        };
+      }
+    }
+
+    if (!Array.isArray(payload.items) || payload.items.length === 0) {
+      return {
+        success: false,
+        code: "VALIDATION_ERROR",
+        error: "Return must include at least one item.",
+        updatedProducts: [],
+      };
+    }
+
     const originalSale = unit.sales.find(
       (s) =>
         s.id === payload.returnRecord.sale_id ||
         (s.invoice_no && s.invoice_no.toLowerCase() === payload.returnRecord.sale_id.toLowerCase()) ||
         (s.receipt_no && s.receipt_no.toLowerCase() === payload.returnRecord.sale_id.toLowerCase())
     );
+
+    if (originalSale && originalSale.status === "voided") {
+      return {
+        success: false,
+        code: "SALE_VOIDED_REJECTED",
+        error: "Cannot process a return against a voided sale.",
+        updatedProducts: [],
+      };
+    }
+
+    // Validate return quantities and enforce over-return cap when original sale items are present
+    const saleItemsForOrder = originalSale
+      ? unit.sale_items.filter((si) => si.sale_id === originalSale.id)
+      : [];
+
+    const batchReturnCounts: Record<string, number> = {};
+    for (const item of payload.items) {
+      const qty = Number(item.return_qty);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        return {
+          success: false,
+          code: "VALIDATION_ERROR",
+          error: `Return quantity for "${item.product_name || "item"}" must be greater than zero.`,
+          updatedProducts: [],
+        };
+      }
+
+      if (originalSale && saleItemsForOrder.length > 0) {
+        const key = item.product_id ? `id:${item.product_id}` : `name:${String(item.product_name || "").trim().toLowerCase()}`;
+        batchReturnCounts[key] = (batchReturnCounts[key] || 0) + qty;
+
+        const soldQtyFromItems = saleItemsForOrder
+          .filter((si) =>
+            item.product_id
+              ? si.product_id === item.product_id
+              : String(si.product_name || "").trim().toLowerCase() === String(item.product_name || "").trim().toLowerCase()
+          )
+          .reduce(
+            (sum, si) => sum + Math.max(Number(si.quantity) || 0, Number((si as any).deductionUnits) || 0),
+            0
+          );
+
+        const soldBaseUnitsFromMovements = item.product_id
+          ? unit.stock_movements
+              .filter(
+                (m) =>
+                  m.reference_id === originalSale.id &&
+                  m.reference_type === "pos_sale" &&
+                  m.type === "out" &&
+                  m.product_id === item.product_id
+              )
+              .reduce((sum, m) => sum + Math.abs(Number(m.quantity) || 0), 0)
+          : 0;
+
+        const soldQty = Math.max(soldQtyFromItems, soldBaseUnitsFromMovements);
+
+        const priorReturnedQty = unit.returns
+          .filter((r) => r.sale_id === originalSale.id)
+          .flatMap((r) => r.items || [])
+          .filter((ri) =>
+            item.product_id
+              ? ri.product_id === item.product_id
+              : String(ri.product_name || "").trim().toLowerCase() === String(item.product_name || "").trim().toLowerCase()
+          )
+          .reduce((sum, ri) => sum + (Number(ri.return_qty) || 0), 0);
+
+        if (priorReturnedQty + batchReturnCounts[key] > soldQty + 1e-9) {
+          return {
+            success: false,
+            code: "OVER_RETURN_REJECTED",
+            error: `Cannot return ${batchReturnCounts[key]} of "${item.product_name}": sold ${soldQty}, already returned ${priorReturnedQty}.`,
+            updatedProducts: [],
+          };
+        }
+      }
+    }
 
     const savedReturn: SyncedReturn = {
       id: returnId,

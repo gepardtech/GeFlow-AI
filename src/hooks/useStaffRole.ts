@@ -2,6 +2,13 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { getEmployeeBusinesses } from "@/lib/teamInviteService";
+import {
+  getAnyStoredSupabaseUser,
+  getOfflineAuthSnapshot,
+  isBrowserOnline,
+  resolveEffectiveUserId,
+  wasExplicitSignOut,
+} from "@/lib/offlineAuth";
 
 export type StaffRole = "owner" | "admin" | "manager" | "cashier" | "inventory";
 
@@ -111,11 +118,14 @@ export const useStaffRole = (): StaffRoleState => {
 
   const fetchRole = useCallback(async () => {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      if (wasExplicitSignOut()) {
+        setRole("owner");
+        setLoading(false);
+        return;
+      }
 
-      if (!user) {
+      const effectiveUid = await resolveEffectiveUserId();
+      if (!effectiveUid) {
         setRole("owner");
         setLoading(false);
         return;
@@ -131,6 +141,55 @@ export const useStaffRole = (): StaffRoleState => {
 
       const activeBizId = localStorage.getItem("geflow.activeBusinessId");
       let currentMode = localStorage.getItem("geflow.workspaceMode") || "business";
+
+      if (!isBrowserOnline()) {
+        if (currentMode === "employee") {
+          let resolved: StaffRole = "cashier";
+          try {
+            const rawStored =
+              localStorage.getItem("geflow_cached_staff_businesses") ||
+              localStorage.getItem("geflow_staff_businesses");
+            if (rawStored) {
+              const parsed = JSON.parse(rawStored);
+              const bizMatch = activeBizId ? parsed.find((b: any) => b.id === activeBizId) : parsed[0];
+              if (bizMatch?.staff_role) {
+                const r = String(bizMatch.staff_role).toLowerCase().trim();
+                if (r === "manager" || r === "admin") resolved = "manager";
+                else if (r === "inventory" || r === "clerk" || r.includes("inventory")) resolved = "inventory";
+                else if (r === "cashier" || r.startsWith("cash")) resolved = "cashier";
+              }
+            }
+          } catch {
+            /* ignore */
+          }
+          const empCached = (
+            localStorage.getItem("geflow_employee_role") ||
+            localStorage.getItem("geflow_cached_staff_role") ||
+            resolved
+          )
+            .toLowerCase()
+            .trim();
+          if (empCached === "manager") resolved = "manager";
+          else if (empCached === "inventory") resolved = "inventory";
+          else if (empCached === "cashier") resolved = "cashier";
+
+          setRole(resolved);
+          setIsActive(true);
+          setLoading(false);
+          return;
+        }
+        setRole("owner");
+        setIsActive(true);
+        setLoading(false);
+        return;
+      }
+
+      const storedUser = getAnyStoredSupabaseUser();
+      const snap = getOfflineAuthSnapshot(effectiveUid);
+      const user = {
+        id: effectiveUid,
+        email: storedUser?.email || snap?.email || undefined,
+      };
 
       // Check support_team_members and owned businesses
       const [teamMembersRes, ownedRes] = await Promise.all([
@@ -236,7 +295,9 @@ export const useStaffRole = (): StaffRoleState => {
         // 3. Fallback to localStorage cached staff business or role
         if (!foundRole) {
           try {
-            const rawStored = localStorage.getItem("geflow_staff_businesses");
+            const rawStored =
+              localStorage.getItem("geflow_cached_staff_businesses") ||
+              localStorage.getItem("geflow_staff_businesses");
             if (rawStored) {
               const parsed = JSON.parse(rawStored);
               const bizMatch = activeBizId ? parsed.find((b: any) => b.id === activeBizId) : parsed[0];
@@ -284,6 +345,7 @@ export const useStaffRole = (): StaffRoleState => {
     const onModeChange = () => fetchRole();
     window.addEventListener("geflow:mode-changed", onModeChange);
     window.addEventListener("geflow:business-changed", onModeChange);
+    window.addEventListener("online", onModeChange);
 
     const channelId = `staff_role_rt_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
     let channel: any = null;
@@ -304,6 +366,7 @@ export const useStaffRole = (): StaffRoleState => {
     return () => {
       window.removeEventListener("geflow:mode-changed", onModeChange);
       window.removeEventListener("geflow:business-changed", onModeChange);
+      window.removeEventListener("online", onModeChange);
       if (channel) {
         try {
           supabase.removeChannel(channel);

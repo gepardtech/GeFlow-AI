@@ -2,6 +2,19 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { CategorySettings } from "@/lib/settingsHierarchy";
 import { getEmployeeBusinesses } from "@/lib/teamInviteService";
+import {
+  getAnyStoredSupabaseUser,
+  getCachedBusinessCategory,
+  getCachedBusinessesForUser,
+  getOfflineAuthSnapshot,
+  isBrowserOnline,
+  isOfflineSessionActive,
+  resolveEffectiveUserId,
+  saveCachedBusinessCategory,
+  saveCachedBusinessesForUser,
+  saveOfflineAuthSnapshot,
+  wasExplicitSignOut,
+} from "@/lib/offlineAuth";
 
 export interface BusinessRow {
   id: string;
@@ -37,8 +50,19 @@ const getCachedBusinesses = (key: string): BusinessRow[] => {
   return [];
 };
 
-const initialOwned = getCachedBusinesses(LS_OWNED_KEY);
-const initialStaff = getCachedBusinesses(LS_STAFF_KEY);
+const initialStoredUser = typeof window !== "undefined" ? getAnyStoredSupabaseUser() : null;
+const initialUserScoped = initialStoredUser?.id
+  ? getCachedBusinessesForUser(initialStoredUser.id)
+  : { owned: [], staff: [] };
+const initialOwned =
+  initialUserScoped.owned.length > 0 ? initialUserScoped.owned : getCachedBusinesses(LS_OWNED_KEY);
+const initialStaff =
+  initialUserScoped.staff.length > 0 ? initialUserScoped.staff : getCachedBusinesses(LS_STAFF_KEY);
+const initialActiveId =
+  (typeof window !== "undefined" ? localStorage.getItem(LS_KEY) : null) ||
+  (initialOwned[0]?.id ?? null) ||
+  (initialStaff[0]?.id ?? null);
+const initialCatMeta = initialActiveId ? getCachedBusinessCategory(initialActiveId) : null;
 const hasInitialCached = initialOwned.length > 0 || initialStaff.length > 0;
 
 interface GlobalBusinessStore {
@@ -59,16 +83,16 @@ interface GlobalBusinessStore {
 const store: GlobalBusinessStore = {
   owned: initialOwned,
   staff: initialStaff,
-  mode: (localStorage.getItem(LS_MODE_KEY) as "business" | "employee") || "business",
-  activeId: localStorage.getItem(LS_KEY) || (initialOwned[0]?.id ?? null),
-  industryType: null,
-  categoryName: null,
-  categorySettings: null,
-  enabledModules: null,
-  enabledFeatures: null,
+  mode: ((typeof window !== "undefined" ? localStorage.getItem(LS_MODE_KEY) : null) as "business" | "employee") || "business",
+  activeId: initialActiveId,
+  industryType: initialCatMeta?.industryType ?? null,
+  categoryName: initialCatMeta?.categoryName ?? null,
+  categorySettings: initialCatMeta?.categorySettings ?? null,
+  enabledModules: initialCatMeta?.enabledModules ?? null,
+  enabledFeatures: initialCatMeta?.enabledFeatures ?? null,
   loading: !hasInitialCached,
   hasLoaded: hasInitialCached,
-  currentUserId: null,
+  currentUserId: initialStoredUser?.id ?? null,
 };
 
 const listeners = new Set<() => void>();
@@ -103,27 +127,41 @@ async function fetchBusinessData(force = false): Promise<void> {
   const prevSnapshot = `${store.activeId}|${store.mode}|${store.loading}|${store.owned.length}|${store.staff.length}|${store.industryType}|${store.categoryName}`;
   fetchPromise = (async () => {
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      let user = session?.user;
+      let user: any = null;
+      let token: string | null = null;
+      if (typeof supabase?.auth?.getSession === "function") {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        user = session?.user;
+        token = session?.access_token || null;
+      }
 
-      if (!user) {
+      if (!user && typeof supabase?.auth?.getUser === "function") {
         const { data: userData } = await supabase.auth.getUser();
         user = userData?.user;
       }
 
       if (!user) {
-        // Only clear store if we were never logged in
-        if (!store.currentUserId) {
-          store.owned = [];
-          store.staff = [];
-          store.activeId = null;
-          store.loading = false;
-          store.hasLoaded = true;
-          notifyListeners();
+        const effectiveUid = await resolveEffectiveUserId();
+        if (effectiveUid && !wasExplicitSignOut()) {
+          const snap = getOfflineAuthSnapshot(effectiveUid);
+          user = {
+            id: effectiveUid,
+            email: snap?.email || getAnyStoredSupabaseUser()?.email || undefined,
+          };
+        } else {
+          // Only clear store if explicitly signed out or never logged in
+          if (!store.currentUserId || wasExplicitSignOut()) {
+            store.owned = [];
+            store.staff = [];
+            store.activeId = null;
+            store.loading = false;
+            store.hasLoaded = true;
+            notifyListeners();
+          }
+          return;
         }
-        return;
       }
 
       // Strict per-user isolation: if user changed or store had unverified businesses, purge immediately
@@ -136,6 +174,42 @@ async function fetchBusinessData(force = false): Promise<void> {
       }
 
       store.currentUserId = user.id;
+
+      // Offline short-circuit: restore from per-user cached stores + cached category metadata
+      if (!isBrowserOnline()) {
+        const userCached = getCachedBusinessesForUser(user.id);
+        let offlineOwned = userCached.owned.length > 0 ? userCached.owned : store.owned.filter((b) => b.owner_user_id === user.id);
+        let offlineStaff = userCached.staff.length > 0 ? userCached.staff : store.staff;
+        if (offlineOwned.length === 0) {
+          offlineOwned = getCachedBusinesses(LS_OWNED_KEY).filter((b) => b.owner_user_id === user.id);
+        }
+        if (offlineStaff.length === 0) {
+          offlineStaff = getCachedBusinesses(LS_STAFF_KEY);
+        }
+        offlineStaff = offlineStaff.filter((sb) => !offlineOwned.some((ob) => ob.id === sb.id));
+
+        store.owned = offlineOwned;
+        store.staff = offlineStaff;
+        const offlineMode = (localStorage.getItem(LS_MODE_KEY) as "business" | "employee") || store.mode || "business";
+        store.mode = offlineMode;
+        const activePool = offlineMode === "employee" ? offlineStaff : offlineOwned;
+        const savedId = localStorage.getItem(LS_KEY);
+        const chosen = activePool.find((r) => r.id === savedId)?.id || activePool[0]?.id || null;
+        store.activeId = chosen;
+        if (chosen) {
+          const catMeta = getCachedBusinessCategory(chosen);
+          if (catMeta) {
+            store.industryType = catMeta.industryType;
+            store.categoryName = catMeta.categoryName;
+            store.categorySettings = catMeta.categorySettings;
+            store.enabledModules = catMeta.enabledModules;
+            store.enabledFeatures = catMeta.enabledFeatures;
+          }
+        }
+        store.loading = false;
+        store.hasLoaded = true;
+        return;
+      }
 
       // 1. Fetch businesses owned by current user
       let ownedData: any[] | null = null;
@@ -156,8 +230,10 @@ async function fetchBusinessData(force = false): Promise<void> {
 
       if (ownedErr || !ownedData || ownedData.length === 0) {
         try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          const token = sessionData?.session?.access_token;
+          if (!token && typeof supabase?.auth?.getSession === "function") {
+            const { data: sessionData } = await supabase.auth.getSession();
+            token = sessionData?.session?.access_token || null;
+          }
           const apiRes = await fetch("/api/user/businesses", {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
           });
@@ -380,6 +456,7 @@ async function fetchBusinessData(force = false): Promise<void> {
       // If user has no owned businesses, keep ownedRows empty so user is guided to business setup
       store.owned = ownedRows;
       store.staff = staffRows;
+      saveCachedBusinessesForUser(user.id, ownedRows, staffRows);
       try {
         localStorage.setItem(LS_OWNED_KEY, JSON.stringify(ownedRows));
         localStorage.setItem(LS_STAFF_KEY, JSON.stringify(staffRows));
@@ -474,6 +551,17 @@ async function fetchBusinessData(force = false): Promise<void> {
           : null;
         store.enabledModules = (cat?.enabled_modules as string[]) ?? null;
         store.enabledFeatures = (cat?.enabled_features as string[]) ?? null;
+
+        if (chosen && cat) {
+          saveCachedBusinessCategory(chosen, {
+            categoryId: activeRow.category_id,
+            industryType: store.industryType,
+            categoryName: store.categoryName,
+            categorySettings: store.categorySettings,
+            enabledModules: store.enabledModules,
+            enabledFeatures: store.enabledFeatures,
+          });
+        }
       } else {
         store.industryType = null;
         store.categoryName = null;
@@ -481,6 +569,12 @@ async function fetchBusinessData(force = false): Promise<void> {
         store.enabledModules = null;
         store.enabledFeatures = null;
       }
+
+      saveOfflineAuthSnapshot({
+        userId: user.id,
+        email: user.email,
+        activeMode: currentMode,
+      });
 
       store.loading = false;
       store.hasLoaded = true;
@@ -525,10 +619,13 @@ function ensureRealtime() {
     console.warn("Notice subscribing to active business realtime sync:", err);
   }
 
-  supabase.auth.onAuthStateChange((event, session) => {
+  supabase.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
       fetchBusinessData();
     } else if (event === "SIGNED_OUT") {
+      if (!wasExplicitSignOut() && (!isBrowserOnline() || isOfflineSessionActive())) {
+        return;
+      }
       store.owned = [];
       store.staff = [];
       store.activeId = null;
@@ -560,6 +657,7 @@ function ensureRealtime() {
   window.addEventListener("geflow:invitation-sent", handleCustomSync);
   window.addEventListener("geflow:invitation-resent", handleCustomSync);
   window.addEventListener("panel:refresh", handleCustomSync);
+  window.addEventListener("online", handleCustomSync);
 }
 
 export const useActiveBusiness = () => {

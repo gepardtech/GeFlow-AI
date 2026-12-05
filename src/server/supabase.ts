@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { passwordSecurityService } from "./auth/passwordSecurityService";
 
 const PROJECT_URL = "https://gvkvljxhufsrgyfsqrkc.supabase.co";
 
@@ -28,8 +29,18 @@ export async function verifyUserToken(token: string) {
   if (!cleanToken) return null;
 
   try {
+    await passwordSecurityService.ensureHydrated();
     const { data, error } = await serverSupabase.auth.getUser(cleanToken);
-    if (!error && data?.user) return data.user;
+    if (!error && data?.user) {
+      const bannedUntil = (data.user as any)?.banned_until;
+      if (bannedUntil && new Date(bannedUntil).getTime() > Date.now()) {
+        return null;
+      }
+      if (passwordSecurityService.isTokenRevoked(data.user.id, cleanToken)) {
+        return null;
+      }
+      return data.user;
+    }
   } catch (_e) {
     // Reject unverifiable or offline forged tokens
   }

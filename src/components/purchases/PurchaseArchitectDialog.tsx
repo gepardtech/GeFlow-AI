@@ -625,17 +625,17 @@ const PurchaseArchitectDialog = ({
   return (
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl p-0 overflow-hidden rounded-3xl border-border max-h-[92vh] flex flex-col bg-card">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-5xl p-0 gap-0 overflow-hidden rounded-2xl sm:rounded-3xl border-border max-h-[92dvh] flex flex-col bg-card min-w-0">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 p-5 sm:p-6 border-b border-border bg-muted/20">
-          <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-2xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
-              <Truck className="h-6 w-6" />
+        <div className="flex flex-wrap items-start justify-between gap-3 p-4 sm:p-6 pr-10 border-b border-border bg-muted/20 shrink-0">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div className="h-10 w-10 sm:h-11 sm:w-11 rounded-2xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+              <Truck className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-extrabold leading-tight text-foreground">Purchase Architect &amp; Stock-In</h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-500 border border-sky-500/20 uppercase">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg sm:text-xl font-extrabold leading-tight text-foreground">Purchase Architect &amp; Stock-In</h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-500 border border-sky-500/20 uppercase shrink-0">
                   UOM Pack Multipliers
                 </span>
               </div>
@@ -644,14 +644,14 @@ const PurchaseArchitectDialog = ({
               </p>
             </div>
           </div>
-          <div className="text-right">
+          <div className="sm:text-right shrink-0">
             <p className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase">Grand Total</p>
-            <p className="text-2xl font-extrabold text-sky-500">{fmt(grandTotal)}</p>
+            <p className="text-xl sm:text-2xl font-extrabold text-sky-500">{fmt(grandTotal)}</p>
           </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Transaction details */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="flex flex-col gap-1.5">
@@ -874,16 +874,16 @@ const PurchaseArchitectDialog = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6 border-t border-border bg-muted/20">
-          <div className="flex items-center gap-3">
-            <span className="px-3 py-1.5 rounded-lg border border-border text-[11px] font-bold bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5 border-t border-border bg-muted/20 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1 rounded-lg border border-border text-[11px] font-bold bg-card">
               LINES: {lines.length}
             </span>
-            <span className="px-3 py-1.5 rounded-lg border border-border text-[11px] font-bold bg-card text-sky-500">
+            <span className="px-2.5 py-1 rounded-lg border border-border text-[11px] font-bold bg-card text-sky-500">
               TOTAL STOCK UNITS ADDED: {totalItems}
             </span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
             <button
               type="button"
               onClick={() => onOpenChange(false)}
@@ -895,10 +895,10 @@ const PurchaseArchitectDialog = ({
               type="button"
               onClick={commit}
               disabled={saving}
-              className="h-12 px-6 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold inline-flex items-center gap-2 disabled:opacity-50 transition shadow-md"
+              className="h-11 sm:h-12 px-4 sm:px-6 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-2 disabled:opacity-50 transition shadow-md flex-1 sm:flex-initial justify-center"
             >
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Commit Purchase &amp; Update Stock <ArrowRight className="h-4 w-4" />
+              {saving ? <Loader2 className="h-4 w-4 animate-spin shrink-0" /> : null}
+              <span className="truncate">Commit Purchase &amp; Update Stock</span> <ArrowRight className="h-4 w-4 shrink-0" />
             </button>
           </div>
         </div>
@@ -907,7 +907,7 @@ const PurchaseArchitectDialog = ({
 
     {/* Quick Product Creation Dialog */}
     <Dialog open={quickNewProductOpen} onOpenChange={setQuickNewProductOpen}>
-      <DialogContent className="max-w-md bg-card border border-border rounded-2xl p-6 shadow-2xl">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] overflow-y-auto bg-card border border-border rounded-2xl p-4 sm:p-6 shadow-2xl min-w-0">
         <DialogHeader>
           <DialogTitle className="text-lg font-black text-foreground flex items-center gap-2">
             <Plus className="w-5 h-5 text-sky-500" />

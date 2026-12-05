@@ -460,10 +460,28 @@ export default function AdminProfile() {
 
   // Password Update
   const handleUpdatePassword = async () => {
+    if (!currentPassword) {
+      toast({
+        title: "Current password required",
+        description: "Please enter your current password to verify your identity.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (newPassword.length < 8) {
       toast({
         title: "Password too short",
         description: "New password must be at least 8 characters long.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (newPassword === currentPassword) {
+      toast({
+        title: "Same password rejected",
+        description: "New password must differ from your current password.",
         variant: "destructive",
       });
       return;
@@ -480,11 +498,34 @@ export default function AdminProfile() {
 
     setPasswordUpdating(true);
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
+      const { data: sessData } = await supabase.auth.getSession();
+      const accessToken = sessData?.session?.access_token;
+      if (!accessToken) {
+        throw new Error("Session expired. Please sign in again.");
+      }
 
-      if (error) throw error;
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Failed to update password.");
+      }
+
+      if (json?.session?.access_token && json?.session?.refresh_token) {
+        await supabase.auth.setSession({
+          access_token: json.session.access_token,
+          refresh_token: json.session.refresh_token,
+        });
+      }
 
       setIsPasswordModalOpen(false);
       setCurrentPassword("");
@@ -493,13 +534,13 @@ export default function AdminProfile() {
 
       addActivityLog(
         "Changed password",
-        "Administrative master credentials updated successfully.",
+        "Administrative master credentials updated and prior sessions revoked.",
         "password"
       );
 
       toast({
         title: "Password updated",
-        description: "Your account password has been changed successfully.",
+        description: "Your password has been changed and all prior sessions revoked.",
       });
     } catch (err: any) {
       toast({
@@ -1761,7 +1802,7 @@ export default function AdminProfile() {
             <Button
               size="sm"
               onClick={handleUpdatePassword}
-              disabled={passwordUpdating || !newPassword || newPassword !== confirmPassword}
+              disabled={passwordUpdating || !currentPassword || newPassword.length < 8 || newPassword !== confirmPassword}
               className="rounded-xl text-xs font-semibold gap-2 shadow-sm"
             >
               {passwordUpdating && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}

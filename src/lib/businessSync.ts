@@ -343,6 +343,7 @@ export async function recordSyncedSale(
     cashierName?: string;
     userId?: string;
     isStaff?: boolean;
+    idempotencyKey?: string;
   }
 ) {
   // 1. Post to Central Sync Engine
@@ -358,61 +359,82 @@ export async function recordSyncedSale(
         items: payload.items,
         cashierName: payload.cashierName,
         userId: payload.userId,
+        idempotencyKey: payload.idempotencyKey,
       }),
     });
-    if (res.ok) {
-      syncResult = await res.json();
+    const parsedJson = await res.json().catch(() => null);
+    if (res.ok && parsedJson) {
+      syncResult = parsedJson;
+    } else if (!res.ok) {
+      const isAuthoritativeRejection =
+        res.status === 400 || res.status === 401 || res.status === 403 || res.status === 409 || res.status === 422;
+      if (isAuthoritativeRejection) {
+        return {
+          success: false,
+          rejected: true,
+          status: res.status,
+          code: parsedJson?.code || (res.status === 409 ? "INSUFFICIENT_STOCK" : "CHECKOUT_REJECTED"),
+          error: parsedJson?.error || "Transaction rejected by server validation.",
+        };
+      }
+      return {
+        success: false,
+        status: res.status,
+        error: parsedJson?.error || "Temporary server error while saving sale.",
+      };
     }
   } catch (err) {
     console.warn("Error posting sale to sync server:", err);
   }
 
-  // 2. Always record in Supabase database
-  try {
-    const isUuid = (str?: string | null): boolean =>
-      Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
+  // 2. Always record in Supabase database (unless duplicate idempotent replay already recorded it)
+  if (!syncResult?.duplicate) {
+    try {
+      const isUuid = (str?: string | null): boolean =>
+        Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
 
-    const saleRow: any = {
-      business_id: businessId,
-      owner_user_id: payload.userId,
-      total: Number(payload.sale.total) || 0,
-      profit: Number(payload.sale.profit) || 0,
-      status: payload.sale.status || "completed",
-      processed_by: payload.cashierName || "Cashier",
-    };
-
-    if (isUuid(payload.sale.id)) {
-      saleRow.id = payload.sale.id;
-    } else if (isUuid(syncResult?.sale?.id)) {
-      saleRow.id = syncResult.sale.id;
-    }
-
-    const { data: insertedSale, error: saleInsertError } = await supabase
-      .from("sales")
-      .insert(saleRow)
-      .select("id")
-      .maybeSingle();
-
-    if (saleInsertError) {
-      console.warn("Notice recording sale in Supabase:", saleInsertError.message);
-    }
-
-    const finalSaleId = insertedSale?.id || (isUuid(saleRow.id) ? saleRow.id : null);
-
-    if (finalSaleId && Array.isArray(payload.items) && payload.items.length > 0) {
-      const itemsRows = payload.items.map((i) => ({
-        sale_id: finalSaleId,
+      const saleRow: any = {
+        business_id: businessId,
         owner_user_id: payload.userId,
-        product_id: isUuid(i.product_id) ? i.product_id : null,
-        product_name: i.product_name,
-        quantity: Math.max(1, Math.round(Number(i.quantity) || 1)),
-        unit_price: Number(i.unit_price) || 0,
-        unit_cost: Number(i.unit_cost) || 0,
-      }));
-      await supabase.from("sale_items").insert(itemsRows);
+        total: Number(payload.sale.total) || 0,
+        profit: Number(payload.sale.profit) || 0,
+        status: payload.sale.status || "completed",
+        processed_by: payload.cashierName || "Cashier",
+      };
+
+      if (isUuid(payload.sale.id)) {
+        saleRow.id = payload.sale.id;
+      } else if (isUuid(syncResult?.sale?.id)) {
+        saleRow.id = syncResult.sale.id;
+      }
+
+      const { data: insertedSale, error: saleInsertError } = await supabase
+        .from("sales")
+        .insert(saleRow)
+        .select("id")
+        .maybeSingle();
+
+      if (saleInsertError) {
+        console.warn("Notice recording sale in Supabase:", saleInsertError.message);
+      }
+
+      const finalSaleId = insertedSale?.id || (isUuid(saleRow.id) ? saleRow.id : null);
+
+      if (finalSaleId && Array.isArray(payload.items) && payload.items.length > 0) {
+        const itemsRows = payload.items.map((i) => ({
+          sale_id: finalSaleId,
+          owner_user_id: payload.userId,
+          product_id: isUuid(i.product_id) ? i.product_id : null,
+          product_name: i.product_name,
+          quantity: Math.max(1, Math.round(Number(i.quantity) || 1)),
+          unit_price: Number(i.unit_price) || 0,
+          unit_cost: Number(i.unit_cost) || 0,
+        }));
+        await supabase.from("sale_items").insert(itemsRows);
+      }
+    } catch (supErr) {
+      console.warn("Notice recording sale in Supabase:", supErr);
     }
-  } catch (supErr) {
-    console.warn("Notice recording sale in Supabase:", supErr);
   }
 
   // 3. Dispatch window events for instant UI reactivity

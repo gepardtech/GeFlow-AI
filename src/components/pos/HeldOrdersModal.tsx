@@ -56,14 +56,14 @@ export const HeldOrdersModal: React.FC<Props> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl p-0 overflow-hidden border border-border shadow-2xl">
-        <DialogHeader className="p-4 sm:p-5 border-b border-border bg-card">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-2xl max-h-[92dvh] p-0 gap-0 overflow-hidden flex flex-col min-w-0 border border-border shadow-2xl">
+        <DialogHeader className="p-4 sm:p-5 pr-10 border-b border-border bg-card shrink-0">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-9 w-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold shrink-0">
                 <Clock className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <DialogTitle className="text-base font-extrabold text-foreground">
                   Held Orders Queue
                 </DialogTitle>
@@ -75,7 +75,7 @@ export const HeldOrdersModal: React.FC<Props> = ({
           </div>
         </DialogHeader>
 
-        <div className="p-4 sm:p-5 max-h-[65vh] overflow-y-auto space-y-3">
+        <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto space-y-3">
           {orders.length === 0 ? (
             <div className="py-12 text-center text-muted-foreground space-y-2">
               <ShoppingBag className="h-10 w-10 mx-auto text-muted-foreground/40" />

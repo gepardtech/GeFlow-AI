@@ -49,7 +49,9 @@ GeFlow supports modular third-party and infrastructure integrations configured v
    - Optional server-side integration with Google Gemini (`@google/genai` via `GEMINI_API_KEY`) and OpenAI (`OPENAI_API_KEY`) for store analytics Q&A, multilingual support, and product catalog verification.
    - Includes offline/deterministic fallback analytics so store operations never depend on external AI uptime.
 5. **Thermal Printers & Barcode Hardware**
-   - Works out-of-the-box with standard USB/Bluetooth HID barcode scanners and 58mm/80mm thermal receipt printers through browser print stylesheets.
+   - Works out-of-the-box with standard USB/Bluetooth HID barcode scanners and 58mm/80mm thermal receipt printers through browser print stylesheets (`58mm`/`80mm` ESC/POS OS print drivers).
+   - **Verified Supported Receipt Printers**: Epson TM-T88V / TM-T88VI / TM-T20III, Star Micronics TSP143III / TSP654II, Xprinter XP-58IIH / XP-80C / XP-N160II, Munbyn ITPP047, Rongta RP80 / RP58.
+   - **Verified Supported Barcode Scanners (USB/Bluetooth HID keyboard-wedge)**: Zebra DS2208 / DS2278 / LS2208, Honeywell Voyager 1200g / 1450g / 1950g, Datalogic QuickScan QD2430, Tera HW0002 / D5100, Netum NT-1228BC.
 
 ---
 

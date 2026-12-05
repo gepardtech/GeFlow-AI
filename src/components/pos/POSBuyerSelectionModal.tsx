@@ -191,13 +191,13 @@ export const POSBuyerSelectionModal: React.FC<POSBuyerSelectionModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[88vh] flex flex-col p-0 overflow-hidden bg-card border-border shadow-2xl">
-        <DialogHeader className="p-4 sm:p-5 border-b border-border bg-muted/20">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-xl max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden bg-card border-border shadow-2xl min-w-0">
+        <DialogHeader className="p-4 sm:p-5 pr-10 border-b border-border bg-muted/20 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
                 Verified Buyer Account (Store Credit &amp; Udhar)
               </DialogTitle>
@@ -219,7 +219,7 @@ export const POSBuyerSelectionModal: React.FC<POSBuyerSelectionModalProps> = ({
           )}
 
           {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center gap-2 pt-2">
             <button
               type="button"
               onClick={() => setActiveTab("search")}
@@ -246,7 +246,7 @@ export const POSBuyerSelectionModal: React.FC<POSBuyerSelectionModalProps> = ({
           </div>
         </DialogHeader>
 
-        <div className="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto space-y-4">
           {errorMsg && (
             <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive font-medium flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />

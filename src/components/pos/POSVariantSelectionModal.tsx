@@ -125,10 +125,15 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
 
     // Default modifiers
     const initialMods: ProductModifierOption[] = [];
-    if (config.modifiers) {
+    if (Array.isArray(config.modifiers)) {
       config.modifiers.forEach((group) => {
-        group.options?.forEach((opt) => {
-          if (opt.is_default) {
+        const opts = Array.isArray(group?.options)
+          ? group.options
+          : typeof (group as any)?.price === "number"
+            ? [group as unknown as ProductModifierOption]
+            : [];
+        opts.forEach((opt) => {
+          if (opt?.is_default) {
             initialMods.push(opt);
           }
         });
@@ -337,26 +342,26 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg w-[95vw] p-0 overflow-hidden rounded-2xl bg-card border-border shadow-2xl">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] p-0 gap-0 overflow-hidden rounded-2xl bg-card border-border shadow-2xl flex flex-col min-w-0">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-border bg-muted/40">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <DialogTitle className="text-base font-extrabold text-foreground">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 pr-10 sm:pr-12 border-b border-border bg-muted/40 shrink-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <DialogTitle className="text-sm sm:text-base font-extrabold text-foreground truncate max-w-full">
                   {product.name}
                 </DialogTitle>
-                <Badge variant="outline" className="text-[10px] font-semibold uppercase bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30">
+                <Badge variant="outline" className="text-[10px] font-semibold uppercase bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30 shrink-0">
                   {config.product_type}
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
+              <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 leading-snug">
                 Configure variation, portion, add-ons, and pricing for POS
               </p>
             </div>
-            <div className="text-right">
-              <span className="text-xs text-muted-foreground block font-medium">Item Total</span>
-              <span className="text-lg font-black text-sky-600 dark:text-sky-400">
+            <div className="text-left sm:text-right shrink-0">
+              <span className="text-[11px] text-muted-foreground block font-medium">Item Total</span>
+              <span className="text-base sm:text-lg font-black text-sky-600 dark:text-sky-400">
                 {fmt(totalCalculated)}
               </span>
             </div>
@@ -364,7 +369,7 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="p-5 space-y-5 max-h-[68vh] overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-4 sm:space-y-5 flex-1 min-h-0 overflow-y-auto">
           {/* Created Varieties with Search Bar */}
           {config.variants && config.variants.length > 0 && (
             <div className="space-y-3 p-3.5 rounded-2xl bg-muted/30 border border-border">
@@ -576,25 +581,32 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
           )}
 
           {/* Add-ons / Modifiers (e.g. Pizza Toppings, Extra Cheese, Sauces) */}
-          {config.modifiers && config.modifiers.length > 0 && (
+          {Array.isArray(config.modifiers) && config.modifiers.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-border">
-              {config.modifiers.map((group) => (
+              {config.modifiers.map((group) => {
+                const optionsList: ProductModifierOption[] = Array.isArray(group?.options)
+                  ? group.options
+                  : typeof (group as any)?.price === "number"
+                    ? [group as unknown as ProductModifierOption]
+                    : [];
+                if (optionsList.length === 0) return null;
+                return (
                 <div key={group.id} className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-foreground flex items-center gap-1.5">
-                      <UtensilsCrossed className="w-3.5 h-3.5 text-sky-500" />
-                      {group.name}
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-bold text-foreground flex items-center gap-1.5 min-w-0">
+                      <UtensilsCrossed className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                      <span className="truncate">{group.name}</span>
                       {group.required && (
-                        <span className="text-[10px] text-destructive font-bold">*Required</span>
+                        <span className="text-[10px] text-destructive font-bold shrink-0">*Required</span>
                       )}
                     </span>
-                    <span className="text-muted-foreground text-[11px]">
+                    <span className="text-muted-foreground text-[11px] shrink-0">
                       {group.max_selections ? `Max ${group.max_selections}` : "Optional"}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    {group.options.map((opt) => {
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {optionsList.map((opt) => {
                       const isSelected = selectedModifiers.some((m) => m.id === opt.id);
                       return (
                         <button
@@ -625,17 +637,18 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
                     })}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
           {/* Variant Stock & SKU summary */}
-          <div className="p-3 rounded-xl bg-muted/40 border border-border flex items-center justify-between text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <PackageCheck className="w-4 h-4 text-emerald-500" />
-              <span>SKU: <strong className="text-foreground font-mono">{matchedVariant?.sku || product.internal_sku || "N/A"}</strong></span>
+          <div className="p-3 rounded-xl bg-muted/40 border border-border flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 min-w-0">
+              <PackageCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span className="truncate">SKU: <strong className="text-foreground font-mono">{matchedVariant?.sku || product.internal_sku || "N/A"}</strong></span>
             </div>
-            <div>
+            <div className="shrink-0">
               <span>Stock: </span>
               <strong className={`font-semibold ${
                 (matchedVariant?.stock_units ?? product.stock_units) > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"
@@ -647,8 +660,8 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-border bg-muted/30 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 bg-background border border-border rounded-xl p-1">
+        <div className="px-4 sm:px-5 py-3 border-t border-border bg-muted/30 shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          <div className="flex items-center justify-between sm:justify-start gap-1.5 bg-background border border-border rounded-xl p-1 self-start sm:self-auto">
             <Button
               type="button"
               variant="ghost"
@@ -673,13 +686,13 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
             </Button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => onOpenChange(false)}
-              className="rounded-xl text-xs h-9"
+              className="rounded-xl text-xs h-10 sm:h-9 flex-1 sm:flex-initial"
             >
               Cancel
             </Button>
@@ -687,10 +700,10 @@ export const POSVariantSelectionModal: React.FC<Props> = ({
               type="button"
               size="sm"
               onClick={handleConfirm}
-              className="rounded-xl text-xs font-bold h-9 bg-sky-500 hover:bg-sky-600 text-white gap-1.5 shadow-md shadow-sky-500/20"
+              className="rounded-xl text-xs font-bold h-10 sm:h-9 bg-sky-500 hover:bg-sky-600 text-white gap-1.5 shadow-md shadow-sky-500/20 flex-[2] sm:flex-initial"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Add to Cart ({fmt(totalCalculated)})
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Add to Cart ({fmt(totalCalculated)})</span>
             </Button>
           </div>
         </div>

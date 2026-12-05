@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { AlertCircle, RefreshCw, Home, ArrowLeft } from "lucide-react";
+import { reportClientError } from "@/lib/errorMonitoring";
 
 interface Props {
   children: ReactNode;
@@ -25,6 +26,12 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error captured by ErrorBoundary:", error, errorInfo);
+    reportClientError({
+      component: "React.ErrorBoundary",
+      message: error?.message || "React render error",
+      stack: error?.stack || errorInfo?.componentStack || undefined,
+      severity: "CRITICAL",
+    });
     this.setState({ errorInfo });
   }
 

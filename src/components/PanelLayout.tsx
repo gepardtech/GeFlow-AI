@@ -34,6 +34,11 @@ import MobileMainMenuDrawer from "@/components/navigation/MobileMainMenuDrawer";
 import QuickAddSheet from "@/components/navigation/QuickAddSheet";
 import MobileScannerModal from "@/components/navigation/MobileScannerModal";
 import MobileSearchDialog from "@/components/navigation/MobileSearchDialog";
+import {
+  clearOfflineAuthSnapshot,
+  isBrowserOnline,
+  resolveEffectiveUserId,
+} from "@/lib/offlineAuth";
 
 export interface NavChild { label: string; to: string; }
 export interface NavItem { label: string; to: string; icon: LucideIcon; children?: NavChild[]; }
@@ -114,6 +119,7 @@ const routeModuleMap: Record<string, () => Promise<any>> = {
 };
 
 const prefetchRoute = (path: string) => {
+  if (!isBrowserOnline()) return;
   try {
     const loader = routeModuleMap[path];
     if (loader) {
@@ -124,9 +130,10 @@ const prefetchRoute = (path: string) => {
   }
 };
 
-// Preload primary user routes during browser idle time
+// Preload primary user routes during browser idle time when online
 if (typeof window !== "undefined") {
   const preloadCommonUserRoutes = () => {
+    if (!isBrowserOnline()) return;
     routeModuleMap["/dashboard/pos"]?.().catch(() => {});
     routeModuleMap["/dashboard/inventory"]?.().catch(() => {});
     routeModuleMap["/dashboard/customer-credits"]?.().catch(() => {});
@@ -455,7 +462,8 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
   const profilePath = isPathAdmin ? "/admin/profile" : "/dashboard/profile";
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    clearOfflineAuthSnapshot();
+    await supabase.auth.signOut().catch(() => {});
     navigate("/login");
   };
 
@@ -489,13 +497,25 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
         }))
       );
     } else {
-      const { data } = await supabase.auth.getUser();
-      const user = data.user;
+      const effectiveUid = await resolveEffectiveUserId();
+      if (!effectiveUid) return;
+
+      let user: any = {
+        id: effectiveUid,
+        email: typeof window !== "undefined" ? localStorage.getItem("geflow.user_email") || "" : "",
+        created_at: new Date().toISOString(),
+      };
+      if (isBrowserOnline() && typeof supabase?.auth?.getUser === "function") {
+        const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+        if (data?.user) user = data.user;
+      }
+
       if (user) {
         const currentBizId = activeBusiness?.id || activeId || "";
-        const alertSettings = currentBizId
-          ? await syncStockAlertSettingsFromServer(currentBizId).catch(() => getResolvedStockAlertSettings(currentBizId))
-          : getResolvedStockAlertSettings(null);
+        const alertSettings =
+          currentBizId && isBrowserOnline()
+            ? await syncStockAlertSettingsFromServer(currentBizId).catch(() => getResolvedStockAlertSettings(currentBizId))
+            : getResolvedStockAlertSettings(currentBizId || null);
         const allowStockBell = alertSettings.inAppAlerts !== false;
         const localStockNotifs: Notification[] =
           allowStockBell && currentBizId
@@ -512,6 +532,12 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                 link: a.link || "/dashboard/out-of-stock",
               }))
             : [];
+
+        if (!isBrowserOnline()) {
+          localStockNotifs.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+          setNotifications(localStockNotifs);
+          return;
+        }
 
         try {
           const { data: sessData } = await supabase.auth.getSession();
@@ -790,6 +816,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
   const [allBizCategories, setAllBizCategories] = useState<{ id: string; name: string; industry_type: string }[]>([]);
 
   useEffect(() => {
+    if (!isBrowserOnline()) return;
     fetch("/api/admin/business-categories")
       .then((r) => r.json())
       .then((d) => {

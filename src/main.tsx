@@ -1,7 +1,20 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { installAuthenticatedApiFetch } from "./lib/authFetch";
+import { reportClientError } from "./lib/errorMonitoring";
 import "./index.css";
+
+if (typeof window !== "undefined") {
+  installAuthenticatedApiFetch();
+  if (
+    typeof navigator !== "undefined" &&
+    "serviceWorker" in navigator &&
+    (import.meta as any).env?.MODE !== "test"
+  ) {
+    navigator.serviceWorker.register("/pos-sw.js", { scope: "/" }).catch(() => {});
+  }
+}
 
 // Polyfill/guard against uncaught network rejections
 if (typeof window !== "undefined") {
@@ -19,7 +32,14 @@ if (typeof window !== "undefined") {
         event.preventDefault();
         event.stopPropagation();
         console.warn("Handled network error safely:", msg);
+        return;
       }
+      reportClientError({
+        component: "window.error",
+        message: event.message || String(event.error?.message || "Unhandled window error"),
+        stack: event.error?.stack,
+        severity: "ERROR",
+      });
     },
     true
   );
@@ -39,7 +59,14 @@ if (typeof window !== "undefined") {
         event.preventDefault();
         event.stopPropagation();
         console.warn("Handled network rejection safely:", msg);
+        return;
       }
+      reportClientError({
+        component: "window.unhandledrejection",
+        message: reason?.message || String(reason || "Unhandled promise rejection"),
+        stack: reason?.stack,
+        severity: "ERROR",
+      });
     },
     true
   );

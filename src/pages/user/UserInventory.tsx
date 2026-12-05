@@ -38,6 +38,14 @@ import { BusinessCategorySetupWizard } from "@/components/inventory/BusinessCate
 import { useMoney } from "@/lib/currency";
 import { parseProductUOM, computeProductStock } from "@/lib/uomRegistry";
 import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
+import { getAnyStoredSupabaseUser, getOfflineAuthSnapshot, isBrowserOnline, resolveEffectiveUserId } from "@/lib/offlineAuth";
+import { getOfflineCatalogSnapshot, listOfflineTransactionsByScope } from "@/lib/offlinePosDb";
+import { isNetworkUnreachableError } from "@/lib/offlineSyncEngine";
+import {
+  getOfflineWorkspaceSnapshot,
+  overlayPendingStockOnProducts,
+  saveOfflineWorkspaceSnapshot,
+} from "@/lib/offlineDataOverlay";
 
 export type InventoryViewState =
   | "loading"
@@ -98,6 +106,8 @@ const UserInventory = () => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [invPage, setInvPage] = useState(1);
+  const [invPageSize, setInvPageSize] = useState(40);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
@@ -133,17 +143,21 @@ const UserInventory = () => {
   const activeId = active?.id;
   const ownerUserId = active?.owner_user_id;
   const effectiveUserId = userId || ownerUserId || "default_user";
+  const userIdRef = useRef<string>(effectiveUserId);
+  userIdRef.current = effectiveUserId;
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data?.user?.id) {
-        setUserId(data.user.id);
-      } else if (ownerUserId) {
-        setUserId(ownerUserId);
-      }
-    }).catch(() => {
-      if (ownerUserId) setUserId(ownerUserId);
-    });
+    resolveEffectiveUserId()
+      .then((uid) => {
+        if (uid) {
+          setUserId(uid);
+        } else if (ownerUserId) {
+          setUserId(ownerUserId);
+        }
+      })
+      .catch(() => {
+        if (ownerUserId) setUserId(ownerUserId);
+      });
   }, [ownerUserId]);
 
   const load = useCallback(async (isSilent = false) => {
@@ -166,6 +180,60 @@ const UserInventory = () => {
     }
 
     try {
+      const uid =
+        userIdRef.current ||
+        getOfflineAuthSnapshot()?.userId ||
+        getAnyStoredSupabaseUser()?.id ||
+        "";
+
+      const restoreOfflineInventory = async (): Promise<boolean> => {
+        const catSnap = uid ? await getOfflineCatalogSnapshot(uid, targetBusinessId) : null;
+        if (catSnap && Array.isArray(catSnap.products) && catSnap.products.length > 0) {
+          const cachedClean = (catSnap.products as ProductRecord[]).filter(
+            (p) => !isDemoProduct(p) && !deletingIdsRef.current.has(p.id)
+          );
+          if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
+            return true;
+          }
+          setFetchError(null);
+          setProducts(cachedClean);
+          productsCountRef.current = cachedClean.length;
+          if (catSnap.variationsMap) {
+            setVariationsMap(catSnap.variationsMap);
+          }
+          return true;
+        }
+
+        const wsSnap = getOfflineWorkspaceSnapshot(uid || null, targetBusinessId);
+        if (wsSnap && Array.isArray(wsSnap.products) && wsSnap.products.length > 0) {
+          const offlineTxs = await listOfflineTransactionsByScope(targetBusinessId, uid || null).catch(() => []);
+          const cachedClean = overlayPendingStockOnProducts(
+            (wsSnap.products as ProductRecord[]).filter(
+              (p) => !isDemoProduct(p) && !deletingIdsRef.current.has(p.id)
+            ),
+            offlineTxs
+          );
+          if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
+            return true;
+          }
+          setFetchError(null);
+          setProducts(cachedClean);
+          productsCountRef.current = cachedClean.length;
+          return true;
+        }
+        return false;
+      };
+
+      if (!isBrowserOnline()) {
+        const restored = await restoreOfflineInventory();
+        if (!restored && reqId === loadRequestIdRef.current && activeIdRef.current === targetBusinessId) {
+          setFetchError(null);
+          setProducts([]);
+          productsCountRef.current = 0;
+        }
+        return;
+      }
+
       let data: any[] | null = null;
       let supabaseSucceeded = false;
       let apiSucceeded = false;
@@ -218,9 +286,11 @@ const UserInventory = () => {
       if (!data || data.length === 0 || active?.is_staff) {
         let authHeaders: Record<string, string> = {};
         try {
-          const { data: sessionData } = await supabase.auth.getSession();
-          if (sessionData?.session?.access_token) {
-            authHeaders = { Authorization: `Bearer ${sessionData.session.access_token}` };
+          if (typeof supabase?.auth?.getSession === "function") {
+            const { data: sessionData } = await supabase.auth.getSession();
+            if (sessionData?.session?.access_token) {
+              authHeaders = { Authorization: `Bearer ${sessionData.session.access_token}` };
+            }
           }
         } catch {
           /* ignore */
@@ -295,22 +365,33 @@ const UserInventory = () => {
       );
 
       if (cleanProducts.length === 0 && !supabaseSucceeded && !apiSucceeded) {
+        if ((!isBrowserOnline() || isNetworkUnreachableError(lastErrorMessage)) && (await restoreOfflineInventory())) {
+          return;
+        }
         setFetchError(lastErrorMessage || "We couldn't load your inventory right now. Please try again.");
         return;
       }
 
-      setFetchError(null);
-      setProducts(cleanProducts);
-      productsCountRef.current = cleanProducts.length;
+      if (cleanProducts.length > 0 && uid) {
+        saveOfflineWorkspaceSnapshot(uid, targetBusinessId, { products: cleanProducts });
+      }
 
-      if (cleanProducts.length === 0) {
+      const offlineTxs = await listOfflineTransactionsByScope(targetBusinessId, uid || null).catch(() => []);
+      const displayProducts =
+        offlineTxs.length > 0 ? overlayPendingStockOnProducts(cleanProducts, offlineTxs) : cleanProducts;
+
+      setFetchError(null);
+      setProducts(displayProducts);
+      productsCountRef.current = displayProducts.length;
+
+      if (displayProducts.length === 0) {
         setVariationsMap({});
         return;
       }
 
       // Extract variations configuration directly from product descriptions for immediate display
       const initialVMap: Record<string, any> = {};
-      cleanProducts.forEach((p) => {
+      displayProducts.forEach((p) => {
         if (p.description && p.description.includes("[VARIATIONS_DATA:")) {
           try {
             const m = p.description.match(/\[VARIATIONS_DATA:\s*([^\]]+)\]/);
@@ -327,24 +408,26 @@ const UserInventory = () => {
         setVariationsMap((prev) => ({ ...prev, ...initialVMap }));
       }
 
-      // Fetch variations configuration for loaded products
-      try {
-        const vRes = await fetch(`/api/sync/product-variations?businessId=${encodeURIComponent(targetBusinessId)}`);
-        if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
-          return;
-        }
-        if (vRes.ok) {
-          const vData = await vRes.json();
-          if (vData?.configs && Array.isArray(vData.configs)) {
-            const vMap: Record<string, any> = { ...initialVMap };
-            vData.configs.forEach((c: any) => {
-              if (c.product_id) vMap[c.product_id] = c;
-            });
-            setVariationsMap(vMap);
+      // Fetch variations configuration for loaded products when online
+      if (isBrowserOnline()) {
+        try {
+          const vRes = await fetch(`/api/sync/product-variations?businessId=${encodeURIComponent(targetBusinessId)}`);
+          if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
+            return;
           }
+          if (vRes.ok) {
+            const vData = await vRes.json();
+            if (vData?.configs && Array.isArray(vData.configs)) {
+              const vMap: Record<string, any> = { ...initialVMap };
+              vData.configs.forEach((c: any) => {
+                if (c.product_id) vMap[c.product_id] = c;
+              });
+              setVariationsMap(vMap);
+            }
+          }
+        } catch (vErr) {
+          console.debug("Could not load variations in inventory:", vErr);
         }
-      } catch (vErr) {
-        console.debug("Could not load variations in inventory:", vErr);
       }
     } catch (err: any) {
       if (reqId !== loadRequestIdRef.current || activeIdRef.current !== targetBusinessId) {
@@ -358,13 +441,6 @@ const UserInventory = () => {
       }
     }
   }, [activeId, active?.is_staff, active?.staff_role]);
-
-  useEffect(() => {
-    (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      setUserId(user?.id ?? "");
-    })();
-  }, []);
 
   useEffect(() => {
     if (bizLoading) return;
@@ -406,13 +482,19 @@ const UserInventory = () => {
       .subscribe();
 
     const onUpdate = () => load(true);
+    window.addEventListener("online", onUpdate);
     window.addEventListener("geflow:products-updated", onUpdate);
     window.addEventListener("geflow:stock-updated", onUpdate);
+    window.addEventListener("geflow:sales-updated", onUpdate);
+    window.addEventListener("panel:refresh", onUpdate);
 
     return () => {
       supabase.removeChannel(ch);
+      window.removeEventListener("online", onUpdate);
       window.removeEventListener("geflow:products-updated", onUpdate);
       window.removeEventListener("geflow:stock-updated", onUpdate);
+      window.removeEventListener("geflow:sales-updated", onUpdate);
+      window.removeEventListener("panel:refresh", onUpdate);
     };
   }, [activeId, load]);
 
@@ -774,6 +856,17 @@ const UserInventory = () => {
 
   const allFilteredSelected = filtered.length > 0 && filtered.every((p) => selectedIds.includes(p.id));
   const someFilteredSelected = filtered.some((p) => selectedIds.includes(p.id)) && !allFilteredSelected;
+
+  useEffect(() => {
+    setInvPage(1);
+  }, [search, statusFilter, categoryFilter, activeId]);
+
+  const totalInvPages = Math.max(1, Math.ceil(filtered.length / invPageSize));
+  const safeInvPage = Math.min(invPage, totalInvPages);
+  const paginatedFiltered = useMemo(
+    () => filtered.slice((safeInvPage - 1) * invPageSize, safeInvPage * invPageSize),
+    [filtered, safeInvPage, invPageSize]
+  );
 
   const toggleSelectAll = () => {
     if (allFilteredSelected) {
@@ -1303,7 +1396,7 @@ const UserInventory = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((p) => {
+                  {paginatedFiltered.map((p) => {
                     const threshold = (p.min_stock_alert !== null && p.min_stock_alert !== undefined && p.min_stock_alert > 0)
                       ? p.min_stock_alert
                       : defaultMinAlert;
@@ -1496,7 +1589,7 @@ const UserInventory = () => {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                {filtered.map((p) => {
+                {paginatedFiltered.map((p) => {
                   const threshold = (p.min_stock_alert !== null && p.min_stock_alert !== undefined && p.min_stock_alert > 0)
                     ? p.min_stock_alert
                     : defaultMinAlert;
@@ -1686,6 +1779,53 @@ const UserInventory = () => {
                     </div>
                   );
                 })}
+              </div>
+            </div>
+
+            {/* Pagination Footer (keeps 10,000+ SKU catalogs fast on tablets & phones) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20 text-xs">
+              <span className="text-muted-foreground font-medium">
+                Showing {(safeInvPage - 1) * invPageSize + 1}–{Math.min(safeInvPage * invPageSize, filtered.length)} of {filtered.length} product{filtered.length === 1 ? "" : "s"}
+              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  aria-label="Products per page"
+                  value={invPageSize}
+                  onChange={(e) => {
+                    setInvPageSize(Number(e.target.value) || 40);
+                    setInvPage(1);
+                  }}
+                  className="h-8 px-2 rounded-lg bg-background border border-border text-xs font-semibold"
+                >
+                  <option value={25}>25 / page</option>
+                  <option value={40}>40 / page</option>
+                  <option value={75}>75 / page</option>
+                </select>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={safeInvPage <= 1}
+                    onClick={() => setInvPage((p) => Math.max(1, p - 1))}
+                    className="h-8 px-2.5 text-xs font-semibold rounded-lg"
+                  >
+                    Prev
+                  </Button>
+                  <span className="px-2 font-bold text-foreground">
+                    Page {safeInvPage} of {totalInvPages}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={safeInvPage >= totalInvPages}
+                    onClick={() => setInvPage((p) => Math.min(totalInvPages, p + 1))}
+                    className="h-8 px-2.5 text-xs font-semibold rounded-lg"
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
             </div>
           </>

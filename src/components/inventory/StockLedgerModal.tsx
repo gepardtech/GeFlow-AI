@@ -188,14 +188,14 @@ export const StockLedgerModal: React.FC<Props> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl p-0 overflow-hidden border border-border shadow-2xl">
-        <DialogHeader className="p-4 sm:p-5 border-b border-border bg-card">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-4xl max-h-[92dvh] p-0 gap-0 overflow-hidden border border-border shadow-2xl flex flex-col min-w-0">
+        <DialogHeader className="p-4 sm:p-5 pr-10 border-b border-border bg-card shrink-0">
           <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center font-bold">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center font-bold shrink-0">
                 <History className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <DialogTitle className="text-base sm:text-lg font-extrabold text-foreground">
                   Stock Ledger & Audit Trail
                 </DialogTitle>
@@ -205,7 +205,7 @@ export const StockLedgerModal: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Button
                 variant="outline"
                 size="sm"
@@ -229,7 +229,7 @@ export const StockLedgerModal: React.FC<Props> = ({
         </DialogHeader>
 
         {/* Filter Controls Bar */}
-        <div className="p-3 sm:p-4 bg-muted/20 border-b border-border space-y-2.5 text-xs">
+        <div className="p-3 sm:p-4 bg-muted/20 border-b border-border space-y-2.5 text-xs shrink-0">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
             {/* Search Input */}
             <div className="relative">
@@ -295,7 +295,7 @@ export const StockLedgerModal: React.FC<Props> = ({
         </div>
 
         {/* Ledger Table */}
-        <div className="max-h-[50vh] overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-auto">
           {loading ? (
             <div className="py-16 text-center text-muted-foreground">
               <RefreshCw className="h-6 w-6 mx-auto animate-spin mb-2 text-sky-500" />
@@ -383,7 +383,7 @@ export const StockLedgerModal: React.FC<Props> = ({
         </div>
 
         {/* Footer info */}
-        <div className="p-3 border-t border-border bg-card flex items-center justify-between text-xs text-muted-foreground">
+        <div className="p-3 border-t border-border bg-card flex items-center justify-between gap-2 text-xs text-muted-foreground shrink-0">
           <span>
             Showing <strong className="text-foreground">{filteredMovements.length}</strong> movement records
           </span>

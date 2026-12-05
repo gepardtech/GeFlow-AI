@@ -300,20 +300,20 @@ export const SaleReceiptDialog = ({ open, onOpenChange, data, onNewCustomer }: P
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-0 overflow-hidden rounded-3xl border-border bg-card shadow-2xl">
-        <div className="p-6 sm:p-7 max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] p-0 gap-0 overflow-hidden rounded-2xl sm:rounded-3xl border-border bg-card shadow-2xl flex flex-col min-w-0">
+        <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto">
           {/* Header Banner */}
-          <div className="flex items-center justify-between pb-4 border-b border-border/80">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center border border-emerald-500/20">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4 pr-8 border-b border-border/80">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center border border-emerald-500/20 shrink-0">
                 <CheckCircle2 className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-extrabold text-foreground">Transaction Settled</h2>
-                <p className="text-[10px] font-mono text-muted-foreground">INVOICE #{data.invoiceNo}</p>
+                <p className="text-[10px] font-mono text-muted-foreground truncate">INVOICE #{data.invoiceNo}</p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+            <span className="px-2.5 py-1 rounded-full text-[9px] font-extrabold uppercase bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 shrink-0">
               80mm Thermal Slip
             </span>
           </div>
@@ -435,34 +435,34 @@ export const SaleReceiptDialog = ({ open, onOpenChange, data, onNewCustomer }: P
               Powered by GeFlow OS
             </p>
           </div>
+        </div>
 
-          {/* Action Buttons */}
-          <div className="mt-5 space-y-2.5">
-            <div className="grid grid-cols-2 gap-3">
-              <Button
-                type="button"
-                onClick={handlePrint}
-                className="h-11 rounded-2xl bg-foreground text-background font-bold flex items-center justify-center gap-2 hover:opacity-90 transition shadow-sm"
-              >
-                <Printer className="h-4 w-4" /> Print Thermal Slip
-              </Button>
-              <Button
-                type="button"
-                onClick={downloadReceipt}
-                variant="outline"
-                className="h-11 rounded-2xl border-border font-bold flex items-center justify-center gap-2 hover:bg-muted transition"
-              >
-                <Download className="h-4 w-4 text-sky-500" /> Download
-              </Button>
-            </div>
+        {/* Sticky Footer Action Buttons */}
+        <div className="px-4 sm:px-6 py-3.5 border-t border-border bg-muted/20 shrink-0 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <Button
               type="button"
-              onClick={onNewCustomer}
-              className="w-full h-11 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold flex items-center justify-center gap-2 transition shadow-sm"
+              onClick={handlePrint}
+              className="h-10 sm:h-11 rounded-2xl bg-foreground text-background font-bold flex items-center justify-center gap-2 hover:opacity-90 transition shadow-sm"
             >
-              New Sale / Next Customer <ArrowRight className="h-4 w-4" />
+              <Printer className="h-4 w-4 shrink-0" /> Print Thermal Slip
+            </Button>
+            <Button
+              type="button"
+              onClick={downloadReceipt}
+              variant="outline"
+              className="h-10 sm:h-11 rounded-2xl border-border font-bold flex items-center justify-center gap-2 hover:bg-muted transition"
+            >
+              <Download className="h-4 w-4 text-sky-500 shrink-0" /> Download
             </Button>
           </div>
+          <Button
+            type="button"
+            onClick={onNewCustomer}
+            className="w-full h-10 sm:h-11 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold flex items-center justify-center gap-2 transition shadow-sm"
+          >
+            New Sale / Next Customer <ArrowRight className="h-4 w-4 shrink-0" />
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

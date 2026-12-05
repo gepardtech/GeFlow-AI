@@ -15,6 +15,10 @@ import { useBusinessRealtimeSync } from "./hooks/useBusinessRealtimeSync";
 import { FullWorkspaceSkeleton } from "./components/ui/PageSkeletons";
 import { getCanonicalUrl } from "./lib/appUrl";
 import { captureAndValidateReferralCode } from "./lib/onboardingRedirect";
+import { isBrowserOnline, resolveEffectiveUserId } from "./lib/offlineAuth";
+import { useActiveBusiness } from "./hooks/useActiveBusiness";
+import { offlineSyncEngine } from "./lib/offlineSyncEngine";
+import { supabase } from "./integrations/supabase/client";
 
 // Eagerly load primary public landing
 import Index from "./pages/Index";
@@ -47,7 +51,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
       } catch {
         await new Promise((resolve) => setTimeout(resolve, 750));
         return await attemptLoad().catch((e) => {
-          if (typeof window !== "undefined") {
+          if (typeof window !== "undefined" && isBrowserOnline()) {
             try {
               const lastReloadRaw = sessionStorage.getItem(ROUTE_RELOAD_KEY);
               const lastReloadAt = lastReloadRaw ? Number(lastReloadRaw) : 0;
@@ -74,9 +78,10 @@ const HowItWorks = lazyWithRetry(() => import("./pages/HowItWorks"));
 const Contact = lazyWithRetry(() => import("./pages/Contact"));
 const Login = lazyWithRetry(() => import("./pages/login"));
 
-// Preload critical public navigation routes safely during idle time
-if (typeof window !== "undefined") {
+// Preload critical public navigation routes safely during idle time when online
+if (typeof window !== "undefined" && isBrowserOnline()) {
   const preloadCriticalRoutes = () => {
+    if (!isBrowserOnline()) return;
     import("./pages/Features").catch(() => {});
     import("./pages/Pricing").catch(() => {});
     import("./pages/login").catch(() => {});
@@ -166,6 +171,46 @@ function BusinessSyncObserver() {
   return null;
 }
 
+function OfflineSyncObserver() {
+  const { active } = useActiveBusiness();
+
+  useEffect(() => {
+    let mounted = true;
+    const bindScope = async () => {
+      const uid = await resolveEffectiveUserId();
+      if (!mounted) return;
+      if (active?.id && uid) {
+        await offlineSyncEngine.setActiveScope(active.id, uid);
+      }
+    };
+    void bindScope();
+
+    const onOnline = () => {
+      void bindScope().then(() => offlineSyncEngine.checkReachabilityAndSync());
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("geflow:offline-auth-resumed", onOnline);
+
+    const authSub =
+      typeof supabase?.auth?.onAuthStateChange === "function"
+        ? supabase.auth.onAuthStateChange((event) => {
+            if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+              void bindScope().then(() => offlineSyncEngine.checkReachabilityAndSync());
+            }
+          })
+        : null;
+
+    return () => {
+      mounted = false;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("geflow:offline-auth-resumed", onOnline);
+      authSub?.data?.subscription?.unsubscribe?.();
+    };
+  }, [active?.id]);
+
+  return null;
+}
+
 function ReferralAndSeoObserver() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -235,6 +280,7 @@ const App = () => (
             <I18nProvider>
               <BusinessSyncObserver />
               <BrowserRouter>
+                <OfflineSyncObserver />
                 <ReferralAndSeoObserver />
                 <ScrollToTop />
                 <ErrorBoundary>

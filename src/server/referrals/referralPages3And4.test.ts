@@ -481,7 +481,7 @@ describe("Admin Referral Pages 03 & 04 Comprehensive Verification Suite", () => 
       accountHolderName: "Withdrawal Partner",
       countryCode: "US",
       currency: "USD",
-      details: { iban: "US88123456789012" },
+      details: { bankName: "Chase Bank", iban: "US88123456789012" },
       isDefault: true,
     });
     referralService.applyAuthorizedAdjustment({

@@ -133,40 +133,40 @@ const AuditExportDialog = ({ trigger, triggerLabel = "Export Report", title = "E
           </button>
         )}
       </DialogTrigger>
-      <DialogContent className="max-w-4xl p-0 overflow-hidden border-border">
-        <div className="grid grid-cols-[200px_1fr]">
-          <div className="bg-muted/40 border-r border-border p-5">
-            <p className="text-[10px] font-bold tracking-widest text-sky-500 mb-4">PRESETS</p>
-            <div className="space-y-2">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-4xl max-h-[92dvh] p-0 gap-0 overflow-hidden border-border flex flex-col min-w-0">
+        <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] flex-1 min-h-0 overflow-y-auto">
+          <div className="bg-muted/40 border-b md:border-b-0 md:border-r border-border p-4 sm:p-5 pr-10 md:pr-5">
+            <p className="text-[10px] font-bold tracking-widest text-sky-500 mb-3 sm:mb-4">PRESETS</p>
+            <div className="grid grid-cols-2 md:grid-cols-1 gap-2">
               {PRESETS.map((p) => (
                 <button
                   key={p.id}
                   onClick={() => applyPreset(p.id)}
                   className={cn(
-                    "w-full h-10 rounded-xl border text-sm font-semibold transition-all text-left px-4",
+                    "w-full h-9 sm:h-10 rounded-xl border text-xs sm:text-sm font-semibold transition-all text-left px-3 sm:px-4",
                     activePreset === p.id ? "border-sky-500 bg-sky-500/10 text-sky-500" : "border-border bg-card hover:border-sky-500/40",
                   )}
                 >{p.label}</button>
               ))}
             </div>
           </div>
-          <div className="p-6 relative">
-            <h2 className="text-2xl font-bold mb-5">{title}</h2>
-            <div className="grid grid-cols-2 gap-6">
+          <div className="p-4 sm:p-6 relative">
+            <h2 className="text-lg sm:text-2xl font-bold mb-4 sm:mb-5 pr-8">{title}</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <MonthGrid month={month1} range={{ from, to }} onPick={pickDay} />
               <MonthGrid month={month2} range={{ from, to }} onPick={pickDay} />
             </div>
-            <div className="border-t border-border mt-6 pt-4 flex items-center justify-between">
-              <p className="text-xs font-bold tracking-widest text-sky-500">
-                RANGE: {from ? format(from, "MMM dd").toUpperCase() : "—"} - {to ? format(to, "MMM dd, yyyy").toUpperCase() : "—"}
-              </p>
-              <div className="flex items-center gap-3">
-                <button onClick={() => setOpen(false)} className="h-10 px-5 text-sm font-bold hover:bg-muted rounded-xl transition">Cancel</button>
-                <button onClick={handleExport} className="h-11 px-6 rounded-full bg-gradient-to-r from-sky-400 to-sky-500 text-white text-sm font-bold inline-flex items-center gap-2 hover:shadow-lg hover:shadow-sky-500/40 transition-all">
-                  <Download className="h-4 w-4" /> Apply &amp; Export
-                </button>
-              </div>
-            </div>
+          </div>
+        </div>
+        <div className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <p className="text-xs font-bold tracking-widest text-sky-500 text-center sm:text-left">
+            RANGE: {from ? format(from, "MMM dd").toUpperCase() : "—"} - {to ? format(to, "MMM dd, yyyy").toUpperCase() : "—"}
+          </p>
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+            <button onClick={() => setOpen(false)} className="h-10 px-4 sm:px-5 text-xs sm:text-sm font-bold hover:bg-muted rounded-xl transition flex-1 sm:flex-initial">Cancel</button>
+            <button onClick={handleExport} className="h-10 sm:h-11 px-5 sm:px-6 rounded-full bg-gradient-to-r from-sky-400 to-sky-500 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:shadow-lg hover:shadow-sky-500/40 transition-all flex-[2] sm:flex-initial">
+              <Download className="h-4 w-4 shrink-0" /> Apply &amp; Export
+            </button>
           </div>
         </div>
       </DialogContent>

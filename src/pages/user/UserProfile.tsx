@@ -46,6 +46,12 @@ import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { useStaffRole } from "@/hooks/useStaffRole";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import {
+  clearOfflineAuthSnapshot,
+  getOfflineAuthSnapshot,
+  isBrowserOnline,
+  resolveEffectiveUserId,
+} from "@/lib/offlineAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -255,12 +261,29 @@ export default function UserProfile() {
   // Load User Profile & Usage Data
   const loadUserData = useCallback(async () => {
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      let user = sessionData?.session?.user || null;
-      const token = sessionData?.session?.access_token;
+      let user: any = null;
+      let token: string | undefined;
+      if (isBrowserOnline()) {
+        if (typeof supabase?.auth?.getSession === "function") {
+          const { data: sessionData } = await supabase.auth.getSession();
+          user = sessionData?.session?.user || null;
+          token = sessionData?.session?.access_token;
+        }
+        if (!user && typeof supabase?.auth?.getUser === "function") {
+          const { data: authData } = await supabase.auth.getUser();
+          user = authData?.user || null;
+        }
+      }
       if (!user) {
-        const { data: authData } = await supabase.auth.getUser();
-        user = authData?.user || null;
+        const effectiveUid = await resolveEffectiveUserId();
+        if (effectiveUid) {
+          const snap = getOfflineAuthSnapshot(effectiveUid);
+          user = {
+            id: effectiveUid,
+            email: snap?.email || localStorage.getItem("geflow.user_email") || "user@geflow.ai",
+            user_metadata: { full_name: snap?.fullName || "Store User" },
+          };
+        }
       }
 
       if (user) {
@@ -525,10 +548,28 @@ export default function UserProfile() {
 
   // Password Update
   const handleUpdatePassword = async () => {
+    if (!currentPassword) {
+      toast({
+        title: "Current password required",
+        description: "Please enter your current password to confirm this change.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (newPassword.length < 8) {
       toast({
         title: "Password too short",
         description: "New password must be at least 8 characters long.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (newPassword === currentPassword) {
+      toast({
+        title: "Same password rejected",
+        description: "New password must differ from your current password.",
         variant: "destructive",
       });
       return;
@@ -545,11 +586,34 @@ export default function UserProfile() {
 
     setPasswordUpdating(true);
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
+      const { data: sessData } = await supabase.auth.getSession();
+      const accessToken = sessData?.session?.access_token;
+      if (!accessToken) {
+        throw new Error("Your login session expired. Please sign in again.");
+      }
 
-      if (error) throw error;
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "Failed to update password.");
+      }
+
+      if (json?.session?.access_token && json?.session?.refresh_token) {
+        await supabase.auth.setSession({
+          access_token: json.session.access_token,
+          refresh_token: json.session.refresh_token,
+        });
+      }
 
       setIsPasswordModalOpen(false);
       setCurrentPassword("");
@@ -558,7 +622,7 @@ export default function UserProfile() {
 
       toast({
         title: "Password changed",
-        description: "Your account password has been updated.",
+        description: "Your password has been updated and previous sessions were revoked.",
       });
     } catch (err: any) {
       toast({
@@ -586,7 +650,8 @@ export default function UserProfile() {
   };
 
   // Sessions
-  const handleSignOutOtherSessions = () => {
+  const handleSignOutOtherSessions = async () => {
+    await supabase.auth.signOut({ scope: "others" }).catch(() => {});
     setSessions((prev) => prev.filter((s) => s.isCurrent));
     toast({
       title: "Sessions terminated",
@@ -1772,7 +1837,8 @@ export default function UserProfile() {
                     variant="outline"
                     size="sm"
                     onClick={async () => {
-                      await supabase.auth.signOut();
+                      clearOfflineAuthSnapshot();
+                      await supabase.auth.signOut().catch(() => {});
                       navigate("/login");
                     }}
                     className="cta-btn-outline rounded-xl text-xs font-semibold h-8.5 shrink-0"
@@ -1826,15 +1892,27 @@ export default function UserProfile() {
 
       {/* Change Password Modal */}
       <Dialog open={isPasswordModalOpen} onOpenChange={setIsPasswordModalOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl min-w-0 p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">Change Password</DialogTitle>
             <DialogDescription className="text-xs">
-              Enter your new password. It must contain at least 8 characters.
+              Verify your current password and enter a new password (at least 8 characters). Prior sessions will be revoked.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Current Password</Label>
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                autoComplete="current-password"
+                className="rounded-xl text-sm"
+                placeholder="Enter current password"
+              />
+            </div>
+
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">New Password</Label>
               <div className="relative">
@@ -1842,6 +1920,7 @@ export default function UserProfile() {
                   type={showPassword ? "text" : "password"}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
                   className="rounded-xl pr-10 text-sm"
                   placeholder="Enter new password"
                 />
@@ -1861,6 +1940,7 @@ export default function UserProfile() {
                 type={showPassword ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
                 className="rounded-xl text-sm"
                 placeholder="Confirm new password"
               />
@@ -1882,7 +1962,7 @@ export default function UserProfile() {
             <Button
               size="sm"
               onClick={handleUpdatePassword}
-              disabled={passwordUpdating || newPassword.length < 8 || newPassword !== confirmPassword}
+              disabled={passwordUpdating || !currentPassword || newPassword.length < 8 || newPassword !== confirmPassword}
               className="cta-btn rounded-xl text-xs font-semibold gap-2 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
             >
               {passwordUpdating && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
@@ -1894,7 +1974,7 @@ export default function UserProfile() {
 
       {/* Deactivate Account Modal */}
       <Dialog open={isDeactivateOpen} onOpenChange={setIsDeactivateOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl min-w-0 p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-amber-600 dark:text-amber-400 flex items-center gap-2">
               <AlertTriangle className="w-5 h-5" /> Deactivate Account
@@ -1922,7 +2002,8 @@ export default function UserProfile() {
                   title: "Deactivation requested",
                   description: "Account temporarily frozen. Signing out session.",
                 });
-                await supabase.auth.signOut();
+                clearOfflineAuthSnapshot();
+                await supabase.auth.signOut().catch(() => {});
                 navigate("/login");
               }}
               className="rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
@@ -1935,7 +2016,7 @@ export default function UserProfile() {
 
       {/* Delete Account Modal with Password Confirmation */}
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl min-w-0 p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-destructive flex items-center gap-2">
               <AlertTriangle className="w-5 h-5" /> Delete User Account
@@ -1978,7 +2059,8 @@ export default function UserProfile() {
                   title: "Account closure submitted",
                   description: "Your account closure request has been processed.",
                 });
-                await supabase.auth.signOut();
+                clearOfflineAuthSnapshot();
+                await supabase.auth.signOut().catch(() => {});
                 navigate("/login");
               }}
               className="rounded-xl text-xs font-semibold"

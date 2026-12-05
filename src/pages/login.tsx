@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,15 @@ import {
   isAdminEmail,
   resolvePostAuthDestination,
 } from "@/lib/onboardingRedirect";
+import {
+  canResumeOfflineAccount,
+  clearExplicitSignOutFlag,
+  isBrowserOnline,
+  saveOfflineAuthSnapshot,
+  setOfflineSessionActive,
+  wasExplicitSignOut,
+  type OfflineAuthSnapshot,
+} from "@/lib/offlineAuth";
 import {
   Eye,
   EyeOff,
@@ -31,14 +40,67 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() => isBrowserOnline());
+  const [offlineCandidate, setOfflineCandidate] = useState<OfflineAuthSnapshot | null>(() =>
+    canResumeOfflineAccount()
+  );
   const { toast } = useToast();
+
+  useEffect(() => {
+    const syncNetwork = () => {
+      setIsOnline(isBrowserOnline());
+      setOfflineCandidate(canResumeOfflineAccount());
+    };
+    window.addEventListener("online", syncNetwork);
+    window.addEventListener("offline", syncNetwork);
+    return () => {
+      window.removeEventListener("online", syncNetwork);
+      window.removeEventListener("offline", syncNetwork);
+    };
+  }, []);
+
+  const resumeOfflineWorkspace = (snapshot: OfflineAuthSnapshot) => {
+    clearExplicitSignOutFlag();
+    setOfflineSessionActive(true);
+    saveOfflineAuthSnapshot({
+      userId: snapshot.userId,
+      email: snapshot.email,
+      fullName: snapshot.fullName,
+      isAdmin: snapshot.isAdmin,
+    });
+    const adminUser = isAdminEmail(snapshot.email) || Boolean(snapshot.isAdmin);
+    try {
+      localStorage.setItem("geflow.user_email", snapshot.email);
+      localStorage.setItem("geflow.user_id", snapshot.userId);
+      if (adminUser) {
+        localStorage.setItem("geflow_is_admin", "true");
+        localStorage.setItem("geflow_admin_auth", "true");
+      }
+    } catch {
+      /* ignore */
+    }
+    const params = new URLSearchParams(window.location.search);
+    const rawRedirect = params.get("redirect");
+    const safeRedirect = rawRedirect ? validateRedirectPath(rawRedirect, "") : "";
+    const cachedRole = (typeof window !== "undefined" ? localStorage.getItem("geflow_cached_staff_role") : "") || "";
+    const defaultRoute = adminUser
+      ? "/admin"
+      : cachedRole === "cashier"
+        ? "/dashboard/pos"
+        : "/dashboard";
+    toast({
+      title: "Offline workspace resumed",
+      description: `Continuing as ${snapshot.email}. Changes will sync automatically once online.`,
+    });
+    navigate(safeRedirect || defaultRoute, { replace: true });
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password) {
+    if (!cleanEmail || (!password && isBrowserOnline())) {
       toast({
         title: "Missing fields",
         description: "Email and password are required.",
@@ -48,7 +110,32 @@ const Login = () => {
       return;
     }
 
-    let session: { access_token: string; refresh_token: string } | null = null;
+    if (!isBrowserOnline()) {
+      if (wasExplicitSignOut()) {
+        toast({
+          title: "Internet required",
+          description: "You signed out previously. Reconnect to the internet to authenticate.",
+          variant: "destructive",
+        });
+        setLoading(false);
+        return;
+      }
+      const match = canResumeOfflineAccount(cleanEmail);
+      if (!match) {
+        toast({
+          title: "Offline continuity unavailable",
+          description: "No verified offline workspace session exists on this device for this email.",
+          variant: "destructive",
+        });
+        setLoading(false);
+        return;
+      }
+      setLoading(false);
+      resumeOfflineWorkspace(match);
+      return;
+    }
+
+    let session: { access_token: string; refresh_token: string; user?: any } | null = null;
     let authError: string | null = null;
 
     try {
@@ -86,20 +173,6 @@ const Login = () => {
             } else {
               authError = null;
             }
-          } else if (apiJson?.notRegistered) {
-            const params = new URLSearchParams(window.location.search);
-            const rawRedir = params.get("redirect");
-            const qs = new URLSearchParams({ email: cleanEmail, from: "pricing" });
-            if (rawRedir) qs.set("redirect", validateRedirectPath(rawRedir, "/dashboard"));
-            toast({
-              title: "Account Not Registered",
-              description: "No account was found with this email. Redirecting to registration...",
-              variant: "destructive",
-            });
-            setTimeout(() => {
-              window.location.replace(`/signup?${qs.toString()}`);
-            }, 1200);
-            return;
           } else if (apiJson?.error) {
             authError = apiJson.error;
           }
@@ -109,32 +182,15 @@ const Login = () => {
       }
 
       if (!session) {
-        // Check if user is not registered at all
-        if (
-          authError?.toLowerCase().includes("invalid login credentials") ||
-          authError?.toLowerCase().includes("user not found") ||
-          authError?.toLowerCase().includes("not registered")
-        ) {
-          const params = new URLSearchParams(window.location.search);
-          const rawRedir = params.get("redirect");
-          const qs = new URLSearchParams({ email: cleanEmail, from: "pricing" });
-          if (rawRedir) qs.set("redirect", validateRedirectPath(rawRedir, "/dashboard"));
-          toast({
-            title: "Account Not Found",
-            description: "No account is registered with this email. Redirecting to registration...",
-            variant: "destructive",
-          });
-          setTimeout(() => {
-            window.location.replace(`/signup?${qs.toString()}`);
-          }, 1200);
-          return;
-        }
+        const lowerErr = (authError || "").toLowerCase();
+        const friendlyError =
+          lowerErr.includes("invalid login credentials") || lowerErr.includes("invalid email or password")
+            ? "Invalid email or password. Please check your credentials or use Forgot Password."
+            : authError || "Invalid email or password. Please verify your credentials.";
 
         toast({
           title: "Login failed",
-          description:
-            authError ||
-            "Invalid email or password. Please verify your credentials or register.",
+          description: friendlyError,
           variant: "destructive",
         });
         return;
@@ -143,10 +199,24 @@ const Login = () => {
       toast({ title: "Welcome back!" });
 
       const adminUser = isAdminEmail(cleanEmail);
+      const effectiveUserId =
+        session?.user?.id ||
+        (await supabase.auth.getUser().then((r) => r.data?.user?.id).catch(() => null)) ||
+        "";
+      clearExplicitSignOutFlag();
+      setOfflineSessionActive(false);
+      if (effectiveUserId) {
+        saveOfflineAuthSnapshot({
+          userId: effectiveUserId,
+          email: cleanEmail,
+          fullName: (session?.user?.user_metadata?.full_name as string) || null,
+          isAdmin: adminUser,
+        });
+      }
       try {
         localStorage.setItem("geflow.user_email", cleanEmail);
-        if (session?.user?.id) {
-          localStorage.setItem("geflow.user_id", session.user.id);
+        if (effectiveUserId) {
+          localStorage.setItem("geflow.user_id", effectiveUserId);
         }
         if (adminUser) {
           localStorage.setItem("geflow_is_admin", "true");
@@ -201,6 +271,27 @@ const Login = () => {
                 Enter your registered credentials to access your store workspace.
               </p>
             </div>
+
+            {!isOnline && offlineCandidate && (
+              <div className="mb-5 p-3.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-amber-800 dark:text-amber-200">
+                    Offline Workspace Continuity Available
+                  </p>
+                  <p className="text-[11px] text-amber-700/90 dark:text-amber-300/90 truncate">
+                    Resume working offline as {offlineCandidate.email}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => resumeOfflineWorkspace(offlineCandidate)}
+                  className="cta-btn rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold h-9 shrink-0 border-0"
+                >
+                  Resume Offline
+                </Button>
+              </div>
+            )}
 
             <form onSubmit={handleLogin} className="space-y-4 sm:space-y-5">
               <div className="space-y-1.5">

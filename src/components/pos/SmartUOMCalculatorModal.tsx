@@ -217,9 +217,9 @@ export const SmartUOMCalculatorModal: React.FC<Props> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] sm:w-full max-w-2xl max-h-[92vh] sm:max-h-[88vh] p-0 overflow-hidden bg-card border-border shadow-2xl rounded-2xl sm:rounded-3xl flex flex-col">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-2xl max-h-[92dvh] sm:max-h-[88vh] p-0 gap-0 overflow-hidden bg-card border-border shadow-2xl rounded-2xl sm:rounded-3xl flex flex-col min-w-0">
         {/* Header */}
-        <div className="p-4 sm:p-6 border-b border-border bg-muted/30 flex items-start justify-between gap-3">
+        <div className="p-4 sm:p-6 pr-10 border-b border-border bg-muted/30 flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
               {parsed.isLiquidVolume ? (
@@ -247,7 +247,7 @@ export const SmartUOMCalculatorModal: React.FC<Props> = ({
         </div>
 
         {/* Product Overview Card */}
-        <div className="px-4 sm:px-6 pt-3 sm:pt-4 pb-1 sm:pb-2">
+        <div className="px-4 sm:px-6 pt-3 sm:pt-4 pb-1 sm:pb-2 shrink-0">
           <div className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-muted/40 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 text-xs">
             <div className="min-w-0 flex-1">
               <p className="font-bold text-xs sm:text-sm text-foreground truncate">{product.name}</p>
@@ -268,7 +268,7 @@ export const SmartUOMCalculatorModal: React.FC<Props> = ({
         </div>
 
         {/* Mode Selector */}
-        <div className="px-4 sm:px-6 pt-1 sm:pt-2">
+        <div className="px-4 sm:px-6 pt-1 sm:pt-2 shrink-0">
           <div className="grid grid-cols-2 p-1 bg-muted/60 rounded-xl text-xs font-bold border border-border">
             <button
               type="button"
@@ -298,7 +298,7 @@ export const SmartUOMCalculatorModal: React.FC<Props> = ({
         </div>
 
         {/* Body Content */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 overflow-y-auto space-y-3 sm:space-y-4 flex-1">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 flex-1 min-h-0 overflow-y-auto space-y-3 sm:space-y-4">
           {mode === "preset" ? (
             <div className="space-y-2">
               <Label className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
@@ -465,7 +465,7 @@ export const SmartUOMCalculatorModal: React.FC<Props> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-3.5 sm:p-5 border-t border-border bg-muted/20 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="p-3.5 sm:p-5 border-t border-border bg-muted/20 shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
           <div className="text-[11px] sm:text-xs text-muted-foreground flex items-center gap-1.5 justify-center sm:justify-start">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             <span className="truncate">

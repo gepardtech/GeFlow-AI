@@ -41,6 +41,14 @@ import UserPanelGate from "@/components/UserPanelGate";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { fetchSyncedReportsData } from "@/lib/businessSync";
 import { supabase } from "@/integrations/supabase/client";
+import { isBrowserOnline, resolveEffectiveUserId } from "@/lib/offlineAuth";
+import { getOfflineCatalogSnapshot, listOfflineTransactionsByScope } from "@/lib/offlinePosDb";
+import {
+  getOfflineWorkspaceSnapshot,
+  mergeOfflineTransactionsIntoWorkspaceData,
+  overlayPendingStockOnProducts,
+  saveOfflineWorkspaceSnapshot,
+} from "@/lib/offlineDataOverlay";
 import { useMoney } from "@/lib/currency";
 import { useToast } from "@/hooks/use-toast";
 import { ReportsPageSkeleton } from "@/components/ui/PageSkeletons";
@@ -218,7 +226,7 @@ export const UserReports = () => {
     else if (v === "ai_reports") setAuditTab("ai_reports");
   }, [searchParams]);
 
-  // Load live, fully real-time synchronized data from Supabase
+  // Load live, fully real-time synchronized data from Supabase (with offline continuity)
   const loadData = useCallback(async () => {
     if (!active) {
       setLoading(false);
@@ -227,75 +235,149 @@ export const UserReports = () => {
     setLoading(true);
 
     try {
-      const [
-        { data: salesData },
-        { data: itemsData },
-        { data: productsData },
-        { data: catData },
-        { data: movementsData },
-        { data: purchasesData },
-        { data: purchaseItemsData },
-      ] = await Promise.all([
-        supabase
-          .from("sales")
-          .select("id, total, profit, status, processed_by, created_at, owner_user_id")
-          .eq("business_id", active.id)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("sale_items")
-          .select("id, sale_id, product_id, product_name, quantity, unit_price, unit_cost, created_at, owner_user_id"),
-        supabase
-          .from("products")
-          .select("id, name, internal_sku, category_id, retail_price, purchase_cost, stock_units, status")
-          .eq("business_id", active.id),
-        supabase
-          .from("product_categories")
-          .select("id, name, parent_id"),
-        supabase
-          .from("stock_movements")
-          .select("id, product_id, quantity, type, reason, note, created_at")
-          .eq("business_id", active.id)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("purchases")
-          .select("id, total, status, supplier_name, invoice_ref, entry_date, created_at")
-          .eq("business_id", active.id)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("purchase_items")
-          .select("id, purchase_id, product_id, product_name, quantity, purchase_price, sale_price"),
-      ]);
+      const uid = await resolveEffectiveUserId();
+      let sData: any[] = [];
+      let iData: any[] = [];
+      let pData: any[] = [];
+      let cData: any[] = [];
+      let mData: any[] = [];
+      let purData: any[] = [];
+      let purItems: any[] = [];
+      let usedPreAdjustedCatalogSnapshot = false;
 
-      let sData = salesData || [];
-      let iData = itemsData || [];
-      let pData = productsData || [];
-      let cData = catData || [];
-      let mData = movementsData || [];
-      let purData = purchasesData || [];
-      let purItems = purchaseItemsData || [];
+      if (isBrowserOnline()) {
+        try {
+          const [
+            { data: salesData },
+            { data: itemsData },
+            { data: productsData },
+            { data: catData },
+            { data: movementsData },
+            { data: purchasesData },
+            { data: purchaseItemsData },
+          ] = await Promise.all([
+            supabase
+              .from("sales")
+              .select("id, total, profit, status, processed_by, created_at, owner_user_id")
+              .eq("business_id", active.id)
+              .order("created_at", { ascending: false }),
+            supabase
+              .from("sale_items")
+              .select("id, sale_id, product_id, product_name, quantity, unit_price, unit_cost, created_at, owner_user_id"),
+            supabase
+              .from("products")
+              .select("id, name, internal_sku, category_id, retail_price, purchase_cost, stock_units, status")
+              .eq("business_id", active.id),
+            supabase
+              .from("product_categories")
+              .select("id, name, parent_id"),
+            supabase
+              .from("stock_movements")
+              .select("id, product_id, quantity, type, reason, note, created_at")
+              .eq("business_id", active.id)
+              .order("created_at", { ascending: false }),
+            supabase
+              .from("purchases")
+              .select("id, total, status, supplier_name, invoice_ref, entry_date, created_at")
+              .eq("business_id", active.id)
+              .order("created_at", { ascending: false }),
+            supabase
+              .from("purchase_items")
+              .select("id, purchase_id, product_id, product_name, quantity, purchase_price, sale_price"),
+          ]);
 
-      // Fallback when direct Supabase queries failed or returned empty datasets
-      if (
-        (salesData === null && productsData === null) ||
-        (sData.length === 0 && pData.length === 0 && purData.length === 0 && mData.length === 0)
-      ) {
-        const synced = await fetchSyncedReportsData(active.id, active.staff_role || "manager", Boolean(active.is_staff));
-        if (
-          synced.sales.length > 0 ||
-          synced.products.length > 0 ||
-          synced.purchases.length > 0 ||
-          synced.stock_movements.length > 0
-        ) {
-          sData = synced.sales;
-          iData = synced.sale_items;
-          pData = synced.products;
-          mData = synced.stock_movements;
-          purData = synced.purchases;
-          purItems = synced.purchase_items;
-          if (synced.categories && synced.categories.length > 0) {
-            cData = synced.categories;
+          sData = salesData || [];
+          iData = itemsData || [];
+          pData = productsData || [];
+          cData = catData || [];
+          mData = movementsData || [];
+          purData = purchasesData || [];
+          purItems = purchaseItemsData || [];
+
+          // Fallback when direct Supabase queries failed or returned empty datasets
+          if (
+            (salesData === null && productsData === null) ||
+            (sData.length === 0 && pData.length === 0 && purData.length === 0 && mData.length === 0)
+          ) {
+            const synced = await fetchSyncedReportsData(active.id, active.staff_role || "manager", Boolean(active.is_staff));
+            if (
+              synced.sales.length > 0 ||
+              synced.products.length > 0 ||
+              synced.purchases.length > 0 ||
+              synced.stock_movements.length > 0
+            ) {
+              sData = synced.sales;
+              iData = synced.sale_items;
+              pData = synced.products;
+              mData = synced.stock_movements;
+              purData = synced.purchases;
+              purItems = synced.purchase_items;
+              if (synced.categories && synced.categories.length > 0) {
+                cData = synced.categories;
+              }
+            }
+          }
+
+          if (
+            sData.length > 0 ||
+            pData.length > 0 ||
+            purData.length > 0 ||
+            mData.length > 0
+          ) {
+            saveOfflineWorkspaceSnapshot(uid, active.id, {
+              sales: sData,
+              saleItems: iData,
+              products: pData,
+              categories: cData,
+              stockMovements: mData,
+              purchases: purData,
+              purchaseItems: purItems,
+            });
+          }
+        } catch {
+          /* fallback below */
+        }
+      }
+
+      if (sData.length === 0 && pData.length === 0 && purData.length === 0 && mData.length === 0) {
+        const wsSnap = getOfflineWorkspaceSnapshot(uid, active.id);
+        if (wsSnap) {
+          sData = Array.isArray(wsSnap.sales) ? wsSnap.sales : [];
+          iData = Array.isArray(wsSnap.saleItems) ? wsSnap.saleItems : [];
+          pData = Array.isArray(wsSnap.products) ? wsSnap.products : [];
+          cData = Array.isArray(wsSnap.categories) ? wsSnap.categories : [];
+          mData = Array.isArray(wsSnap.stockMovements) ? wsSnap.stockMovements : [];
+          purData = Array.isArray(wsSnap.purchases) ? wsSnap.purchases : [];
+          purItems = Array.isArray(wsSnap.purchaseItems) ? wsSnap.purchaseItems : [];
+        }
+        if (pData.length === 0 && uid) {
+          const catSnap = await getOfflineCatalogSnapshot(uid, active.id);
+          if (catSnap && Array.isArray(catSnap.products) && catSnap.products.length > 0) {
+            pData = catSnap.products;
+            if (cData.length === 0 && Array.isArray(catSnap.categories)) {
+              cData = catSnap.categories;
+            }
+            usedPreAdjustedCatalogSnapshot = true;
           }
         }
+      }
+
+      try {
+        const offlineTxs = await listOfflineTransactionsByScope(active.id, uid);
+        if (offlineTxs.length > 0) {
+          const merged = mergeOfflineTransactionsIntoWorkspaceData({
+            sales: sData,
+            saleItems: iData,
+            offlineTransactions: offlineTxs,
+          });
+          sData = merged.sales;
+          iData = merged.saleItems;
+          pData = overlayPendingStockOnProducts(pData, offlineTxs, {
+            alreadyAdjusted: usedPreAdjustedCatalogSnapshot,
+          });
+        }
+      } catch {
+        /* ignore offline overlay read error */
       }
 
       setDbSales(sData);
@@ -318,13 +400,17 @@ export const UserReports = () => {
 
   useEffect(() => {
     const onUpdate = () => loadData();
+    window.addEventListener("online", onUpdate);
     window.addEventListener("geflow:sales-updated", onUpdate);
     window.addEventListener("geflow:products-updated", onUpdate);
     window.addEventListener("geflow:stock-updated", onUpdate);
+    window.addEventListener("panel:refresh", onUpdate);
     return () => {
+      window.removeEventListener("online", onUpdate);
       window.removeEventListener("geflow:sales-updated", onUpdate);
       window.removeEventListener("geflow:products-updated", onUpdate);
       window.removeEventListener("geflow:stock-updated", onUpdate);
+      window.removeEventListener("panel:refresh", onUpdate);
     };
   }, [loadData]);
 
@@ -1057,13 +1143,13 @@ export const UserReports = () => {
         {/* Top Controls Bar */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           {/* Left: Logic & Date Selectors */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap w-full sm:w-auto min-w-0">
+            <div className="w-full sm:w-auto min-w-0">
               <label className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase block mb-1.5">
                 REPORT LOGIC
               </label>
               <Select value={reportLogic} onValueChange={setReportLogic}>
-                <SelectTrigger className="w-48 h-10 rounded-xl bg-card border-border text-xs font-semibold">
+                <SelectTrigger className="w-full sm:w-48 h-10 rounded-xl bg-card border-border text-xs font-semibold">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="text-xs">
@@ -1076,12 +1162,12 @@ export const UserReports = () => {
               </Select>
             </div>
 
-            <div>
+            <div className="w-full sm:w-auto min-w-0">
               <label className="text-[10px] font-bold tracking-widest text-muted-foreground uppercase block mb-1.5">
                 DATE RANGE
               </label>
               <Select value={dateRange} onValueChange={setDateRange}>
-                <SelectTrigger className="w-40 h-10 rounded-xl bg-card border-border text-xs font-semibold">
+                <SelectTrigger className="w-full sm:w-40 h-10 rounded-xl bg-card border-border text-xs font-semibold">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="text-xs">

@@ -236,9 +236,9 @@ const UserAnnouncements = () => {
           open={!!selectedItem}
           onOpenChange={(open) => !open && setSelectedItem(null)}
         >
-          <DialogContent className="max-w-lg p-0 overflow-hidden border border-border rounded-2xl shadow-xl">
-            <div className={`p-5 sm:p-6 border-b border-border/70 ${variantStyles(selectedItem.variant).badge}`}>
-              <div className="flex items-center gap-2.5 mb-2">
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] p-0 gap-0 overflow-hidden border border-border rounded-2xl shadow-xl flex flex-col min-w-0">
+            <div className={`p-4 sm:p-6 pr-10 border-b border-border/70 shrink-0 ${variantStyles(selectedItem.variant).badge}`}>
+              <div className="flex items-center gap-2.5 flex-wrap mb-2">
                 <span className={`text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${variantStyles(selectedItem.variant).badge}`}>
                   {variantStyles(selectedItem.variant).label}
                 </span>
@@ -256,7 +256,7 @@ const UserAnnouncements = () => {
               </DialogTitle>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-4 max-h-[55vh] overflow-y-auto text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap">
+            <div className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap">
               {selectedItem.body}
 
               {/* Automatic Promo Code Detection Callout */}
@@ -284,7 +284,7 @@ const UserAnnouncements = () => {
               })()}
             </div>
 
-            <DialogFooter className="p-4 sm:p-5 bg-muted/30 border-t border-border flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5">
+            <DialogFooter className="p-4 sm:p-5 bg-muted/30 border-t border-border shrink-0 flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5">
               <Button
                 type="button"
                 variant="outline"

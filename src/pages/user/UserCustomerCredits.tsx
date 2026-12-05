@@ -2050,18 +2050,19 @@ export default function UserCustomerCredits() {
         {/* MODAL 1: REGISTER / EDIT BUYER ACCOUNT                                    */}
         {/* ========================================================================= */}
         <Dialog open={buyerModalOpen} onOpenChange={setBuyerModalOpen}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-sky-500" />
-                {editingBuyer ? `Edit Buyer Profile: ${editingBuyer.buyerId}` : "Register New Buyer Profile"}
+                <UserPlus className="w-5 h-5 text-sky-500 shrink-0" />
+                <span className="truncate">{editingBuyer ? `Edit Buyer Profile: ${editingBuyer.buyerId}` : "Register New Buyer Profile"}</span>
               </DialogTitle>
               <DialogDescription className="text-xs">
                 Unique Buyer ID and contact verification ensures balance entries are never mapped to the wrong person.
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSaveBuyer} className="space-y-4 py-2">
+            <form onSubmit={handleSaveBuyer} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Buyer Full Name *</Label>
                 <Input
@@ -2073,7 +2074,7 @@ export default function UserCustomerCredits() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Phone / WhatsApp Number</Label>
                   <Input
@@ -2095,7 +2096,7 @@ export default function UserCustomerCredits() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Credit Limit ({symbol})</Label>
                   <Input
@@ -2159,20 +2160,21 @@ export default function UserCustomerCredits() {
                   className="rounded-xl text-xs"
                 />
               </div>
+              </div>
 
-              <DialogFooter className="border-t border-border pt-3">
+              <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 gap-2 flex-row justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setBuyerModalOpen(false)}
-                  className="rounded-xl text-xs cta-btn-outline"
+                  className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={savingBuyer}
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex-1 sm:flex-initial"
                 >
                   {savingBuyer ? "Saving..." : editingBuyer ? "Update Account" : "Register Buyer"}
                 </Button>
@@ -2185,10 +2187,10 @@ export default function UserCustomerCredits() {
         {/* MODAL 2: ADD ADVANCE DEPOSIT                                              */}
         {/* ========================================================================= */}
         <Dialog open={depositModalOpen} onOpenChange={setDepositModalOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <ArrowDownLeft className="w-5 h-5 text-emerald-500" />
+                <ArrowDownLeft className="w-5 h-5 text-emerald-500 shrink-0" />
                 Add Advance Deposit
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -2197,15 +2199,16 @@ export default function UserCustomerCredits() {
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSubmitDeposit} className="space-y-4 py-2">
+            <form onSubmit={handleSubmitDeposit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Current Available Deposit:</span>
                   <span className="font-bold text-emerald-600 font-mono">
                     {fmt(depositBuyer?.availableDeposit || 0)}
                   </span>
                 </div>
-                <div className="flex justify-between mt-1">
+                <div className="flex justify-between gap-2 mt-1">
                   <span className="text-muted-foreground">Separate Udhar Debt:</span>
                   <span className="font-bold text-rose-500 font-mono">
                     {fmt(depositBuyer?.outstandingUdhar || 0)}
@@ -2228,7 +2231,7 @@ export default function UserCustomerCredits() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Payment Method</Label>
                   <Select value={depositMethod} onValueChange={setDepositMethod}>
@@ -2265,20 +2268,21 @@ export default function UserCustomerCredits() {
                   className="h-10 rounded-xl text-xs"
                 />
               </div>
+              </div>
 
-              <DialogFooter className="border-t border-border pt-3">
+              <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 gap-2 flex-row justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setDepositModalOpen(false)}
-                  className="rounded-xl text-xs cta-btn-outline"
+                  className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={submittingDeposit}
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0"
+                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 flex-1 sm:flex-initial"
                 >
                   {submittingDeposit ? "Recording..." : "Confirm Deposit"}
                 </Button>
@@ -2291,10 +2295,10 @@ export default function UserCustomerCredits() {
         {/* MODAL 3: RECEIVE UDHAR PAYMENT                                            */}
         {/* ========================================================================= */}
         <Dialog open={repaymentModalOpen} onOpenChange={setRepaymentModalOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <ArrowUpRight className="w-5 h-5 text-rose-500" />
+                <ArrowUpRight className="w-5 h-5 text-rose-500 shrink-0" />
                 Receive Udhar Repayment
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -2303,9 +2307,10 @@ export default function UserCustomerCredits() {
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSubmitRepayment} className="space-y-4 py-2">
+            <form onSubmit={handleSubmitRepayment} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Current Total Udhar Debt:</span>
                   <span className="font-bold text-rose-600 dark:text-rose-400 font-mono text-sm">
                     {fmt(repaymentBuyer?.outstandingUdhar || 0)}
@@ -2328,7 +2333,7 @@ export default function UserCustomerCredits() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Payment Method</Label>
                   <Select value={repaymentMethod} onValueChange={setRepaymentMethod}>
@@ -2365,20 +2370,21 @@ export default function UserCustomerCredits() {
                   className="h-10 rounded-xl text-xs"
                 />
               </div>
+              </div>
 
-              <DialogFooter className="border-t border-border pt-3">
+              <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 gap-2 flex-row justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setRepaymentModalOpen(false)}
-                  className="rounded-xl text-xs cta-btn-outline"
+                  className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={submittingRepayment}
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white border-0"
+                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white border-0 flex-1 sm:flex-initial"
                 >
                   {submittingRepayment ? "Settling..." : "Confirm Repayment"}
                 </Button>
@@ -2391,10 +2397,10 @@ export default function UserCustomerCredits() {
         {/* MODAL 4: BUYER IDENTITY DISAMBIGUATION / SELECTION MODAL                  */}
         {/* ========================================================================= */}
         <Dialog open={disambiguationOpen} onOpenChange={setDisambiguationOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-sky-500" />
+                <ShieldCheck className="w-5 h-5 text-sky-500 shrink-0" />
                 Select Verified Buyer Account
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -2402,7 +2408,7 @@ export default function UserCustomerCredits() {
               </DialogDescription>
             </DialogHeader>
 
-            <div className="max-h-72 overflow-y-auto space-y-2 py-2 pr-1">
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2 p-4 sm:p-6">
               {disambiguationMatches.length === 0 ? (
                 <div className="text-center py-6 text-xs text-muted-foreground">
                   No matching buyers registered. Please register the buyer profile first.
@@ -2417,20 +2423,20 @@ export default function UserCustomerCredits() {
                       else if (disambiguationAction === "repayment") handleOpenRepayment(b);
                       else handleOpenHistory(b);
                     }}
-                    className="w-full text-left p-3 rounded-xl bg-muted/40 hover:bg-sky-500/10 hover:border-sky-500/30 border border-border flex items-center justify-between text-xs transition-all"
+                    className="w-full text-left p-3 rounded-xl bg-muted/40 hover:bg-sky-500/10 hover:border-sky-500/30 border border-border flex items-center justify-between gap-2 text-xs transition-all"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-foreground">{b.customerName}</span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-foreground truncate">{b.customerName}</span>
                         <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-muted border border-border">
                           {b.buyerId}
                         </span>
                       </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                      <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
                         {b.customerPhone || "No phone listed"}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       {disambiguationAction === "repayment" ? (
                         <p className="font-mono font-bold text-rose-500">{fmt(b.outstandingUdhar)}</p>
                       ) : (
@@ -2443,11 +2449,11 @@ export default function UserCustomerCredits() {
               )}
             </div>
 
-            <DialogFooter className="border-t border-border pt-3">
+            <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0">
               <Button
                 variant="outline"
                 onClick={() => setDisambiguationOpen(false)}
-                className="rounded-xl text-xs cta-btn-outline"
+                className="rounded-xl text-xs cta-btn-outline w-full sm:w-auto"
               >
                 Close
               </Button>
@@ -2459,18 +2465,18 @@ export default function UserCustomerCredits() {
         {/* MODAL 5: STATEMENT / KHATA HISTORY                                       */}
         {/* ========================================================================= */}
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-          <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
-            <DialogHeader>
-              <DialogTitle className="text-base font-bold flex items-center justify-between">
-                <span className="flex items-center gap-2">
-                  <History className="w-5 h-5 text-sky-500" />
-                  Khata Statement: {historyBuyer?.customerName || "Customer"} ({historyBuyer?.buyerId})
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-2xl max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
+              <DialogTitle className="text-base font-bold flex flex-wrap items-center justify-between gap-2 pr-4">
+                <span className="flex items-center gap-2 min-w-0">
+                  <History className="w-5 h-5 text-sky-500 shrink-0" />
+                  <span className="truncate">Khata Statement: {historyBuyer?.customerName || "Customer"} ({historyBuyer?.buyerId})</span>
                 </span>
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => historyBuyer && handleShareStatement(historyBuyer)}
-                  className="rounded-xl text-xs font-semibold gap-1.5"
+                  className="rounded-xl text-xs font-semibold gap-1.5 shrink-0"
                 >
                   <Share2 className="w-3.5 h-3.5" /> Share
                 </Button>
@@ -2480,37 +2486,39 @@ export default function UserCustomerCredits() {
               </DialogDescription>
             </DialogHeader>
 
-            <div className="grid grid-cols-3 gap-3 p-3 rounded-xl bg-muted/40 border border-border text-xs">
+            <div className="px-4 sm:px-6 pt-3 shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 p-3 rounded-xl bg-muted/40 border border-border text-xs">
               <div>
                 <p className="text-[10px] font-bold text-muted-foreground uppercase">OUTSTANDING UDHAR</p>
-                <p className="text-base font-extrabold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
+                <p className="text-sm sm:text-base font-extrabold text-rose-600 dark:text-rose-400 font-mono mt-0.5">
                   {fmt(historyBuyer?.outstandingUdhar || 0)}
                 </p>
               </div>
               <div>
                 <p className="text-[10px] font-bold text-muted-foreground uppercase">AVAILABLE DEPOSIT</p>
-                <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
+                <p className="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
                   {fmt(historyBuyer?.availableDeposit || 0)}
                 </p>
               </div>
               <div>
                 <p className="text-[10px] font-bold text-muted-foreground uppercase">CREDIT LIMIT</p>
-                <p className="text-base font-extrabold text-foreground font-mono mt-0.5">
+                <p className="text-sm sm:text-base font-extrabold text-foreground font-mono mt-0.5">
                   {fmt(historyBuyer?.creditLimit || 0)}
                 </p>
               </div>
             </div>
+            </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2.5 py-2 pr-1">
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 p-4 sm:px-6">
               {!historyBuyer?.transactions || historyBuyer.transactions.length === 0 ? (
                 <p className="text-center py-8 text-xs text-muted-foreground">No ledger transactions recorded yet.</p>
               ) : (
                 historyBuyer.transactions.map((t) => (
                   <div
                     key={t.id}
-                    className="p-3.5 rounded-2xl bg-muted/30 border border-border flex items-center justify-between text-xs"
+                    className="p-3.5 rounded-2xl bg-muted/30 border border-border flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div
                         className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                           t.type === "deposit_add" || t.type === "udhar_repayment" || t.type === "payment"
@@ -2524,8 +2532,8 @@ export default function UserCustomerCredits() {
                           <ArrowUpRight className="w-4 h-4" />
                         )}
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-foreground">
                             {t.type === "deposit_add"
                               ? "Deposit Added"
@@ -2537,14 +2545,14 @@ export default function UserCustomerCredits() {
                           </span>
                           <span className="text-[10px] text-muted-foreground">{t.paymentMethod || "Cash"}</span>
                         </div>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">{t.note || "No note recorded"}</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{t.note || "No note recorded"}</p>
                         {t.referenceId && (
-                          <p className="text-[10px] font-mono text-muted-foreground">Ref: {t.referenceId}</p>
+                          <p className="text-[10px] font-mono text-muted-foreground truncate">Ref: {t.referenceId}</p>
                         )}
                       </div>
                     </div>
 
-                    <div className="text-right">
+                    <div className="text-right shrink-0 ml-auto">
                       <p
                         className={`font-black font-mono text-sm ${
                           t.type === "deposit_add" || t.type === "udhar_repayment" || t.type === "payment"
@@ -2570,8 +2578,8 @@ export default function UserCustomerCredits() {
               )}
             </div>
 
-            <DialogFooter className="border-t border-border pt-3">
-              <Button variant="outline" onClick={() => setHistoryOpen(false)} className="rounded-xl text-xs cta-btn-outline">
+            <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0">
+              <Button variant="outline" onClick={() => setHistoryOpen(false)} className="rounded-xl text-xs cta-btn-outline w-full sm:w-auto">
                 Close
               </Button>
             </DialogFooter>
@@ -2582,27 +2590,28 @@ export default function UserCustomerCredits() {
         {/* MODAL 6: THERMAL-READY PRINTABLE RECEIPT                                   */}
         {/* ========================================================================= */}
         <Dialog open={receiptModalOpen} onOpenChange={setReceiptModalOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle className="text-base font-bold flex items-center justify-between">
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
+              <DialogTitle className="text-base font-bold flex flex-wrap items-center justify-between gap-2 pr-4">
                 <span className="flex items-center gap-2">
-                  <Receipt className="w-5 h-5 text-emerald-500" />
+                  <Receipt className="w-5 h-5 text-emerald-500 shrink-0" />
                   Transaction Receipt
                 </span>
                 <Button
                   onClick={handlePrintReceipt}
                   size="sm"
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 gap-1.5"
+                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 gap-1.5 shrink-0"
                 >
                   <Printer className="w-3.5 h-3.5" /> Print
                 </Button>
               </DialogTitle>
             </DialogHeader>
 
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
             {receiptData && (
               <div
                 id="thermal-receipt"
-                className="p-5 rounded-xl border border-dashed border-border bg-card text-foreground font-mono text-xs space-y-3"
+                className="p-4 sm:p-5 rounded-xl border border-dashed border-border bg-card text-foreground font-mono text-xs space-y-3"
               >
                 {/* Store Header */}
                 <div className="text-center border-b border-border pb-3">
@@ -2618,23 +2627,23 @@ export default function UserCustomerCredits() {
 
                 {/* Details */}
                 <div className="space-y-1 text-[11px]">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">Receipt No:</span>
                     <span className="font-bold">{receiptData.refNo}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">Date:</span>
                     <span>{new Date(receiptData.date).toLocaleString()}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">Buyer ID:</span>
                     <span className="font-bold">{receiptData.buyer.buyerId}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">Buyer Name:</span>
                     <span className="font-bold">{receiptData.buyer.customerName}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">Payment Mode:</span>
                     <span>{receiptData.paymentMethod}</span>
                   </div>
@@ -2648,11 +2657,11 @@ export default function UserCustomerCredits() {
 
                 {/* Balances After */}
                 <div className="border-t border-border pt-2 space-y-1 text-[11px]">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">Available Deposit Balance:</span>
                     <span className="font-bold text-emerald-600">{fmt(receiptData.depositBalanceAfter)}</span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-muted-foreground">Remaining Outstanding Udhar:</span>
                     <span className="font-bold text-rose-500">{fmt(receiptData.udharBalanceAfter)}</span>
                   </div>
@@ -2665,18 +2674,19 @@ export default function UserCustomerCredits() {
                 </div>
               </div>
             )}
+            </div>
 
-            <DialogFooter className="border-t border-border pt-3 flex justify-between items-center">
+            <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 flex flex-row flex-wrap justify-between items-center gap-2">
               <Button
                 variant="outline"
                 onClick={() => setReceiptModalOpen(false)}
-                className="rounded-xl text-xs cta-btn-outline"
+                className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
               >
                 Close
               </Button>
               <Button
                 onClick={() => receiptData && handleShareStatement(receiptData.buyer)}
-                className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 gap-1.5"
+                className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 gap-1.5 flex-1 sm:flex-initial"
               >
                 <Share2 className="w-3.5 h-3.5" /> Share WhatsApp Slip
               </Button>
@@ -2686,10 +2696,10 @@ export default function UserCustomerCredits() {
 
         {/* Configure Minimum Deposit Settings Modal */}
         <Dialog open={minDepositModalOpen} onOpenChange={setMinDepositModalOpen}>
-          <DialogContent className="max-w-md rounded-2xl bg-card border-border">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl bg-card border-border min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-sky-500" />
+                <ShieldCheck className="w-5 h-5 text-sky-500 shrink-0" />
                 Configure Minimum Deposit Setting
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
@@ -2697,7 +2707,7 @@ export default function UserCustomerCredits() {
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4 py-2">
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-4 p-4 sm:p-6">
               <div>
                 <Label className="text-xs font-bold text-foreground">
                   Minimum Deposit Amount ({activeCurrencyCode})
@@ -2720,7 +2730,7 @@ export default function UserCustomerCredits() {
 
               <div className="p-3 rounded-xl bg-muted/40 border border-border text-xs space-y-1.5">
                 <p className="font-semibold text-foreground">Standard Regional Recommendations:</p>
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-muted-foreground">
                   <button
                     type="button"
                     onClick={() => setCustomMinInput("100")}
@@ -2753,17 +2763,17 @@ export default function UserCustomerCredits() {
               </div>
             </div>
 
-            <DialogFooter className="flex justify-between items-center gap-2">
+            <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 flex flex-row justify-between items-center gap-2">
               <Button
                 variant="outline"
                 onClick={() => setMinDepositModalOpen(false)}
-                className="rounded-xl text-xs cta-btn-outline"
+                className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
               >
                 Cancel
               </Button>
               <Button
                 onClick={() => handleSaveMinDepositSetting(Number(customMinInput) || 0)}
-                className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+                className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex-1 sm:flex-initial"
               >
                 Save Setting
               </Button>
@@ -2775,10 +2785,10 @@ export default function UserCustomerCredits() {
         {/* MODAL 7: BULK DEPOSIT MODAL                                               */}
         {/* ========================================================================= */}
         <Dialog open={bulkDepositModalOpen} onOpenChange={setBulkDepositModalOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <ArrowDownLeft className="w-5 h-5 text-emerald-500" />
+                <ArrowDownLeft className="w-5 h-5 text-emerald-500 shrink-0" />
                 Bulk Store Credit Deposit
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -2786,14 +2796,15 @@ export default function UserCustomerCredits() {
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSubmitBulkDeposit} className="space-y-4 py-2">
+            <form onSubmit={handleSubmitBulkDeposit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-1">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Target Recipients:</span>
                   <span className="font-bold text-foreground font-mono">{selectedBuyerIds.length} Buyers</span>
                 </div>
                 {Number(bulkDepositAmount) > 0 && (
-                  <div className="flex justify-between border-t border-emerald-500/20 pt-1 mt-1">
+                  <div className="flex justify-between gap-2 border-t border-emerald-500/20 pt-1 mt-1">
                     <span className="font-semibold text-emerald-800 dark:text-emerald-300">Total Capital Credited:</span>
                     <span className="font-extrabold text-emerald-600 dark:text-emerald-400 font-mono text-sm">
                       {fmt(Number(bulkDepositAmount) * selectedBuyerIds.length)}
@@ -2842,20 +2853,21 @@ export default function UserCustomerCredits() {
                   className="h-10 rounded-xl text-xs"
                 />
               </div>
+              </div>
 
-              <DialogFooter className="border-t border-border pt-3">
+              <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 gap-2 flex-row justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setBulkDepositModalOpen(false)}
-                  className="rounded-xl text-xs cta-btn-outline"
+                  className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={submittingBulkDeposit}
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0"
+                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 flex-1 sm:flex-initial"
                 >
                   {submittingBulkDeposit ? "Processing..." : `Deposit to ${selectedBuyerIds.length} Accounts`}
                 </Button>
@@ -2868,21 +2880,22 @@ export default function UserCustomerCredits() {
         {/* MODAL 8: BULK PAY / CLEAR UDHAR MODAL                                     */}
         {/* ========================================================================= */}
         <Dialog open={bulkPayModalOpen} onOpenChange={setBulkPayModalOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <ArrowUpRight className="w-5 h-5 text-rose-500" />
-                Bulk Udhar Settlement & Payment
+                <ArrowUpRight className="w-5 h-5 text-rose-500 shrink-0" />
+                Bulk Udhar Settlement &amp; Payment
               </DialogTitle>
               <DialogDescription className="text-xs">
                 Clear or reduce unpaid udhar debts for <strong className="text-foreground">{selectedBuyerIds.length}</strong> selected buyers.
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSubmitBulkPay} className="space-y-4 py-2">
+            <form onSubmit={handleSubmitBulkPay} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="space-y-2">
                 <Label className="text-xs font-semibold">Settlement Mode</Label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setBulkPayMode("clear_full")}
@@ -2957,20 +2970,21 @@ export default function UserCustomerCredits() {
                   className="h-10 rounded-xl text-xs"
                 />
               </div>
+              </div>
 
-              <DialogFooter className="border-t border-border pt-3">
+              <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 gap-2 flex-row justify-end">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setBulkPayModalOpen(false)}
-                  className="rounded-xl text-xs cta-btn-outline"
+                  className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={submittingBulkPay}
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white border-0"
+                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white border-0 flex-1 sm:flex-initial"
                 >
                   {submittingBulkPay ? "Processing..." : `Process for ${selectedBuyerIds.length} Buyers`}
                 </Button>
@@ -2983,10 +2997,10 @@ export default function UserCustomerCredits() {
         {/* MODAL 9: BULK DELETE CONFIRMATION                                         */}
         {/* ========================================================================= */}
         <Dialog open={bulkDeleteModalOpen} onOpenChange={setBulkDeleteModalOpen}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
+          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] flex flex-col p-0 gap-0 overflow-hidden min-w-0">
+            <DialogHeader className="p-4 sm:p-6 pb-3 pr-10 border-b border-border shrink-0">
               <DialogTitle className="text-base font-bold flex items-center gap-2 text-rose-600">
-                <Trash2 className="w-5 h-5 text-rose-600" />
+                <Trash2 className="w-5 h-5 text-rose-600 shrink-0" />
                 Delete {selectedBuyerIds.length} Selected Buyers?
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -2994,6 +3008,7 @@ export default function UserCustomerCredits() {
               </DialogDescription>
             </DialogHeader>
 
+            <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto">
             <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs space-y-2 text-rose-700 dark:text-rose-300">
               <p className="font-semibold flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -3003,13 +3018,14 @@ export default function UserCustomerCredits() {
                 Selected accounts will be permanently detached from the active buyer list. Any current positive store credit or active udhar will no longer be tracked under these accounts.
               </p>
             </div>
+            </div>
 
-            <DialogFooter className="border-t border-border pt-3">
+            <DialogFooter className="border-t border-border p-4 sm:px-6 bg-muted/20 shrink-0 gap-2 flex-row justify-end">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setBulkDeleteModalOpen(false)}
-                className="rounded-xl text-xs cta-btn-outline"
+                className="rounded-xl text-xs cta-btn-outline flex-1 sm:flex-initial"
               >
                 Cancel
               </Button>
@@ -3018,7 +3034,7 @@ export default function UserCustomerCredits() {
                 variant="destructive"
                 disabled={submittingBulkDelete}
                 onClick={handleSubmitBulkDelete}
-                className="rounded-xl text-xs font-bold cta-btn"
+                className="rounded-xl text-xs font-bold cta-btn flex-1 sm:flex-initial"
               >
                 {submittingBulkDelete ? "Deleting..." : `Delete ${selectedBuyerIds.length} Accounts`}
               </Button>

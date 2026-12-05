@@ -20,6 +20,7 @@ import { providerConnectionTester } from "./src/server/ai/tester/providerConnect
 import { usageLogger } from "./src/server/ai/usage/usageLogger";
 import { teamService } from "./src/server/team/teamService";
 import { businessDataSyncService } from "./src/server/team/businessDataSyncService";
+import { offlineTransactionSyncService } from "./src/server/pos/offlineTransactionSyncService";
 import { settingsService } from "./src/server/settings/settingsService";
 import { businessExtendedStorage } from "./src/server/businesses/businessExtendedStorage";
 import { newsletterService } from "./src/server/newsletter/newsletterService";
@@ -91,6 +92,10 @@ import {
 } from "./src/server/subscriptions/subscriptionLifecycleService";
 import { detectConversationalLanguage } from "./src/server/ai/languageDetector";
 import { mobileNavigationService } from "./src/server/navigation/mobileNavigationService";
+import { passwordSecurityService } from "./src/server/auth/passwordSecurityService";
+import { errorMonitoringService } from "./src/server/monitoring/errorMonitoringService";
+import { databaseBackupService } from "./src/server/backup/backupService";
+import crypto from "crypto";
 
 async function requireLegacyAgentAdminPermission(
   req: Request,
@@ -203,9 +208,22 @@ const modelRouter = new ModelRouter();
 const productVerifier = new ProductVerifier(modelRouter);
 const productAnalyzer = new ProductAnalyzer(modelRouter, productVerifier);
 
+// Attach per-request correlation ID & security headers (no frame-blocking inside preview iframe)
+app.use((req: Request, res: Response, next: express.NextFunction) => {
+  const reqId = (req.headers["x-request-id"] as string) || crypto.randomBytes(6).toString("hex");
+  (req as any).requestId = reqId;
+  res.setHeader("X-Request-Id", reqId);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
+
 // General health check endpoint
-app.get("/api/health", (req: Request, res: Response) => {
-  res.json({ status: "ok" });
+app.get("/api/health", (_req: Request, res: Response) => {
+  res.json({
+    status: "ok",
+    monitoring: errorMonitoringService.getStatus(),
+  });
 });
 
 // GeFlow AI Referral & Commission System API endpoints
@@ -236,13 +254,7 @@ const FORBIDDEN_PROXY_HEADERS = new Set([
 ]);
 
 app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
-  // If response already finished, exit immediately
   if (res.headersSent || res.writableEnded) return;
-  try {
-    fs.appendFileSync("/tmp/proxy-trace.log", `[${new Date().toISOString()}] ${req.method} ${req.url}\n`);
-  } catch (_e) {
-    // Ignore trace logging errors
-  }
 
   try {
     const rawUrl = req.url || "/";
@@ -256,34 +268,48 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
       }
     }
 
-    const srvKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2a3ZsanhodWZzcmd5ZnNxcmtjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MDU5MDM0MywiZXhwIjoyMDk2MTY2MzQzfQ.LEwFjg1t256dibB7MaWlm3fnL6g6NCD7D-BceawDTLA";
+    const srvKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
     const anonKey =
       process.env.VITE_SUPABASE_ANON_KEY ||
       process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2a3ZsanhodWZzcmd5ZnNxcmtjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1OTAzNDMsImV4cCI6MjA5NjE2NjM0M30.sef1DVX7ysCEXrNlptxJbht-RvsHxxVze6Op5o95NbE";
 
-    // Platform/system tables that MUST ALWAYS have elevated service rights so RLS never blanks rows or blocks admin CRUD
-    const isPlatformTable = /^\/rest\/v1\/(invoices|pricing_plans|feature_modules|public_feature_modules|plan_limits|platform_settings|business_categories|product_categories|business_category_internal|announcements|coupons|public_settings|newsletter_subscribers|refund_requests)/i.test(rawUrl);
+    // Public catalog/settings tables allow elevated read-only GET when explicitly requested by client,
+    // while mutations require verified admin credentials.
+    const isPublicReadPlatformTable =
+      req.method === "GET" &&
+      /^\/rest\/v1\/(pricing_plans|public_feature_modules|plan_limits|business_categories|product_categories|announcements|public_settings)/i.test(rawUrl);
 
     const authHdr = headers["authorization"] || "";
     let isElevatedUser = false;
+    let proxyUser: { id: string; email?: string; isAdmin?: boolean } | null = null;
     if (authHdr.startsWith("Bearer ") && !authHdr.includes(anonKey)) {
       try {
         const decoded = await verifyUserToken(authHdr);
-        if (
-          decoded?.email?.toLowerCase() === "gepardwebs@gmail.com" ||
-          (decoded as any)?.app_metadata?.role === "admin"
-        ) {
-          isElevatedUser = true;
+        if (decoded?.id) {
+          let isDbAdmin =
+            decoded.email?.toLowerCase() === "gepardwebs@gmail.com" ||
+            (decoded as any)?.app_metadata?.role === "admin";
+          if (!isDbAdmin) {
+            const { data: roleRow } = await serverSupabase
+              .from("user_roles")
+              .select("role")
+              .eq("user_id", decoded.id)
+              .eq("role", "admin")
+              .maybeSingle();
+            if (roleRow) isDbAdmin = true;
+          }
+          proxyUser = { id: decoded.id, email: decoded.email, isAdmin: isDbAdmin };
+          if (isDbAdmin) {
+            isElevatedUser = true;
+          }
         }
       } catch {
         /* ignore */
       }
     }
 
-    if (isPlatformTable || isElevatedUser) {
+    if ((isPublicReadPlatformTable || isElevatedUser) && srvKey) {
       headers["apikey"] = srvKey;
       headers["authorization"] = `Bearer ${srvKey}`;
     } else {
@@ -406,12 +432,22 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
       }
     }
 
-    // Intercept held_orders queries and mutations since table is not in Supabase schema cache
+    // Intercept held_orders queries and mutations (requires authorized tenant membership)
     if (/^\/rest\/v1\/held_orders/i.test(rawUrl)) {
+      if (!proxyUser) {
+        return res.status(401).json({ error: "Authentication required for held_orders." });
+      }
+      const bizMatch = rawUrl.match(/business_id=eq\.([^&]+)/i);
+      const queryBizId = bizMatch ? decodeURIComponent(bizMatch[1]) : "";
       if (req.method === "GET") {
-        const bizMatch = rawUrl.match(/business_id=eq\.([^&]+)/i);
-        const bizId = bizMatch ? decodeURIComponent(bizMatch[1]) : "";
-        const orders = bizId ? (businessDataSyncService.getOrCreateBusinessUnit(bizId).held_orders || []) : [];
+        if (!queryBizId) return res.status(200).json([]);
+        const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+          userId: proxyUser.id,
+          businessId: queryBizId,
+          isPlatformAdmin: Boolean(proxyUser.isAdmin),
+        });
+        if (!orgAuth.allowed) return res.status(403).json({ error: orgAuth.reason || "Forbidden" });
+        const orders = businessDataSyncService.getOrCreateBusinessUnit(queryBizId).held_orders || [];
         res.setHeader("content-type", "application/json");
         res.setHeader("content-range", `0-${Math.max(0, orders.length - 1)}/${orders.length}`);
         return res.status(200).json(orders);
@@ -419,6 +455,12 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
       if (req.method === "POST") {
         const payload = Array.isArray(req.body) ? req.body[0] : req.body;
         if (payload && payload.business_id) {
+          const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+            userId: proxyUser.id,
+            businessId: String(payload.business_id),
+            isPlatformAdmin: Boolean(proxyUser.isAdmin),
+          });
+          if (!orgAuth.allowed) return res.status(403).json({ error: orgAuth.reason || "Forbidden" });
           const saved = businessDataSyncService.saveHeldOrder(payload.business_id, payload);
           res.setHeader("content-type", "application/json");
           const acceptHdr = (headers["accept"] || "").toLowerCase();
@@ -431,11 +473,18 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
       }
       if (req.method === "DELETE") {
         const idMatch = rawUrl.match(/id=eq\.([^&]+)/i);
-        const bizMatch = rawUrl.match(/business_id=eq\.([^&]+)/i);
         const orderId = idMatch ? decodeURIComponent(idMatch[1]) : "";
-        const bizId = bizMatch ? decodeURIComponent(bizMatch[1]) : "";
+        if (!queryBizId) {
+          return res.status(400).json({ error: "business_id filter is required." });
+        }
+        const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+          userId: proxyUser.id,
+          businessId: queryBizId,
+          isPlatformAdmin: Boolean(proxyUser.isAdmin),
+        });
+        if (!orgAuth.allowed) return res.status(403).json({ error: orgAuth.reason || "Forbidden" });
         if (orderId) {
-          businessDataSyncService.deleteHeldOrder(bizId, orderId);
+          businessDataSyncService.deleteHeldOrder(queryBizId, orderId);
         }
         return res.status(204).end();
       }
@@ -540,9 +589,7 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
       }
     }
 
-    fs.appendFileSync("/tmp/proxy-trace.log", `Before fetch to ${proxyTargetUrl}, body type: ${typeof fetchOptions.body}\n`);
     const upstreamRes = await fetch(proxyTargetUrl, fetchOptions);
-    fs.appendFileSync("/tmp/proxy-trace.log", `After fetch, status: ${upstreamRes.status}\n`);
 
     if (res.headersSent || res.writableEnded) return;
 
@@ -555,6 +602,7 @@ app.use("/api/supabase-proxy", async (req: Request, res: Response) => {
       "alt-svc",
       "set-cookie",
       "strict-transport-security",
+      "x-frame-options",
     ]);
 
     res.status(upstreamRes.status);
@@ -971,6 +1019,65 @@ app.get("/api/ai/traces", async (req: Request, res: Response) => {
   }
 });
 
+async function requirePlatformAdmin(req: Request, res: Response, next: express.NextFunction) {
+  try {
+    const auth = await organizationAuthService.resolveUser(req);
+    if (!auth) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    let isAdmin = auth.isPlatformAdmin;
+    if (!isAdmin) {
+      const { data: roleRow } = await serverSupabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", auth.userId)
+        .eq("role", "admin")
+        .maybeSingle();
+      if (roleRow) isAdmin = true;
+    }
+    if (!isAdmin) {
+      return res.status(403).json({ success: false, error: "Administrator privileges required." });
+    }
+    (req as any).adminUser = auth;
+    return next();
+  } catch (err: any) {
+    return res.status(401).json({ success: false, error: err?.message || "Unauthorized" });
+  }
+}
+
+async function requireBusinessAccess(
+  req: Request,
+  res: Response,
+  businessId: string,
+  requiredRole?: "owner" | "admin" | "manager" | "cashier" | "inventory" | "member"
+) {
+  const actor = await organizationAuthService.resolveUser(req);
+  if (!actor) {
+    res.status(401).json({ success: false, code: "UNAUTHORIZED", error: "Authentication required." });
+    return null;
+  }
+  const cleanBizId = String(businessId || "").trim();
+  if (!cleanBizId) {
+    res.status(400).json({ success: false, code: "VALIDATION_ERROR", error: "businessId is required." });
+    return null;
+  }
+  const auth = await organizationAuthService.authorizeOrganizationAccess({
+    userId: actor.userId,
+    businessId: cleanBizId,
+    requiredRole,
+    isPlatformAdmin: actor.isPlatformAdmin,
+  });
+  if (!auth.allowed) {
+    res.status(403).json({
+      success: false,
+      code: "ORG_ACCESS_DENIED",
+      error: auth.reason || "Unauthorized access to target organization.",
+    });
+    return null;
+  }
+  return { actor, auth };
+}
+
 // ==========================================
 // Team Invitation & Workspace Membership APIs
 // ==========================================
@@ -978,6 +1085,10 @@ app.get("/api/ai/traces", async (req: Request, res: Response) => {
 // List registered users for auto-selecting / autocomplete in Team Hub invite modal
 app.get("/api/team/registered-users", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const q = ((req.query.q || req.query.query || "") as string).trim().toLowerCase();
     const excludeOwnerId = ((req.query.excludeOwnerId || "") as string).trim();
 
@@ -1039,6 +1150,10 @@ app.get("/api/team/registered-users", async (req: Request, res: Response) => {
 // Check if user is registered in Database or Auth
 app.get("/api/team/check-user", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const email = (req.query.email as string || "").trim().toLowerCase();
     if (!email || !email.includes("@")) {
       return res.json({ success: true, isRegistered: false });
@@ -1087,6 +1202,11 @@ app.get("/api/team/check-user", async (req: Request, res: Response) => {
 // Add or Invite User (Unified: Verifies database & auth first)
 app.post("/api/team/add-or-invite-user", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+
     const {
       ownerId,
       ownerName,
@@ -1108,8 +1228,15 @@ app.post("/api/team/add-or-invite-user", async (req: Request, res: Response) => 
       return res.status(400).json({ success: false, error: "Valid email is required." });
     }
 
+    if (businessId) {
+      const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+      if (!access) return;
+    } else if (ownerId && ownerId !== actor.userId && !actor.isPlatformAdmin) {
+      return res.status(403).json({ success: false, error: "Cannot manage team for another owner." });
+    }
+
     // Resolve valid UUID for realOwnerId and realBizId
-    let realOwnerId = (ownerId && ownerId.length >= 32 && /^[0-9a-f-]+$/i.test(ownerId)) ? ownerId : null;
+    let realOwnerId = (ownerId && ownerId.length >= 32 && /^[0-9a-f-]+$/i.test(ownerId)) ? ownerId : actor.userId;
     let realBizId = businessId || "";
     let realBizName = businessName || "Store";
     let realBizAddress = businessAddress || "";
@@ -1127,26 +1254,8 @@ app.post("/api/team/add-or-invite-user", async (req: Request, res: Response) => 
         realBizName = bRow.business_name || realBizName;
         realBizAddress = bRow.business_address || realBizAddress;
         realCurrency = bRow.currency || realCurrency;
-        if (!realOwnerId && bRow.owner_user_id) {
+        if (bRow.owner_user_id) {
           realOwnerId = bRow.owner_user_id;
-        }
-      }
-    }
-
-    if (!realOwnerId) {
-      const { data: anyBiz } = await serverSupabase
-        .from("businesses")
-        .select("id, business_name, owner_user_id, business_address, currency")
-        .limit(1)
-        .maybeSingle();
-
-      if (anyBiz?.owner_user_id) {
-        realOwnerId = anyBiz.owner_user_id;
-        if (!realBizId) {
-          realBizId = anyBiz.id;
-          realBizName = anyBiz.business_name || realBizName;
-          realBizAddress = anyBiz.business_address || realBizAddress;
-          realCurrency = anyBiz.currency || realCurrency;
         }
       }
     }
@@ -1371,7 +1480,7 @@ app.post("/api/team/add-or-invite-user", async (req: Request, res: Response) => 
 });
 
 // Create Team Invitation
-app.post("/api/team/invite", (req: Request, res: Response) => {
+app.post("/api/team/invite", async (req: Request, res: Response) => {
   try {
     const {
       ownerId,
@@ -1391,10 +1500,13 @@ app.post("/api/team/invite", (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: "Email and Business ID are required." });
     }
 
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
+
     const result = teamService.createInvitation({
-      ownerId: ownerId || "owner",
+      ownerId: ownerId || access.actor.userId,
       ownerName: ownerName || "Store Owner",
-      ownerEmail,
+      ownerEmail: ownerEmail || access.actor.email,
       businessId,
       businessName: businessName || "Store",
       businessAddress,
@@ -1416,10 +1528,17 @@ app.post("/api/team/invite", (req: Request, res: Response) => {
 });
 
 // Get Pending Invitations for User
-app.get("/api/team/invitations", (req: Request, res: Response) => {
+app.get("/api/team/invitations", async (req: Request, res: Response) => {
   try {
-    const email = req.query.email as string | undefined;
-    const userId = req.query.userId as string | undefined;
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const email = (req.query.email as string | undefined) || actor.email;
+    const userId = (req.query.userId as string | undefined) || actor.userId;
+    if (!actor.isPlatformAdmin && userId && userId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Cannot query invitations for another user." });
+    }
     const invitations = teamService.getPendingInvitations(email, userId);
     res.json({ success: true, invitations });
   } catch (err: any) {
@@ -1428,17 +1547,25 @@ app.get("/api/team/invitations", (req: Request, res: Response) => {
 });
 
 // Accept Invitation
-app.post("/api/team/accept", (req: Request, res: Response) => {
+app.post("/api/team/accept", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const { invitationId, userId, userEmail, userName } = req.body || {};
-    if (!invitationId || !userEmail) {
+    const effectiveEmail = (actor.email || userEmail || "").trim();
+    if (!invitationId || !effectiveEmail) {
       return res.status(400).json({ success: false, error: "Invitation ID and User Email are required." });
+    }
+    if (!actor.isPlatformAdmin && userId && userId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
     }
 
     const result = teamService.acceptInvitation({
       invitationId,
-      userId: userId || "user_" + Date.now(),
-      userEmail,
+      userId: actor.userId,
+      userEmail: effectiveEmail,
       userName,
     });
 
@@ -1453,14 +1580,19 @@ app.post("/api/team/accept", (req: Request, res: Response) => {
 });
 
 // Decline Invitation
-app.post("/api/team/decline", (req: Request, res: Response) => {
+app.post("/api/team/decline", async (req: Request, res: Response) => {
   try {
-    const { invitationId, userEmail, userId } = req.body || {};
-    if (!invitationId || !userEmail) {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const { invitationId, userEmail } = req.body || {};
+    const effectiveEmail = (actor.email || userEmail || "").trim();
+    if (!invitationId || !effectiveEmail) {
       return res.status(400).json({ success: false, error: "Invitation ID and User Email are required." });
     }
 
-    const result = teamService.declineInvitation({ invitationId, userEmail, userId });
+    const result = teamService.declineInvitation({ invitationId, userEmail: effectiveEmail, userId: actor.userId });
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -1468,12 +1600,14 @@ app.post("/api/team/decline", (req: Request, res: Response) => {
 });
 
 // Resend Invitation
-app.post("/api/team/resend", (req: Request, res: Response) => {
+app.post("/api/team/resend", async (req: Request, res: Response) => {
   try {
     const { invitationId, businessId, email, ownerName } = req.body || {};
-    if (!email || (!invitationId && !businessId)) {
-      return res.status(400).json({ success: false, error: "Email and Business ID/Invitation ID are required." });
+    if (!email || !businessId) {
+      return res.status(400).json({ success: false, error: "Email and Business ID are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
 
     const result = teamService.resendInvitation({ invitationId, businessId, email, ownerName });
     res.json(result);
@@ -1483,10 +1617,17 @@ app.post("/api/team/resend", (req: Request, res: Response) => {
 });
 
 // Get Assigned Employee Stores for User
-app.get("/api/team/employee-businesses", (req: Request, res: Response) => {
+app.get("/api/team/employee-businesses", async (req: Request, res: Response) => {
   try {
-    const email = req.query.email as string | undefined;
-    const userId = req.query.userId as string | undefined;
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const email = (req.query.email as string | undefined) || actor.email;
+    const userId = (req.query.userId as string | undefined) || actor.userId;
+    if (!actor.isPlatformAdmin && userId && userId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
+    }
     const businesses = teamService.getEmployeeBusinesses(userId, email);
     res.json({ success: true, businesses });
   } catch (err: any) {
@@ -1495,13 +1636,27 @@ app.get("/api/team/employee-businesses", (req: Request, res: Response) => {
 });
 
 // Get Team Members for Business Owner
-app.get("/api/team/members", (req: Request, res: Response) => {
+app.get("/api/team/members", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const businessId = (req.query.businessId as string | undefined)?.trim();
     const ownerId = (req.query.ownerId as string | undefined)?.trim();
+    const cleanBizId = businessId && businessId !== "undefined" && businessId !== "null" ? businessId : undefined;
+    const cleanOwnerId = ownerId && ownerId !== "undefined" && ownerId !== "null" ? ownerId : undefined;
+
+    if (cleanBizId) {
+      const access = await requireBusinessAccess(req, res, cleanBizId);
+      if (!access) return;
+    } else if (!actor.isPlatformAdmin && cleanOwnerId && cleanOwnerId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
+    }
+
     const members = teamService.getTeamMembers({
-      businessId: businessId && businessId !== "undefined" && businessId !== "null" ? businessId : undefined,
-      ownerId: ownerId && ownerId !== "undefined" && ownerId !== "null" ? ownerId : undefined,
+      businessId: cleanBizId,
+      ownerId: cleanBizId ? cleanOwnerId : (cleanOwnerId || actor.userId),
     });
     res.json({ success: true, members });
   } catch (err: any) {
@@ -1510,8 +1665,12 @@ app.get("/api/team/members", (req: Request, res: Response) => {
 });
 
 // Add Direct Member (Store Owner adding an employee with credentials)
-app.post("/api/team/add-member", (req: Request, res: Response) => {
+app.post("/api/team/add-member", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const {
       businessId,
       businessName,
@@ -1527,16 +1686,18 @@ app.post("/api/team/add-member", (req: Request, res: Response) => {
       status,
     } = req.body || {};
 
-    if (!email || (!businessId && !ownerId)) {
-      return res.status(400).json({ success: false, error: "Email and Business ID (or Owner ID) are required." });
+    if (!email || !businessId) {
+      return res.status(400).json({ success: false, error: "Email and Business ID are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
 
     const result = teamService.addDirectMember({
-      businessId: businessId || "biz_" + (ownerId || "default"),
+      businessId,
       businessName,
       businessAddress,
       currency,
-      ownerId: ownerId || "owner",
+      ownerId: ownerId || actor.userId,
       ownerName,
       email,
       fullName: fullName || email.split("@")[0],
@@ -1553,13 +1714,23 @@ app.post("/api/team/add-member", (req: Request, res: Response) => {
 });
 
 // Remove Team Member
-app.post("/api/team/remove-member", (req: Request, res: Response) => {
+app.post("/api/team/remove-member", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const { businessId, memberId, ownerId } = req.body || {};
     if ((!businessId && !ownerId) || !memberId) {
       return res.status(400).json({ success: false, error: "businessId (or ownerId) and memberId are required." });
     }
-    const result = teamService.removeMember(businessId, memberId, ownerId);
+    if (businessId) {
+      const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+      if (!access) return;
+    } else if (!actor.isPlatformAdmin && ownerId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
+    }
+    const result = teamService.removeMember(businessId, memberId, ownerId || actor.userId);
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -1567,13 +1738,23 @@ app.post("/api/team/remove-member", (req: Request, res: Response) => {
 });
 
 // Update Member Role
-app.post("/api/team/update-role", (req: Request, res: Response) => {
+app.post("/api/team/update-role", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const { businessId, memberId, role, ownerId } = req.body || {};
     if ((!businessId && !ownerId) || !memberId || !role) {
       return res.status(400).json({ success: false, error: "businessId, memberId and role are required." });
     }
-    const result = teamService.updateMemberRole(businessId, memberId, role, ownerId);
+    if (businessId) {
+      const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+      if (!access) return;
+    } else if (!actor.isPlatformAdmin && ownerId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
+    }
+    const result = teamService.updateMemberRole(businessId, memberId, role, ownerId || actor.userId);
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -1581,13 +1762,23 @@ app.post("/api/team/update-role", (req: Request, res: Response) => {
 });
 
 // Update Member Status (Active / Inactive)
-app.post("/api/team/update-status", (req: Request, res: Response) => {
+app.post("/api/team/update-status", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const { businessId, memberId, isActive, ownerId } = req.body || {};
     if ((!businessId && !ownerId) || !memberId || isActive === undefined) {
       return res.status(400).json({ success: false, error: "businessId, memberId and isActive are required." });
     }
-    const result = teamService.updateMemberStatus(businessId, memberId, Boolean(isActive), ownerId);
+    if (businessId) {
+      const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+      if (!access) return;
+    } else if (!actor.isPlatformAdmin && ownerId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
+    }
+    const result = teamService.updateMemberStatus(businessId, memberId, Boolean(isActive), ownerId || actor.userId);
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -1622,10 +1813,17 @@ export function recordSystemActivity(event: Omit<ActivityEvent, "id" | "createdA
 }
 
 // User Notifications (Invitations & In-app Alerts)
-app.get("/api/team/notifications", (req: Request, res: Response) => {
+app.get("/api/team/notifications", async (req: Request, res: Response) => {
   try {
-    const email = req.query.email as string | undefined;
-    const userId = req.query.userId as string | undefined;
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const email = (req.query.email as string | undefined) || actor.email;
+    const userId = (req.query.userId as string | undefined) || actor.userId;
+    if (!actor.isPlatformAdmin && userId && userId !== actor.userId) {
+      return res.status(403).json({ success: false, error: "Forbidden." });
+    }
     const notifications = teamService.getNotifications(email, userId);
     res.json({ success: true, notifications });
   } catch (err: any) {
@@ -1709,7 +1907,7 @@ function isNotifMarkedRead(
 }
 
 // Mark Admin notifications as read persistently
-app.post("/api/admin/notifications/read", async (req: Request, res: Response) => {
+app.post("/api/admin/notifications/read", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { ids, markAll } = req.body || {};
     const state = loadAdminReadNotificationIds();
@@ -1751,7 +1949,7 @@ app.post("/api/admin/notifications/read", async (req: Request, res: Response) =>
 });
 
 // Admin Notifications Hub (Signups, Logins, AI usage, Businesses, Support, Referrals, Billing)
-app.get("/api/admin/notifications", async (_req: Request, res: Response) => {
+app.get("/api/admin/notifications", requirePlatformAdmin, async (_req: Request, res: Response) => {
   try {
     const notifs: any[] = [];
     const readState = loadAdminReadNotificationIds();
@@ -1889,8 +2087,16 @@ app.get("/api/admin/notifications", async (_req: Request, res: Response) => {
 // User Notifications (user-specific activity, invites, stock alerts, announcements)
 app.get("/api/user/notifications", async (req: Request, res: Response) => {
   try {
-    const userId = req.query.userId as string | undefined;
-    const email = req.query.email as string | undefined;
+    const authUser = await organizationAuthService.resolveUser(req);
+    if (!authUser) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    const requestedUserId = req.query.userId as string | undefined;
+    if (requestedUserId && requestedUserId !== authUser.userId && !authUser.isPlatformAdmin) {
+      return res.status(403).json({ success: false, error: "Cannot access notifications for another user." });
+    }
+    const userId = requestedUserId || authUser.userId;
+    const email = (req.query.email as string | undefined) || authUser.email;
     const businessId = req.query.businessId as string | undefined;
     const notifs: any[] = [];
 
@@ -1900,21 +2106,17 @@ app.get("/api/user/notifications", async (req: Request, res: Response) => {
       (invites || []).forEach((inv: any) => notifs.push(inv));
     }
 
-    // Tenant-scoped Stock Alerts for active business (strictly verified against caller/userId)
+    // Tenant-scoped Stock Alerts for active business (strictly verified against caller)
     if (businessId) {
-      const authUser = await organizationAuthService.resolveUser(req);
-      const actorId = authUser?.userId || userId;
-      let canReadBusinessAlerts = false;
-      if (actorId) {
-        const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
-          userId: actorId,
-          businessId,
-          isPlatformAdmin: authUser?.isPlatformAdmin,
-        });
-        canReadBusinessAlerts = orgAuth.allowed;
+      const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+        userId: authUser.userId,
+        businessId,
+        isPlatformAdmin: authUser.isPlatformAdmin,
+      });
+      if (!orgAuth.allowed) {
+        return res.status(403).json({ success: false, error: orgAuth.reason || "Unauthorized business access." });
       }
-
-      if (canReadBusinessAlerts) {
+      {
         const bizSettings = businessDataSyncService.getSettings(businessId) || {};
         if (bizSettings.inAppAlerts !== false) {
           const stockAlerts = businessDataSyncService.getStockAlerts(businessId);
@@ -2100,23 +2302,8 @@ app.get("/api/sync/business-data", async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: "businessId query parameter is required." });
     }
 
-    // Organization-Level Authorization check
-    const user = await organizationAuthService.resolveUser(req);
-    if (user) {
-      const authDec = await organizationAuthService.authorizeOrganizationAccess({
-        userId: user.userId,
-        businessId,
-        isPlatformAdmin: user.isPlatformAdmin,
-      });
-
-      if (!authDec.allowed) {
-        return res.status(403).json({
-          success: false,
-          code: "ORG_ACCESS_DENIED",
-          error: authDec.reason || "Unauthorized access to target organization data.",
-        });
-      }
-    }
+    const access = await requireBusinessAccess(req, res, businessId);
+    if (!access) return;
 
     let data = businessDataSyncService.getBusinessData(businessId, role);
     const needProducts = forceRefresh || !data.products || data.products.length === 0;
@@ -2202,12 +2389,14 @@ app.get("/api/sync/business-data", async (req: Request, res: Response) => {
 });
 
 // Ingest master batch sync (from owner client / Supabase)
-app.post("/api/sync/batch", (req: Request, res: Response) => {
+app.post("/api/sync/batch", async (req: Request, res: Response) => {
   try {
     const { businessId, products, sales, sale_items, stock_movements, categories, ownerUserId, businessName, replace } = req.body || {};
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId is required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId));
+    if (!access) return;
     const result = businessDataSyncService.syncBatch(businessId, {
       products,
       sales,
@@ -2352,21 +2541,8 @@ app.get("/api/user/products", async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: "businessId query parameter is required" });
     }
 
-    const user = await organizationAuthService.resolveUser(req);
-    if (user) {
-      const authDec = await organizationAuthService.authorizeOrganizationAccess({
-        userId: user.userId,
-        businessId,
-        isPlatformAdmin: user.isPlatformAdmin,
-      });
-      if (!authDec.allowed) {
-        return res.status(403).json({
-          success: false,
-          code: "ORG_ACCESS_DENIED",
-          error: authDec.reason || "Unauthorized access to target organization products.",
-        });
-      }
-    }
+    const access = await requireBusinessAccess(req, res, businessId);
+    if (!access) return;
 
     const [bgRes, srvRes] = await Promise.all([
       bgSupabase.from("products").select("*").eq("business_id", businessId).order("created_at", { ascending: false }),
@@ -2393,6 +2569,8 @@ app.post("/api/user/products/save", async (req: Request, res: Response) => {
     if (!businessId || !product) {
       return res.status(400).json({ success: false, error: "businessId and product required" });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "inventory");
+    if (!access) return;
 
     const isUUID = (str?: string | null) =>
       Boolean(str && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str));
@@ -2589,30 +2767,42 @@ async function cleanupProductChildRelations(targetIds: string[]): Promise<void> 
 
 app.delete("/api/user/products/:id", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const { id } = req.params;
     const businessId = (req.query.businessId as string) || (req.body?.businessId as string);
     if (!id) return res.status(400).json({ success: false, error: "product id required" });
 
     const isUUID = isValidUuid(id);
 
-    // 1. Mark deleted & remove from sync/variations cache FIRST so concurrent realtime sync cannot revive it
-    businessDataSyncService.deleteProductsBulk(businessId || "", [id]);
-    productVariationsStorage.deleteConfigsBulk([id]);
-
-    // 2. Fetch product row to know owner/business if not supplied
+    // Resolve target business from DB before mutating so authorization is strictly verified
     let targetBizId = businessId;
     let targetOwnerId: string | undefined;
     if (isUUID) {
       try {
         const { data: prod } = await serverSupabase.from("products").select("business_id, owner_user_id").eq("id", id).maybeSingle();
         if (prod) {
-          targetBizId = targetBizId || prod.business_id;
+          targetBizId = prod.business_id || targetBizId;
           targetOwnerId = prod.owner_user_id;
         }
       } catch {
         /* ignore fetch error */
       }
+    }
 
+    if (!targetBizId) {
+      return res.status(400).json({ success: false, error: "businessId is required to delete a product." });
+    }
+    const access = await requireBusinessAccess(req, res, targetBizId, "inventory");
+    if (!access) return;
+
+    // 1. Mark deleted & remove from sync/variations cache FIRST so concurrent realtime sync cannot revive it
+    businessDataSyncService.deleteProductsBulk(targetBizId, [id]);
+    productVariationsStorage.deleteConfigsBulk([id]);
+
+    if (isUUID) {
       // 3. Safely disassociate child records & delete product
       await cleanupProductChildRelations([id]);
       const { error: delErr } = await serverSupabase.from("products").delete().eq("id", id);
@@ -2660,6 +2850,10 @@ app.delete("/api/user/products/:id", async (req: Request, res: Response) => {
 
 app.post("/api/user/products/bulk-delete", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const { ids, businessId } = req.body || {};
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ success: false, error: "ids array required" });
@@ -2673,17 +2867,22 @@ app.post("/api/user/products/bulk-delete", async (req: Request, res: Response) =
     }
 
     const bizIdStr = typeof businessId === "string" ? businessId.trim() : "";
+    if (!bizIdStr) {
+      return res.status(400).json({ success: false, error: "businessId is required." });
+    }
+    const access = await requireBusinessAccess(req, res, bizIdStr, "inventory");
+    if (!access) return;
 
-    // 1. Synchronously mark deleted & purge from operational sync cache and variation configs BEFORE DB delete
-    businessDataSyncService.deleteProductsBulk(bizIdStr, cleanIds);
-    productVariationsStorage.deleteConfigsBulk(cleanIds);
-
+    // Restrict UUID deletions strictly to caller-authorized businessId
     const uuidList = cleanIds.filter((id) => isValidUuid(id));
     const nonUuidIds = cleanIds.filter((id) => !isValidUuid(id));
     const deletedUuids: string[] = [];
     const failedItems: Array<{ id: string; error: string }> = [];
-    const affectedBusinessIds = new Set<string>(bizIdStr ? [bizIdStr] : []);
+    const affectedBusinessIds = new Set<string>([bizIdStr]);
     const affectedOwnerIds = new Set<string>();
+
+    businessDataSyncService.deleteProductsBulk(bizIdStr, cleanIds);
+    productVariationsStorage.deleteConfigsBulk(cleanIds);
 
     const CHUNK_SIZE = 35;
 
@@ -2816,7 +3015,9 @@ app.post("/api/sync/product", async (req: Request, res: Response) => {
     if (!businessId || !product) {
       return res.status(400).json({ success: false, error: "businessId and product are required." });
     }
-    const saved = businessDataSyncService.saveProduct(businessId, product, userId);
+    const access = await requireBusinessAccess(req, res, String(businessId), "inventory");
+    if (!access) return;
+    const saved = businessDataSyncService.saveProduct(businessId, product, userId || access.actor.userId);
     res.json({ success: true, product: saved });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -2824,12 +3025,14 @@ app.post("/api/sync/product", async (req: Request, res: Response) => {
 });
 
 // Delete product
-app.delete("/api/sync/product", (req: Request, res: Response) => {
+app.delete("/api/sync/product", async (req: Request, res: Response) => {
   try {
     const { businessId, productId } = req.body || {};
     if (!businessId || !productId) {
       return res.status(400).json({ success: false, error: "businessId and productId are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "inventory");
+    if (!access) return;
     const deleted = businessDataSyncService.deleteProduct(businessId, productId);
     res.json({ success: deleted });
   } catch (err: any) {
@@ -2837,22 +3040,145 @@ app.delete("/api/sync/product", (req: Request, res: Response) => {
   }
 });
 
-// Record checkout sale (atomically reduces stock & logs movement)
-app.post("/api/sync/sale", (req: Request, res: Response) => {
+// Record checkout sale (atomically reduces stock & logs movement, idempotent on sale/idempotency key)
+app.post("/api/sync/sale", async (req: Request, res: Response) => {
   try {
-    const { businessId, sale, items, cashierName, userId } = req.body || {};
+    const { businessId, sale, items, cashierName, userId, idempotencyKey } = req.body || {};
     if (!businessId || !sale || !items) {
       return res.status(400).json({ success: false, error: "businessId, sale, and items are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "cashier");
+    if (!access) return;
+
     const result = businessDataSyncService.recordSale(businessId, {
       sale,
       items,
-      cashierName,
-      userId,
+      cashierName: cashierName || access.actor.email,
+      userId: userId || access.actor.userId,
+      idempotencyKey: idempotencyKey || sale?.idempotency_key || sale?.id,
     });
-    res.json(result);
+    if (!result.success) {
+      const status = result.code === "INSUFFICIENT_STOCK" ? 409 : 400;
+      return res.status(status).json(result);
+    }
+    return res.json(result);
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Void completed sale & restore exact deducted stock idempotently (owner / manager / admin only)
+app.post("/api/sync/void-sale", async (req: Request, res: Response) => {
+  try {
+    const { businessId, saleId, reason } = req.body || {};
+    if (!businessId || !saleId) {
+      return res.status(400).json({ success: false, error: "businessId and saleId are required." });
+    }
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
+
+    const result = businessDataSyncService.voidSale(String(businessId), String(saleId), {
+      reason: reason ? String(reason) : undefined,
+      actorUserId: access.actor.userId,
+      actorName: access.actor.email || access.actor.userId,
+    });
+    if (!result.success) {
+      const status = result.code === "NOT_FOUND" ? 404 : 400;
+      return res.status(status).json(result);
+    }
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Authenticated Offline-First POS Synchronization (exact-once idempotent processing & DB reconciliation)
+app.post("/api/pos/offline-sync", async (req: Request, res: Response) => {
+  try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({
+        success: false,
+        code: "UNAUTHORIZED",
+        error: "Authenticated session is required to synchronize offline POS transactions.",
+      });
+    }
+
+    const result = await offlineTransactionSyncService.processOfflineSync({
+      actorUserId: actor.userId,
+      actorEmail: actor.email,
+      isPlatformAdmin: actor.isPlatformAdmin,
+      payload: req.body,
+    });
+
+    return res.status(result.httpStatus).json({
+      success: result.success,
+      duplicate: Boolean(result.duplicate),
+      code: result.code,
+      error: result.error,
+      sale: result.sale,
+      items: result.items,
+      updatedProducts: result.updatedProducts,
+      hasStockConflict: Boolean(result.hasStockConflict),
+      conflicts: result.conflicts || [],
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      code: "INTERNAL_ERROR",
+      error: err?.message || "Failed to synchronize offline POS transaction.",
+    });
+  }
+});
+
+// Retrieve multi-device offline stock conflicts & sync audit trail for authorized organization staff
+app.get("/api/pos/offline-conflicts", async (req: Request, res: Response) => {
+  try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+    const businessId = String(req.query.businessId || "").trim();
+    if (!businessId) {
+      return res.status(400).json({ success: false, error: "businessId query parameter is required." });
+    }
+    const orgAuth = await organizationAuthService.authorizeOrganizationAccess({
+      userId: actor.userId,
+      businessId,
+      isPlatformAdmin: actor.isPlatformAdmin,
+    });
+    if (!orgAuth.allowed) {
+      return res.status(403).json({ success: false, error: orgAuth.reason || "Forbidden" });
+    }
+    const conflicts = offlineTransactionSyncService.listConflicts(businessId);
+    const auditTrail = offlineTransactionSyncService.getAuditTrail(businessId);
+    return res.json({ success: true, conflicts, auditTrail });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to fetch conflicts." });
+  }
+});
+
+// Resolve stock overselling/shortage conflict (owner / manager / admin only)
+app.post("/api/pos/offline-conflicts/:conflictId/resolve", async (req: Request, res: Response) => {
+  try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Unauthorized" });
+    }
+    const conflictId = String(req.params.conflictId || "").trim();
+    const { businessId, resolution, note, restockQuantity } = req.body || {};
+    const result = await offlineTransactionSyncService.resolveConflict({
+      actorUserId: actor.userId,
+      isPlatformAdmin: actor.isPlatformAdmin,
+      businessId: String(businessId || "").trim(),
+      conflictId,
+      resolution,
+      note,
+      restockQuantity,
+    });
+    return res.status(result.httpStatus).json(result);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to resolve conflict." });
   }
 });
 
@@ -2863,6 +3189,8 @@ app.post("/api/sync/adjust-stock", async (req: Request, res: Response) => {
     if (!businessId || !productId || (deltaQuantity === undefined && exactStock === undefined)) {
       return res.status(400).json({ success: false, error: "businessId, productId, and deltaQuantity/exactStock are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "inventory");
+    if (!access) return;
 
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId);
     let newStock = 0;
@@ -2956,8 +3284,17 @@ app.post("/api/user/products/:id/stock", async (req: Request, res: Response) => 
       const { data: dbProd } = await serverSupabase.from("products").select("*").eq("id", id).maybeSingle();
       if (dbProd) {
         currentProd = dbProd;
-        targetOwnerId = targetOwnerId || dbProd.owner_user_id;
-        const currentStock = Number(dbProd.stock_units) || 0;
+      }
+    }
+
+    const effectiveBizId = String(currentProd?.business_id || businessId || "").trim();
+    const access = await requireBusinessAccess(req, res, effectiveBizId, "inventory");
+    if (!access) return;
+
+    if (isUUID && currentProd) {
+      {
+        targetOwnerId = targetOwnerId || currentProd.owner_user_id;
+        const currentStock = Number(currentProd.stock_units) || 0;
 
         if (stock_units !== undefined) {
           newStock = Math.max(0, Number(stock_units));
@@ -3074,6 +3411,8 @@ app.get("/api/sync/held-orders", async (req: Request, res: Response) => {
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId is required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId, "cashier");
+    if (!access) return;
 
     let dbOrders: any[] = [];
     try {
@@ -3116,6 +3455,8 @@ app.post("/api/sync/held-orders", async (req: Request, res: Response) => {
     if (!businessId || !order) {
       return res.status(400).json({ success: false, error: "businessId and order are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "cashier");
+    if (!access) return;
 
     let savedDbOrder: any = null;
     const isUUID = order.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.id);
@@ -3163,9 +3504,11 @@ app.delete("/api/sync/held-orders", async (req: Request, res: Response) => {
     if (!businessId || !orderId) {
       return res.status(400).json({ success: false, error: "businessId and orderId are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "cashier");
+    if (!access) return;
 
     try {
-      await serverSupabase.from("held_orders").delete().eq("id", orderId);
+      await serverSupabase.from("held_orders").delete().eq("id", orderId).eq("business_id", businessId);
     } catch (err) {
       console.warn("Notice deleting held order from serverSupabase:", err);
     }
@@ -3209,12 +3552,14 @@ const formatCreditForClient = (c: any) => ({
   })),
 });
 
-app.get("/api/sync/store-credits", (req: Request, res: Response) => {
+app.get("/api/sync/store-credits", async (req: Request, res: Response) => {
   try {
     const businessId = (req.query.businessId as string) || "";
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId query parameter is required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId, "cashier");
+    if (!access) return;
     const rawCredits = storeCreditsStorage.getByBusiness(businessId);
     const credits = rawCredits.map(formatCreditForClient);
     res.json({ success: true, credits });
@@ -3223,13 +3568,15 @@ app.get("/api/sync/store-credits", (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/sync/store-credits/search", (req: Request, res: Response) => {
+app.get("/api/sync/store-credits/search", async (req: Request, res: Response) => {
   try {
     const businessId = (req.query.businessId as string) || "";
     const query = (req.query.q as string) || "";
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId query parameter is required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId, "cashier");
+    if (!access) return;
     const matched = storeCreditsStorage.findByIdentity(businessId, query);
     res.json({ success: true, buyers: matched.map(formatCreditForClient) });
   } catch (err: any) {
@@ -3237,7 +3584,7 @@ app.get("/api/sync/store-credits/search", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/sync/store-credits", (req: Request, res: Response) => {
+app.post("/api/sync/store-credits", async (req: Request, res: Response) => {
   try {
     const { businessId, credit } = req.body || {};
     const effectiveBizId = businessId || req.body?.business_id;
@@ -3245,6 +3592,8 @@ app.post("/api/sync/store-credits", (req: Request, res: Response) => {
     if (!effectiveBizId) {
       return res.status(400).json({ success: false, error: "businessId required." });
     }
+    const access = await requireBusinessAccess(req, res, String(effectiveBizId), "cashier");
+    if (!access) return;
     const mappedPayload: any = {
       ...payload,
       buyer_id: payload.buyerId || payload.buyer_id,
@@ -3265,12 +3614,14 @@ app.post("/api/sync/store-credits", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/sync/store-credits/adjust", (req: Request, res: Response) => {
+app.post("/api/sync/store-credits/adjust", async (req: Request, res: Response) => {
   try {
     const { businessId, creditId, amount, type, note, invoiceNo, processedBy, paymentMethod } = req.body || {};
     if (!businessId || !creditId || amount === undefined || !type) {
       return res.status(400).json({ success: false, error: "businessId, creditId, amount, and type are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "cashier");
+    if (!access) return;
     const adjusted = storeCreditsStorage.adjustBalance(
       businessId,
       creditId,
@@ -3290,12 +3641,14 @@ app.post("/api/sync/store-credits/adjust", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/sync/store-credits/bulk-adjust", (req: Request, res: Response) => {
+app.post("/api/sync/store-credits/bulk-adjust", async (req: Request, res: Response) => {
   try {
     const { businessId, adjustments } = req.body || {};
     if (!businessId || !Array.isArray(adjustments)) {
       return res.status(400).json({ success: false, error: "businessId and adjustments array are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
     const updated = storeCreditsStorage.bulkAdjust(businessId, adjustments);
     res.json({ success: true, count: updated.length, credits: updated.map(formatCreditForClient) });
   } catch (err: any) {
@@ -3303,12 +3656,14 @@ app.post("/api/sync/store-credits/bulk-adjust", (req: Request, res: Response) =>
   }
 });
 
-app.post("/api/sync/store-credits/bulk-delete", (req: Request, res: Response) => {
+app.post("/api/sync/store-credits/bulk-delete", async (req: Request, res: Response) => {
   try {
     const { businessId, creditIds } = req.body || {};
     if (!businessId || !Array.isArray(creditIds)) {
       return res.status(400).json({ success: false, error: "businessId and creditIds array are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
     const deletedCount = storeCreditsStorage.bulkDelete(businessId, creditIds);
     res.json({ success: true, deletedCount });
   } catch (err: any) {
@@ -3316,13 +3671,15 @@ app.post("/api/sync/store-credits/bulk-delete", (req: Request, res: Response) =>
   }
 });
 
-app.delete("/api/sync/store-credits/:id", (req: Request, res: Response) => {
+app.delete("/api/sync/store-credits/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const businessId = (req.query.businessId as string) || (req.body?.businessId as string) || "";
     if (!businessId || !id) {
       return res.status(400).json({ success: false, error: "businessId and id are required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId, "manager");
+    if (!access) return;
     const ok = storeCreditsStorage.delete(businessId, id);
     res.json({ success: ok });
   } catch (err: any) {
@@ -3335,14 +3692,25 @@ app.delete("/api/sync/store-credits/:id", (req: Request, res: Response) => {
 // ============================================================
 app.get("/api/sync/product-variations", async (req: Request, res: Response) => {
   try {
+    const actor = await organizationAuthService.resolveUser(req);
+    if (!actor) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
     const productId = (req.query.productId || req.query.product_id) as string | undefined;
     const businessId = (req.query.businessId || req.query.business_id) as string | undefined;
 
+    if (businessId) {
+      const access = await requireBusinessAccess(req, res, businessId);
+      if (!access) return;
+    }
+
     if (productId) {
       let config = productVariationsStorage.getByProduct(productId);
+      let resolvedBizId = config?.business_id || businessId;
       if (!config) {
         try {
-          const { data: p } = await serverSupabase.from("products").select("description").eq("id", productId).maybeSingle();
+          const { data: p } = await serverSupabase.from("products").select("business_id, description").eq("id", productId).maybeSingle();
+          if (p?.business_id) resolvedBizId = resolvedBizId || p.business_id;
           if (p?.description && p.description.includes("[VARIATIONS_DATA:")) {
             const m = p.description.match(/\[VARIATIONS_DATA:\s*([^\]]+)\]/);
             if (m && m[1]) {
@@ -3353,6 +3721,10 @@ app.get("/api/sync/product-variations", async (req: Request, res: Response) => {
         } catch (_e) {
           /* ignore parse error */
         }
+      }
+      if (resolvedBizId) {
+        const access = await requireBusinessAccess(req, res, resolvedBizId);
+        if (!access) return;
       }
       return res.json({ success: true, config });
     }
@@ -3391,12 +3763,14 @@ app.get("/api/sync/product-variations", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/sync/product-variations", (req: Request, res: Response) => {
+app.post("/api/sync/product-variations", async (req: Request, res: Response) => {
   try {
     const config = req.body?.config || req.body;
     if (!config || !config.product_id || !config.business_id) {
       return res.status(400).json({ success: false, error: "Valid configuration with product_id and business_id is required." });
     }
+    const access = await requireBusinessAccess(req, res, String(config.business_id), "inventory");
+    if (!access) return;
     const saved = productVariationsStorage.saveConfig(config);
     return res.json({ success: true, config: saved });
   } catch (err: any) {
@@ -3404,12 +3778,16 @@ app.post("/api/sync/product-variations", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/sync/product-variations/adjust-stock", (req: Request, res: Response) => {
+app.post("/api/sync/product-variations/adjust-stock", async (req: Request, res: Response) => {
   try {
-    const { productId, variantId, deltaQuantity } = req.body || {};
+    const { productId, variantId, deltaQuantity, businessId } = req.body || {};
     if (!productId || !variantId || deltaQuantity === undefined) {
       return res.status(400).json({ success: false, error: "productId, variantId, and deltaQuantity are required." });
     }
+    const existingConfig = productVariationsStorage.getByProduct(productId);
+    const resolvedBizId = String(businessId || existingConfig?.business_id || "").trim();
+    const access = await requireBusinessAccess(req, res, resolvedBizId, "cashier");
+    if (!access) return;
     const updatedVariant = productVariationsStorage.adjustVariantStock(productId, variantId, Number(deltaQuantity));
     if (!updatedVariant) {
       return res.status(404).json({ success: false, error: "Variant or product not found." });
@@ -3494,6 +3872,8 @@ app.post("/api/user/businesses/:id/settings", async (req: Request, res: Response
     const { id } = req.params;
     const { default_tax, currency, stock_alert_limit, business_name, business_address, extendedSettings } = req.body || {};
     if (!id) return res.status(400).json({ success: false, error: "business id is required" });
+    const access = await requireBusinessAccess(req, res, id, "manager");
+    if (!access) return;
 
     const updateFields: any = { updated_at: new Date().toISOString() };
     if (default_tax !== undefined) updateFields.default_tax = Number(default_tax) || 0;
@@ -3527,12 +3907,14 @@ app.post("/api/user/businesses/:id/settings", async (req: Request, res: Response
 });
 
 // Returns & Refunds System Endpoints
-app.get("/api/sync/returns", (req: Request, res: Response) => {
+app.get("/api/sync/returns", async (req: Request, res: Response) => {
   try {
     const businessId = req.query.businessId as string | undefined;
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId is required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId, "cashier");
+    if (!access) return;
     const returns = businessDataSyncService.getReturns(businessId);
     res.json({ success: true, returns });
   } catch (err: any) {
@@ -3546,11 +3928,18 @@ app.post("/api/sync/return", async (req: Request, res: Response) => {
     if (!businessId || !returnRecord || !items || !Array.isArray(items)) {
       return res.status(400).json({ success: false, error: "businessId, returnRecord, and items are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "cashier");
+    if (!access) return;
     const result = await businessDataSyncService.recordReturn(businessId, {
       returnRecord,
       items,
-      userId,
+      userId: userId || access.actor.userId,
     });
+    if (!result.success) {
+      const status =
+        result.code === "SALE_VOIDED_REJECTED" || result.code === "OVER_RETURN_REJECTED" ? 409 : 400;
+      return res.status(status).json(result);
+    }
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -3563,11 +3952,13 @@ app.post("/api/sync/sales/remove-from-return", async (req: Request, res: Respons
     if (!businessId || !saleId) {
       return res.status(400).json({ success: false, error: "businessId and saleId are required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
     const result = businessDataSyncService.dismissSaleFromReturn(businessId, saleId);
     try {
       const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(saleId);
       if (isUUID) {
-        await serverSupabase.from("sales").update({ status: "refunded" }).eq("id", saleId);
+        await serverSupabase.from("sales").update({ status: "refunded" }).eq("id", saleId).eq("business_id", businessId);
       } else {
         await serverSupabase
           .from("sales")
@@ -3585,12 +3976,14 @@ app.post("/api/sync/sales/remove-from-return", async (req: Request, res: Respons
 });
 
 // Synchronize Business & POS Settings across terminals and employee sessions
-app.get("/api/sync/settings", (req: Request, res: Response) => {
+app.get("/api/sync/settings", async (req: Request, res: Response) => {
   try {
     const businessId = (req.query.businessId as string) || "";
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId query parameter is required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId);
+    if (!access) return;
     const settings = businessDataSyncService.getSettings(businessId);
     res.json({ success: true, settings });
   } catch (err: any) {
@@ -3598,12 +3991,14 @@ app.get("/api/sync/settings", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/sync/settings", (req: Request, res: Response) => {
+app.post("/api/sync/settings", async (req: Request, res: Response) => {
   try {
     const { businessId, settings } = req.body || {};
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId is required." });
     }
+    const access = await requireBusinessAccess(req, res, String(businessId), "manager");
+    if (!access) return;
     const result = businessDataSyncService.saveSettings(businessId, settings || {});
     // Also mirror to businessExtendedStorage for persistent extended data
     businessExtendedStorage.saveSettings(businessId, settings || {}).catch(() => {});
@@ -3614,12 +4009,14 @@ app.post("/api/sync/settings", (req: Request, res: Response) => {
 });
 
 // Dedicated Business Extended Settings endpoints (replaces non-existent businesses.extended_settings column)
-app.get("/api/businesses/:id/extended-settings", (req: Request, res: Response) => {
+app.get("/api/businesses/:id/extended-settings", async (req: Request, res: Response) => {
   try {
     const businessId = req.params.id || "";
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId parameter is required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId);
+    if (!access) return;
     const settings = businessExtendedStorage.getSettings(businessId);
     res.json({ success: true, settings });
   } catch (err: any) {
@@ -3634,6 +4031,8 @@ app.post("/api/businesses/:id/extended-settings", async (req: Request, res: Resp
     if (!businessId) {
       return res.status(400).json({ success: false, error: "businessId parameter is required." });
     }
+    const access = await requireBusinessAccess(req, res, businessId, "manager");
+    if (!access) return;
     const saved = await businessExtendedStorage.saveSettings(businessId, settings || {});
     // Mirror to businessDataSyncService as well
     businessDataSyncService.saveSettings(businessId, saved);
@@ -3648,6 +4047,8 @@ app.get("/api/businesses/:id/payment-methods", async (req: Request, res: Respons
   try {
     const { id } = req.params;
     if (!id) return res.status(400).json({ success: false, error: "business id is required" });
+    const access = await requireBusinessAccess(req, res, id);
+    if (!access) return;
 
     // 1. Try PostgreSQL platform_settings
     try {
@@ -3700,6 +4101,8 @@ app.post("/api/businesses/:id/payment-methods", async (req: Request, res: Respon
     if (!id || !Array.isArray(methods)) {
       return res.status(400).json({ success: false, error: "id and methods array are required" });
     }
+    const access = await requireBusinessAccess(req, res, id, "manager");
+    if (!access) return;
 
     // 1. Save disk backup
     try {
@@ -3791,7 +4194,7 @@ app.get("/api/settings/general", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/settings/general", async (req: Request, res: Response) => {
+app.post("/api/settings/general", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const updated = await settingsService.updateAllSettings(req.body || {});
     res.json({ success: true, settings: updated });
@@ -3800,7 +4203,7 @@ app.post("/api/settings/general", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/settings/general/social-links", async (req: Request, res: Response) => {
+app.post("/api/settings/general/social-links", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { links } = req.body || {};
     if (!Array.isArray(links)) {
@@ -3813,7 +4216,7 @@ app.post("/api/settings/general/social-links", async (req: Request, res: Respons
   }
 });
 
-app.post("/api/settings/general/footer-copyright", async (req: Request, res: Response) => {
+app.post("/api/settings/general/footer-copyright", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { copyright } = req.body || {};
     if (!copyright || typeof copyright.text !== "string") {
@@ -3826,7 +4229,7 @@ app.post("/api/settings/general/footer-copyright", async (req: Request, res: Res
   }
 });
 
-app.post("/api/settings/general/about-members", async (req: Request, res: Response) => {
+app.post("/api/settings/general/about-members", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { members } = req.body || {};
     if (!Array.isArray(members)) {
@@ -3840,7 +4243,7 @@ app.post("/api/settings/general/about-members", async (req: Request, res: Respon
 });
 
 // Platform Cache Purge & Refresh
-app.post("/api/settings/cache/clear", async (req: Request, res: Response) => {
+app.post("/api/settings/cache/clear", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const hardReset = req.body?.hardReset !== false;
     const purgeInfo = await settingsService.purgeCache(hardReset);
@@ -3856,9 +4259,9 @@ app.post("/api/settings/cache/clear", async (req: Request, res: Response) => {
 });
 
 // Member Photo Device Upload API (Authenticated Admin + Strict MIME/Signature/Size Validation)
-app.post("/api/upload/member-photo", async (req: Request, res: Response) => {
+app.post("/api/upload/member-photo", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
-    const user = await organizationAuthService.resolveUser(req);
+    const user = (req as any).adminUser || await organizationAuthService.resolveUser(req);
     if (!user) {
       return res.status(401).json({ success: false, error: "Authentication required to upload files." });
     }
@@ -4004,15 +4407,16 @@ async function sanitizeOversizedUserMetadataAvatar(userObj: any): Promise<boolea
 // UNIFIED AUTHENTICATION ENDPOINTS
 // ==========================================
 
-// Register or claim account with auto-confirm and dual database sync
+// Register account with password strength enforcement and duplicate-account protection
 app.post("/api/auth/register", async (req: Request, res: Response) => {
   try {
     const { email, password, fullName, plan } = req.body || {};
     if (!email || typeof email !== "string" || !email.includes("@")) {
       return res.status(400).json({ success: false, error: "Valid email address is required" });
     }
-    if (!password || typeof password !== "string" || password.length < 6) {
-      return res.status(400).json({ success: false, error: "Password must be at least 6 characters long" });
+    const pwCheck = passwordSecurityService.validatePasswordStrength(typeof password === "string" ? password : "");
+    if (!pwCheck.valid) {
+      return res.status(400).json({ success: false, error: pwCheck.error || "Password does not meet security requirements." });
     }
 
     const cleanEmail = email.trim().toLowerCase();
@@ -4026,8 +4430,17 @@ app.post("/api/auth/register", async (req: Request, res: Response) => {
       const { data: userList } = await serverSupabase.auth.admin.listUsers();
       const existing = userList?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
       if (existing) {
+        // Verify password matches existing account if already confirmed — NEVER silently overwrite another user's password!
+        if (existing.email_confirmed_at) {
+          const verifyExisting = await serverSupabase.auth.signInWithPassword({ email: cleanEmail, password });
+          if (verifyExisting.error || !verifyExisting.data?.session) {
+            return res.status(409).json({
+              success: false,
+              error: "An account with this email already exists. Please log in with your password.",
+            });
+          }
+        }
         targetUserId = existing.id;
-        // If targetPlan wasn't explicitly provided, preserve existing plan
         if (!targetPlan) {
           const [prof, sub] = await Promise.all([
             serverSupabase.from("profiles").select("plan").eq("user_id", existing.id).maybeSingle(),
@@ -4036,16 +4449,13 @@ app.post("/api/auth/register", async (req: Request, res: Response) => {
           targetPlan = sub.data?.tier || prof.data?.plan || (existing.user_metadata?.plan as string) || "free";
         }
 
-        // Clean oversized avatar metadata before updating
         await sanitizeOversizedUserMetadataAvatar(existing);
-        const cleanMeta = { ...(existing.user_metadata || {}) };
+        const { cleaned: cleanMeta } = passwordSecurityService.sanitizeUserMetadataObject(existing.user_metadata || {});
         if (typeof cleanMeta.avatar_url === "string" && (cleanMeta.avatar_url.startsWith("data:") || cleanMeta.avatar_url.length > 2048)) {
           delete cleanMeta.avatar_url;
         }
 
-        // Update user password and ensure email is auto-confirmed
         await serverSupabase.auth.admin.updateUserById(existing.id, {
-          password,
           email_confirm: true,
           user_metadata: { ...cleanMeta, full_name: cleanName, plan: targetPlan },
         });
@@ -4093,7 +4503,6 @@ app.post("/api/auth/register", async (req: Request, res: Response) => {
     ]);
 
     if (isAdminEmail) {
-      // Ensure admin role and lifetime subscription are permanently stored
       await Promise.allSettled([
         serverSupabase.from("user_roles").upsert({ user_id: targetUserId, role: "admin" }, { onConflict: "user_id" }),
         serverSupabase.from("subscriptions").upsert({
@@ -4141,10 +4550,14 @@ app.post("/api/auth/register", async (req: Request, res: Response) => {
       userId: targetUserId,
     });
 
+    const sanitizedUser = loginData.user
+      ? { ...loginData.user, user_metadata: passwordSecurityService.sanitizeUserMetadataObject(loginData.user.user_metadata).cleaned }
+      : loginData.user;
+
     return res.json({
       success: true,
       session: loginData.session,
-      user: loginData.user,
+      user: sanitizedUser,
       message: "Account created successfully",
     });
   } catch (err: any) {
@@ -4153,7 +4566,7 @@ app.post("/api/auth/register", async (req: Request, res: Response) => {
   }
 });
 
-// Unified Login supporting both Supabase projects
+// Unified Login supporting both Supabase projects (strict credential check, no password overwrite)
 app.post("/api/auth/login", async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body || {};
@@ -4163,51 +4576,24 @@ app.post("/api/auth/login", async (req: Request, res: Response) => {
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // 1. Attempt login on primary service-role backend
+    // 1. Verify credentials directly on primary project (never reset/overwrite password on invalid credentials)
     let srvRes = await serverSupabase.auth.signInWithPassword({
       email: cleanEmail,
       password,
     });
 
-    // If login failed due to invalid credentials, check if user exists in auth.users (e.g. created via magiclink/invitation or needs password sync)
-    if (srvRes.error && srvRes.error.message?.toLowerCase().includes("invalid login credentials")) {
-      try {
-        const { data: userList } = await serverSupabase.auth.admin.listUsers({ perPage: 1000 });
-        const matched = userList?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
-        if (matched) {
-          await sanitizeOversizedUserMetadataAvatar(matched);
-          // Set user's password to their provided credentials and ensure email is confirmed
-          await serverSupabase.auth.admin.updateUserById(matched.id, {
-            password,
-            email_confirm: true,
-          });
-          // Retry signInWithPassword
-          srvRes = await serverSupabase.auth.signInWithPassword({
+    if (!srvRes.error && srvRes.data?.session) {
+      if (srvRes.data.user) {
+        const avatarCleaned = await sanitizeOversizedUserMetadataAvatar(srvRes.data.user);
+        const metaScrubbed = await passwordSecurityService.scrubLegacyPasswordData(srvRes.data.user.id, cleanEmail);
+        if (avatarCleaned || metaScrubbed) {
+          const refreshed = await serverSupabase.auth.signInWithPassword({
             email: cleanEmail,
             password,
           });
-        } else {
-          // User not found in auth.users: Return not registered so user is prompted to sign up
-          return res.status(404).json({
-            success: false,
-            notRegistered: true,
-            error: "This email is not registered. Please sign up to create your account.",
-          });
-        }
-      } catch (adminErr) {
-        console.warn("Notice checking credentials via admin API:", adminErr);
-      }
-    }
-
-    if (!srvRes.error && srvRes.data?.session) {
-      // Strip oversized base64 avatar from JWT user_metadata and re-issue a clean compact JWT
-      if (srvRes.data.user && await sanitizeOversizedUserMetadataAvatar(srvRes.data.user)) {
-        const refreshed = await serverSupabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
-        if (!refreshed.error && refreshed.data?.session) {
-          srvRes = refreshed;
+          if (!refreshed.error && refreshed.data?.session) {
+            srvRes = refreshed;
+          }
         }
       }
       recordSystemActivity({
@@ -4216,40 +4602,57 @@ app.post("/api/auth/login", async (req: Request, res: Response) => {
         description: `${cleanEmail} signed into workspace`,
         userId: srvRes.data.user.id,
       });
+      const sanitizedUser = srvRes.data.user
+        ? { ...srvRes.data.user, user_metadata: passwordSecurityService.sanitizeUserMetadataObject(srvRes.data.user.user_metadata).cleaned }
+        : srvRes.data.user;
       return res.json({
         success: true,
         session: srvRes.data.session,
-        user: srvRes.data.user,
+        user: sanitizedUser,
       });
     }
 
-    // 2. Attempt login on secondary frontend project
+    // 2. If primary credentials failed, check secondary project only if the user hasn't explicitly changed password on primary
     const bgRes = await bgSupabase.auth.signInWithPassword({
       email: cleanEmail,
       password,
     });
 
-    if (!bgRes.error && bgRes.data?.session) {
+    if (!bgRes.error && bgRes.data?.session && !passwordSecurityService.isPasswordChangedRecently?.(bgRes.data.user?.id)) {
       recordSystemActivity({
         type: "user_login",
         title: `User Login: ${bgRes.data.user.email?.split("@")[0] || "User"}`,
         description: `${cleanEmail} signed into workspace`,
         userId: bgRes.data.user.id,
       });
+      const sanitizedUser = bgRes.data.user
+        ? { ...bgRes.data.user, user_metadata: passwordSecurityService.sanitizeUserMetadataObject(bgRes.data.user.user_metadata).cleaned }
+        : bgRes.data.user;
       return res.json({
         success: true,
         session: bgRes.data.session,
-        user: bgRes.data.user,
+        user: sanitizedUser,
       });
     }
 
-    // 3. Return user-friendly error message
-    const rawError = srvRes.error?.message || bgRes.error?.message || "Invalid login credentials";
+    // 3. Check whether account exists to distinguish unregistered vs invalid credentials cleanly
+    try {
+      const { data: userList } = await serverSupabase.auth.admin.listUsers({ perPage: 1000 });
+      const matched = userList?.users?.find((u) => u.email?.toLowerCase() === cleanEmail);
+      if (!matched) {
+        return res.status(404).json({
+          success: false,
+          notRegistered: true,
+          error: "This email is not registered. Please sign up to create your account.",
+        });
+      }
+    } catch {
+      /* ignore lookup error */
+    }
+
     return res.status(401).json({
       success: false,
-      error: rawError.includes("Email not confirmed")
-        ? "Email not confirmed. Please register to automatically activate your account or check your inbox."
-        : rawError,
+      error: "Invalid email or password. Please verify your current credentials.",
     });
   } catch (err: any) {
     console.error("Auth login error:", err);
@@ -4264,9 +4667,143 @@ app.get("/api/auth/me", async (req: Request, res: Response) => {
     if (!user) {
       return res.status(401).json({ success: false, error: "Not authenticated" });
     }
-    res.json({ success: true, user });
+    const sanitizedUser = {
+      ...user,
+      user_metadata: passwordSecurityService.sanitizeUserMetadataObject(user.user_metadata).cleaned,
+    };
+    res.json({ success: true, user: sanitizedUser });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Authenticated Password Change (verifies old password, updates Auth, scrubs legacy password data, revokes prior sessions)
+app.post("/api/auth/change-password", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user || !user.email) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || typeof currentPassword !== "string") {
+      return res.status(400).json({ success: false, error: "Current password is required." });
+    }
+
+    const strength = passwordSecurityService.validatePasswordStrength(typeof newPassword === "string" ? newPassword : "");
+    if (!strength.valid) {
+      return res.status(400).json({ success: false, error: strength.error || "New password is too weak." });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ success: false, error: "New password must differ from current password." });
+    }
+
+    const cleanEmail = user.email.trim().toLowerCase();
+    const verifyRes = await serverSupabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password: currentPassword,
+    });
+    if (verifyRes.error || !verifyRes.data?.session) {
+      return res.status(401).json({ success: false, error: "Current password is incorrect." });
+    }
+
+    const { error: updErr } = await serverSupabase.auth.admin.updateUserById(user.id, {
+      password: newPassword,
+      email_confirm: true,
+    });
+    if (updErr) {
+      return res.status(500).json({ success: false, error: updErr.message || "Failed to update password." });
+    }
+
+    // Revoke global sessions on Supabase & secondary project sync
+    try {
+      await (serverSupabase.auth.admin as any).signOut?.(user.id, "global");
+    } catch {
+      /* best effort */
+    }
+    try {
+      await bgSupabase.auth.signInWithPassword({ email: cleanEmail, password: currentPassword }).then(async (r) => {
+        if (r.data?.session?.access_token) {
+          await bgSupabase.auth.updateUser({ password: newPassword });
+        }
+      });
+    } catch {
+      /* ignore secondary project if not registered there */
+    }
+
+    await passwordSecurityService.scrubLegacyPasswordData(user.id, cleanEmail);
+
+    const freshLogin = await serverSupabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password: newPassword,
+    });
+    const newIatSec = freshLogin.data?.session?.access_token
+      ? passwordSecurityService.extractTokenIatSec(freshLogin.data.session.access_token) || undefined
+      : undefined;
+
+    await passwordSecurityService.recordPasswordChange({
+      userId: user.id,
+      email: cleanEmail,
+      newTokenIatSec: newIatSec,
+    });
+
+    return res.json({
+      success: true,
+      message: "Password updated and all previous sessions revoked.",
+      session: freshLogin.data?.session || null,
+      user: freshLogin.data?.user
+        ? { ...freshLogin.data.user, user_metadata: passwordSecurityService.sanitizeUserMetadataObject(freshLogin.data.user.user_metadata).cleaned }
+        : null,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to change password." });
+  }
+});
+
+// Revoke all active tokens/sessions across all devices for authenticated user
+app.post("/api/auth/logout-all", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    await passwordSecurityService.recordPasswordChange({
+      userId: user.id,
+      email: user.email || undefined,
+    });
+    try {
+      await (serverSupabase.auth.admin as any).signOut?.(user.id, "global");
+    } catch {
+      /* best effort */
+    }
+    return res.json({ success: true, message: "All active sessions have been signed out." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to sign out all sessions." });
+  }
+});
+
+// Cleanup legacy password metadata and revoke prior tokens after recovery password reset
+app.post("/api/auth/password-changed-cleanup", async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ success: false, error: "Authentication required." });
+    }
+    await Promise.allSettled([
+      passwordSecurityService.scrubLegacyPasswordData(user.id, user.email || undefined),
+      passwordSecurityService.recordPasswordChange({
+        userId: user.id,
+        email: user.email || undefined,
+      }),
+    ]);
+    try {
+      await (serverSupabase.auth.admin as any).signOut?.(user.id, "global");
+    } catch {
+      /* best effort */
+    }
+    return res.json({ success: true, message: "Password security cleanup completed." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to clean up password metadata." });
   }
 });
 
@@ -5796,7 +6333,7 @@ const executeBusinessCascadeDelete = async (businessId: string) => {
   return true;
 };
 
-app.delete("/api/admin/businesses/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/businesses/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     if (!id) return res.status(400).json({ success: false, error: "business ID is required" });
@@ -5808,7 +6345,7 @@ app.delete("/api/admin/businesses/:id", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/businesses/delete", async (req: Request, res: Response) => {
+app.post("/api/admin/businesses/delete", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { businessId } = req.body || {};
     if (!businessId) return res.status(400).json({ success: false, error: "businessId is required" });
@@ -5821,7 +6358,7 @@ app.post("/api/admin/businesses/delete", async (req: Request, res: Response) => 
 });
 
 // Admin business status update (bypasses RLS using service role)
-app.post("/api/admin/businesses/update-status", async (req: Request, res: Response) => {
+app.post("/api/admin/businesses/update-status", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { businessId, status } = req.body || {};
     if (!businessId || !status) {
@@ -5854,7 +6391,7 @@ app.post("/api/admin/businesses/update-status", async (req: Request, res: Respon
 });
 
 // Admin business reset (bypasses RLS)
-app.post("/api/admin/businesses/reset", async (req: Request, res: Response) => {
+app.post("/api/admin/businesses/reset", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { businessId } = req.body || {};
     if (!businessId) {
@@ -5931,7 +6468,7 @@ app.get("/api/admin/settings", async (_req: Request, res: Response) => {
 });
 
 // Admin settings save (persists to platform_settings, public_settings, and settingsService without schema cache errors)
-app.post("/api/admin/settings", async (req: Request, res: Response) => {
+app.post("/api/admin/settings", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const body = req.body || {};
     const parentComp = (body.parent_company || "Gepard Techs").trim();
@@ -6156,7 +6693,7 @@ app.get("/api/admin/general-settings", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/general-settings", async (req: Request, res: Response) => {
+app.post("/api/admin/general-settings", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const rawSettings = req.body?.settings || req.body || {};
     const parentComp = (rawSettings.parent_company || "Gepard Techs").toString().trim();
@@ -6282,7 +6819,7 @@ app.post("/api/admin/general-settings", async (req: Request, res: Response) => {
 });
 
 // Admin email template custom configs (persisted to platform_settings.alerts.email_template_configs and file backup)
-app.get("/api/admin/email-template-configs", async (req: Request, res: Response) => {
+app.get("/api/admin/email-template-configs", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { data: row } = await serverSupabase
       .from("platform_settings")
@@ -6315,7 +6852,7 @@ app.get("/api/admin/email-template-configs", async (req: Request, res: Response)
   }
 });
 
-app.post("/api/admin/email-template-configs", async (req: Request, res: Response) => {
+app.post("/api/admin/email-template-configs", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const body = req.body || {};
     const newConfigs: Record<string, any> = body.configs || (body.template_id ? { [body.template_id]: body.config } : body);
@@ -6390,7 +6927,7 @@ app.get("/api/admin/business-categories", async (_req: Request, res: Response) =
   }
 });
 
-app.post("/api/admin/business-categories", async (req: Request, res: Response) => {
+app.post("/api/admin/business-categories", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id, name, industry_type, status, enabled_modules, enabled_features, default_tax, currency, stock_alert_limit, internal_description } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ success: false, error: "Name is required" });
@@ -6431,7 +6968,7 @@ app.post("/api/admin/business-categories", async (req: Request, res: Response) =
   }
 });
 
-app.delete("/api/admin/business-categories/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/business-categories/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     // Unlink any businesses referencing this category first so foreign key doesn't fail
@@ -8348,7 +8885,7 @@ app.get("/api/admin/product-categories", async (_req: Request, res: Response) =>
   }
 });
 
-app.post("/api/admin/product-categories", async (req: Request, res: Response) => {
+app.post("/api/admin/product-categories", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id, name, slug, parent_id, description, industry_assignments, inherit_expiry, inherit_batch, inherit_barcode, inherit_alerts, status } = req.body || {};
     if (!name || !name.trim()) return res.status(400).json({ success: false, error: "Name is required" });
@@ -8385,7 +8922,7 @@ app.post("/api/admin/product-categories", async (req: Request, res: Response) =>
   }
 });
 
-app.delete("/api/admin/product-categories/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/product-categories/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     // Unlink child categories and referencing products first so foreign keys don't fail
@@ -8404,7 +8941,7 @@ app.delete("/api/admin/product-categories/:id", async (req: Request, res: Respon
 // ============================================================
 
 // GET all UoMs + real-time aggregation stats + filtering
-app.get("/api/admin/uoms", async (req: Request, res: Response) => {
+app.get("/api/admin/uoms", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { businessCategory, search, status, parentId } = req.query as {
       businessCategory?: string;
@@ -8432,7 +8969,7 @@ app.get("/api/admin/uoms", async (req: Request, res: Response) => {
 });
 
 // POST create or edit Master / Hierarchical UoM
-app.post("/api/admin/uoms", async (req: Request, res: Response) => {
+app.post("/api/admin/uoms", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const authUser = await getAuthenticatedUser(req);
     const adminId = authUser?.id || "admin";
@@ -8453,7 +8990,7 @@ app.post("/api/admin/uoms", async (req: Request, res: Response) => {
 });
 
 // POST bulk operations on UoMs (status, categories, delete)
-app.post("/api/admin/uoms/bulk", async (req: Request, res: Response) => {
+app.post("/api/admin/uoms/bulk", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const authUser = await getAuthenticatedUser(req);
     const adminId = authUser?.id || "admin";
@@ -8481,7 +9018,7 @@ app.post("/api/admin/uoms/bulk", async (req: Request, res: Response) => {
 });
 
 // DELETE / Deactivate UOM
-app.delete("/api/admin/uoms/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/uoms/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     if (!id) return res.status(400).json({ success: false, error: "ID required" });
@@ -8494,7 +9031,7 @@ app.delete("/api/admin/uoms/:id", async (req: Request, res: Response) => {
 });
 
 // POST toggle UOM status (Active / Inactive)
-app.post("/api/admin/uoms/status", async (req: Request, res: Response) => {
+app.post("/api/admin/uoms/status", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const authUser = await getAuthenticatedUser(req);
     const adminId = authUser?.id || "admin";
@@ -8709,7 +9246,7 @@ app.get("/api/admin/pricing-plans", async (_req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/pricing-plans/lifetime-customizations", async (req: Request, res: Response) => {
+app.post("/api/admin/pricing-plans/lifetime-customizations", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { plan_key, badge_text, badge_position, is_popular, lifetime_price, features, cta_button_text } = req.body || {};
     if (!plan_key) return res.status(400).json({ success: false, error: "plan_key is required" });
@@ -8769,7 +9306,7 @@ app.post("/api/admin/pricing-plans/lifetime-customizations", async (req: Request
   }
 });
 
-app.post("/api/admin/pricing-plans/lifetime-limits", async (req: Request, res: Response) => {
+app.post("/api/admin/pricing-plans/lifetime-limits", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { limits } = req.body || {};
     if (!limits || typeof limits !== "object") {
@@ -8799,7 +9336,7 @@ app.post("/api/admin/pricing-plans/lifetime-limits", async (req: Request, res: R
   }
 });
 
-app.post("/api/admin/pricing-plans", async (req: Request, res: Response) => {
+app.post("/api/admin/pricing-plans", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id, plan_key, name, tagline, monthly_price, yearly_price, lifetime_price, features, is_active, is_popular, sort_order, badge_text, badge_position, badge_cycle, payment_method_synced, cta_button_text } = req.body || {};
     if (!name || !plan_key) return res.status(400).json({ success: false, error: "Name and plan_key required" });
@@ -8893,7 +9430,7 @@ app.post("/api/admin/pricing-plans", async (req: Request, res: Response) => {
   }
 });
 
-app.delete("/api/admin/pricing-plans/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/pricing-plans/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await serverSupabase.from("pricing_plans").delete().eq("id", id);
@@ -8923,7 +9460,7 @@ app.delete("/api/admin/pricing-plans/:id", async (req: Request, res: Response) =
 });
 
 // 4. Invoices
-app.get("/api/admin/invoices", async (req: Request, res: Response) => {
+app.get("/api/admin/invoices", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { search } = req.query;
     let q = serverSupabase.from("invoices").select("*").order("created_at", { ascending: false });
@@ -8936,7 +9473,7 @@ app.get("/api/admin/invoices", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/invoices", async (req: Request, res: Response) => {
+app.post("/api/admin/invoices", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { client_name, billing_email, plan, payment_method, amount, status, issue_date, notes, invoice_number } = req.body || {};
     if (!client_name || !billing_email) return res.status(400).json({ success: false, error: "Client name and email required" });
@@ -8962,7 +9499,7 @@ app.post("/api/admin/invoices", async (req: Request, res: Response) => {
   }
 });
 
-app.delete("/api/admin/invoices/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/invoices/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await serverSupabase.from("invoices").delete().eq("id", id);
@@ -8972,32 +9509,6 @@ app.delete("/api/admin/invoices/:id", async (req: Request, res: Response) => {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
-
-async function requirePlatformAdmin(req: Request, res: Response, next: express.NextFunction) {
-  try {
-    const auth = await organizationAuthService.resolveUser(req);
-    if (!auth) {
-      return res.status(401).json({ success: false, error: "Authentication required." });
-    }
-    let isAdmin = auth.isPlatformAdmin;
-    if (!isAdmin) {
-      const { data: roleRow } = await serverSupabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", auth.userId)
-        .eq("role", "admin")
-        .maybeSingle();
-      if (roleRow) isAdmin = true;
-    }
-    if (!isAdmin) {
-      return res.status(403).json({ success: false, error: "Administrator privileges required." });
-    }
-    (req as any).adminUser = auth;
-    return next();
-  } catch (err: any) {
-    return res.status(401).json({ success: false, error: err?.message || "Unauthorized" });
-  }
-}
 
 // 5. Refunds
 app.get("/api/admin/refunds", requirePlatformAdmin, async (_req: Request, res: Response) => {
@@ -10231,7 +10742,7 @@ app.get("/api/admin/plan-limits", async (_req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/plan-limits", async (req: Request, res: Response) => {
+app.post("/api/admin/plan-limits", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { updates } = req.body || {};
     if (!Array.isArray(updates) || updates.length === 0) {
@@ -10522,7 +11033,7 @@ app.get("/api/admin/feature-modules", async (_req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/feature-modules", async (req: Request, res: Response) => {
+app.post("/api/admin/feature-modules", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id, module_code, updates } = req.body || {};
 
@@ -10578,7 +11089,7 @@ app.post("/api/admin/feature-modules", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/admin/feature-modules/create", async (req: Request, res: Response) => {
+app.post("/api/admin/feature-modules/create", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { module_code, name, function_group, description, plan_free, plan_standard, plan_premium, global_active } = req.body || {};
     if (!name) return res.status(400).json({ success: false, error: "Feature name is required" });
@@ -10605,7 +11116,7 @@ app.post("/api/admin/feature-modules/create", async (req: Request, res: Response
   }
 });
 
-app.delete("/api/admin/feature-modules/:id", async (req: Request, res: Response) => {
+app.delete("/api/admin/feature-modules/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await serverSupabase.from("feature_modules").delete().eq("id", id);
@@ -10864,7 +11375,7 @@ app.post("/api/ai/assistant", async (req: Request, res: Response) => {
 // Newsletter & Subscription Engine
 // Syncs with Notifications, Broadcasts & Auto-Emails
 // ==========================================
-app.get("/api/newsletter/subscribers", (req: Request, res: Response) => {
+app.get("/api/newsletter/subscribers", requirePlatformAdmin, (_req: Request, res: Response) => {
   try {
     const subscribers = newsletterService.getSubscribers();
     res.json({ success: true, subscribers });
@@ -10883,7 +11394,7 @@ app.post("/api/newsletter/subscribe", (req: Request, res: Response) => {
   }
 });
 
-app.delete("/api/newsletter/subscribers/:id", (req: Request, res: Response) => {
+app.delete("/api/newsletter/subscribers/:id", requirePlatformAdmin, (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const result = newsletterService.deleteSubscriber(id);
@@ -10893,7 +11404,7 @@ app.delete("/api/newsletter/subscribers/:id", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/newsletter/subscribers/:id/status", (req: Request, res: Response) => {
+app.post("/api/newsletter/subscribers/:id/status", requirePlatformAdmin, (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { status } = req.body || {};
@@ -10904,7 +11415,7 @@ app.post("/api/newsletter/subscribers/:id/status", (req: Request, res: Response)
   }
 });
 
-app.post("/api/newsletter/send-direct", (req: Request, res: Response) => {
+app.post("/api/newsletter/send-direct", requirePlatformAdmin, (req: Request, res: Response) => {
   try {
     const { recipientEmail, subject, headline, body, ctaText, ctaUrl, footerText, appName } = req.body || {};
     if (!recipientEmail || !subject || !body) {
@@ -10926,7 +11437,7 @@ app.post("/api/newsletter/send-direct", (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/newsletter/templates", (req: Request, res: Response) => {
+app.get("/api/newsletter/templates", requirePlatformAdmin, (_req: Request, res: Response) => {
   try {
     const templates = newsletterService.getTemplates();
     res.json({ success: true, templates });
@@ -10935,7 +11446,7 @@ app.get("/api/newsletter/templates", (req: Request, res: Response) => {
   }
 });
 
-app.put("/api/newsletter/templates/:id", (req: Request, res: Response) => {
+app.put("/api/newsletter/templates/:id", requirePlatformAdmin, (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const updated = newsletterService.updateTemplate(id, req.body || {});
@@ -10945,7 +11456,7 @@ app.put("/api/newsletter/templates/:id", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/newsletter/broadcast", (req: Request, res: Response) => {
+app.post("/api/newsletter/broadcast", requirePlatformAdmin, (req: Request, res: Response) => {
   try {
     const { templateId, title, body, ctaLabel, ctaUrl, appName } = req.body || {};
     if (!title || !body) {
@@ -10958,7 +11469,7 @@ app.post("/api/newsletter/broadcast", (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/newsletter/logs", (req: Request, res: Response) => {
+app.get("/api/newsletter/logs", requirePlatformAdmin, (_req: Request, res: Response) => {
   try {
     const logs = newsletterService.getLogs();
     res.json({ success: true, logs });
@@ -10967,7 +11478,7 @@ app.get("/api/newsletter/logs", (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/newsletter/stats", (req: Request, res: Response) => {
+app.get("/api/newsletter/stats", requirePlatformAdmin, (_req: Request, res: Response) => {
   try {
     const stats = newsletterService.getStats();
     res.json({ success: true, stats });
@@ -10992,7 +11503,7 @@ app.get("/api/announcements", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/announcements", async (req: Request, res: Response) => {
+app.post("/api/announcements", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const created = await promotionsService.createAnnouncement(req.body || {});
     res.json({ success: true, announcement: created });
@@ -11001,7 +11512,7 @@ app.post("/api/announcements", async (req: Request, res: Response) => {
   }
 });
 
-app.patch("/api/announcements/:id", async (req: Request, res: Response) => {
+app.patch("/api/announcements/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const updated = await promotionsService.updateAnnouncement(id, req.body || {});
@@ -11014,7 +11525,7 @@ app.patch("/api/announcements/:id", async (req: Request, res: Response) => {
   }
 });
 
-app.delete("/api/announcements/:id", async (req: Request, res: Response) => {
+app.delete("/api/announcements/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const deleted = await promotionsService.deleteAnnouncement(id);
@@ -11044,7 +11555,7 @@ app.post("/api/announcements/track-conversion", (req: Request, res: Response) =>
   }
 });
 
-app.get("/api/announcements/analytics", (_req: Request, res: Response) => {
+app.get("/api/announcements/analytics", requirePlatformAdmin, (_req: Request, res: Response) => {
   try {
     const analytics = promotionsService.getAnalytics();
     res.json({ success: true, analytics });
@@ -11057,7 +11568,7 @@ app.get("/api/announcements/analytics", (_req: Request, res: Response) => {
 // Coupons & Discount Engine
 // 100% Synced with Supabase 'coupons' database collection
 // ==========================================
-app.get("/api/coupons", async (_req: Request, res: Response) => {
+app.get("/api/coupons", requirePlatformAdmin, async (_req: Request, res: Response) => {
   try {
     const { data, error } = await serverSupabase
       .from("coupons")
@@ -11070,7 +11581,7 @@ app.get("/api/coupons", async (_req: Request, res: Response) => {
   }
 });
 
-app.post("/api/coupons", async (req: Request, res: Response) => {
+app.post("/api/coupons", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { code, description, discount_type, discount_value, applies_to_plan, min_amount, max_uses, expires_at, active } = req.body || {};
     if (!code || !code.trim()) return res.status(400).json({ success: false, error: "Coupon code is required" });
@@ -11096,7 +11607,7 @@ app.post("/api/coupons", async (req: Request, res: Response) => {
   }
 });
 
-app.patch("/api/coupons/:id", async (req: Request, res: Response) => {
+app.patch("/api/coupons/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { code, description, discount_type, discount_value, applies_to_plan, min_amount, max_uses, expires_at, active } = req.body || {};
@@ -11119,7 +11630,7 @@ app.patch("/api/coupons/:id", async (req: Request, res: Response) => {
   }
 });
 
-app.delete("/api/coupons/:id", async (req: Request, res: Response) => {
+app.delete("/api/coupons/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await serverSupabase.from("coupons").delete().eq("id", id);
@@ -11205,6 +11716,95 @@ app.post("/api/coupons/validate", async (req: Request, res: Response) => {
   }
 });
 
+// ==========================================
+// Production Error Monitoring & Daily Backups
+// ==========================================
+app.get("/api/admin/monitoring/errors", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const limit = Math.min(300, Math.max(1, Number(req.query.limit) || 100));
+    const errors = await errorMonitoringService.listErrors(limit);
+    return res.json({
+      success: true,
+      status: errorMonitoringService.getStatus(),
+      errors,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load monitored errors." });
+  }
+});
+
+app.post("/api/admin/monitoring/errors/:id/resolve", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || "platform_admin";
+    const resolved = errorMonitoringService.resolveError(req.params.id, adminEmail);
+    if (!resolved) {
+      return res.status(404).json({ success: false, error: "Error event not found." });
+    }
+    return res.json({ success: true, errorEvent: resolved });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to resolve error event." });
+  }
+});
+
+app.post("/api/monitoring/client-error", async (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const message = String(body.message || "").trim().slice(0, 1200);
+    if (!message) {
+      return res.status(400).json({ success: false, error: "Error message is required." });
+    }
+    const authUser = await getAuthenticatedUser(req).catch(() => null);
+    const event = errorMonitoringService.emitStructuredLog({
+      severity: body.severity === "CRITICAL" ? "CRITICAL" : "ERROR",
+      source: "frontend",
+      component: String(body.component || "spa-client").slice(0, 80),
+      message,
+      route: body.route ? String(body.route).slice(0, 200) : undefined,
+      requestId: (req as any).requestId,
+      userId: authUser?.id,
+      businessId: body.businessId ? String(body.businessId).slice(0, 64) : undefined,
+      stack: body.stack ? String(body.stack).slice(0, 1500) : undefined,
+      context: body.componentStack ? { componentStack: String(body.componentStack).slice(0, 800) } : undefined,
+    });
+    return res.json({ success: true, id: event.id });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to record client error." });
+  }
+});
+
+app.get("/api/admin/backups", requirePlatformAdmin, async (_req: Request, res: Response) => {
+  try {
+    const backups = await databaseBackupService.listBackups();
+    return res.json({ success: true, backups });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to list backups." });
+  }
+});
+
+app.post("/api/admin/backups/run", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || "platform_admin";
+    const backup = await databaseBackupService.runBackup("manual", adminEmail);
+    return res.json({ success: true, backup });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Backup run failed." });
+  }
+});
+
+app.post("/api/admin/backups/:id/verify", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const adminEmail = (req as any).adminUser?.email || "platform_admin";
+    const dryRun = req.body?.dryRun !== false;
+    const verification = await databaseBackupService.verifyAndRestoreBackup(req.params.id, {
+      dryRun,
+      actorEmail: adminEmail,
+    });
+    return res.status(verification.success ? 200 : 409).json(verification);
+  } catch (err: any) {
+    return res.status(404).json({ success: false, error: err?.message || "Backup verification failed." });
+  }
+});
+
 // Ensure unmatched /api/* endpoints ALWAYS return JSON (never HTML fallback)
 app.use("/api", (req: Request, res: Response) => {
   res.status(404).json({
@@ -11222,15 +11822,30 @@ app.use((err: any, req: Request, res: Response, next: any) => {
         : status >= 500
         ? "Internal server error."
         : redactSensitiveText(err?.message || "Bad request.");
+    errorMonitoringService.emitStructuredLog({
+      severity: status >= 500 ? "ERROR" : "WARNING",
+      source: "backend",
+      component: "express-error-handler",
+      message: String(err?.message || message),
+      route: req.originalUrl,
+      method: req.method,
+      statusCode: status,
+      requestId: (req as any).requestId,
+      stack: typeof err?.stack === "string" ? err.stack : undefined,
+    });
     return res.status(status).json({
       success: false,
       error: message,
+      requestId: (req as any).requestId,
     });
   }
   return next(err);
 });
 
 async function startServer() {
+  // Hydrate revoked password change cutoffs before serving requests
+  passwordSecurityService.ensureHydrated().catch((e) => console.warn("Notice hydrating password security service:", e));
+
   // Guarantee real 29 business categories and 96 product categories are synchronized to database
   syncRealCategoriesToDatabase().catch((e) => console.warn("Notice: syncRealCategories startup error:", e));
 
@@ -11261,6 +11876,13 @@ async function startServer() {
     startSubscriptionLifecycleScheduler(5 * 60 * 1000);
   } catch (e) {
     console.warn("Notice initializing subscription lifecycle scheduler:", e);
+  }
+
+  // Automated Daily Managed Database Backups
+  try {
+    databaseBackupService.startDailyBackupScheduler();
+  } catch (e) {
+    console.warn("Notice initializing daily backup scheduler:", e);
   }
 
   // Explicitly handle Vite dev server health check ping so client reconnects immediately

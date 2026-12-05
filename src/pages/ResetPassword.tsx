@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import Layout from "@/components/Layout";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { clearOfflineAuthSnapshot } from "@/lib/offlineAuth";
 import {
   AlertCircle,
   ArrowLeft,
@@ -152,8 +153,8 @@ const ResetPassword = () => {
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      setErrorMessage("Password must contain at least 6 characters.");
+    if (password.length < 8) {
+      setErrorMessage("Password must contain at least 8 characters.");
       return;
     }
     if (password !== confirmPassword) {
@@ -165,6 +166,9 @@ const ResetPassword = () => {
     setErrorMessage(null);
 
     try {
+      const { data: preSessionData } = await supabase.auth.getSession();
+      const accessToken = preSessionData?.session?.access_token;
+
       const { error } = await supabase.auth.updateUser({
         password: password,
       });
@@ -177,12 +181,24 @@ const ResetPassword = () => {
           variant: "destructive",
         });
       } else {
+        if (accessToken) {
+          await fetch("/api/auth/password-changed-cleanup", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${accessToken}`,
+            },
+          }).catch(() => {});
+        }
+        clearOfflineAuthSnapshot();
+        await supabase.auth.signOut({ scope: "global" }).catch(() => {});
+
         // Clear recovery session state on success
         sessionStorage.removeItem("geflow_auth_is_recovery_session");
         setResetSuccess(true);
         toast({
           title: "Password Reset Successful! 🎉",
-          description: "Your new password has been saved. You can now log in securely.",
+          description: "Your new password has been saved and old sessions revoked. Please log in securely.",
         });
       }
     } catch (err: any) {

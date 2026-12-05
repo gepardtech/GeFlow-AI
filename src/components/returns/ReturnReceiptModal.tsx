@@ -57,19 +57,19 @@ export function ReturnReceiptModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-0 overflow-hidden bg-background border border-border sm:rounded-2xl">
-        <DialogHeader className="p-4 sm:p-6 bg-muted/30 border-b border-border pb-4">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[92dvh] p-0 gap-0 overflow-hidden bg-background border border-border rounded-2xl flex flex-col min-w-0">
+        <DialogHeader className="p-4 sm:p-6 pr-10 bg-muted/30 border-b border-border pb-4 shrink-0">
           <div className="flex items-center gap-2 text-emerald-500 font-bold text-sm">
             <CheckCircle2 className="w-5 h-5 shrink-0" />
             <span>Return Processed Successfully</span>
           </div>
-          <DialogTitle className="text-xl font-black text-foreground pt-1">
+          <DialogTitle className="text-lg sm:text-xl font-black text-foreground pt-1">
             Refund Receipt
           </DialogTitle>
         </DialogHeader>
 
         {/* Printable Receipt Paper */}
-        <div className="p-6 space-y-4 max-h-[65vh] overflow-y-auto font-mono text-xs" ref={printRef}>
+        <div className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto font-mono text-xs" ref={printRef}>
           <div className="text-center space-y-1 pb-3 border-b border-dashed border-border">
             <h3 className="font-extrabold text-sm uppercase tracking-wider text-foreground font-sans">
               {businessName}
@@ -162,16 +162,16 @@ export function ReturnReceiptModal({
         </div>
 
         {/* Action Buttons */}
-        <div className="p-4 bg-muted/20 border-t border-border flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={handleCopySummary} className="text-xs h-9 gap-1.5 cursor-pointer">
+        <div className="p-4 bg-muted/20 border-t border-border shrink-0 flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={handleCopySummary} className="text-xs h-9 gap-1.5 cursor-pointer flex-1 sm:flex-initial">
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? "Copied" : "Copy"}
           </Button>
-          <Button variant="outline" size="sm" onClick={handlePrint} className="text-xs h-9 gap-1.5 cursor-pointer">
+          <Button variant="outline" size="sm" onClick={handlePrint} className="text-xs h-9 gap-1.5 cursor-pointer flex-1 sm:flex-initial">
             <Printer className="w-3.5 h-3.5" />
             Print Receipt
           </Button>
-          <Button size="sm" onClick={() => onOpenChange(false)} className="text-xs h-9 cursor-pointer">
+          <Button size="sm" onClick={() => onOpenChange(false)} className="text-xs h-9 cursor-pointer w-full sm:w-auto">
             Done
           </Button>
         </div>

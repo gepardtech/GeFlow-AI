@@ -129,13 +129,13 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
 
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent data-ai-demo="true" className="max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="space-y-1.5 text-left border-b border-border/60 pb-4">
-            <div className="flex items-center gap-2">
+        <DialogContent data-ai-demo="true" className="w-[calc(100vw-1rem)] sm:w-full max-w-2xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="space-y-1.5 text-left border-b border-border/60 pb-4 pr-10">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest bg-sky-500/10 text-sky-600 dark:text-sky-400 px-3 py-1 rounded-full uppercase">
                 <Sparkles className="h-3.5 w-3.5" /> GeFlow Intelligence Analysis
               </span>
-              <span className="text-xs text-muted-foreground ml-auto truncate font-medium">
+              <span className="text-xs text-muted-foreground sm:ml-auto truncate font-medium">
                 {businessName}
               </span>
             </div>
@@ -267,7 +267,7 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
           </div>
 
           {/* Footer CTAs */}
-          <div className="pt-4 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+          <div className="pt-4 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={handleOpenAi}
@@ -275,21 +275,21 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             >
               <Sparkles className="h-3.5 w-3.5" /> Ask Maryam AI
             </button>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={onClose}
-                className="cta-btn-outline w-1/2 sm:w-auto h-10 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+                className="cta-btn-outline w-full sm:w-auto h-10 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate(targetPath)}
-                className="cta-btn w-1/2 sm:w-auto h-10 px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="cta-btn w-full sm:w-auto h-10 px-4 sm:px-5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {kpis.totalProducts === 0 ? "Go to Inventory Hub" : "Go to Restock & Low Stock"}
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </button>
             </div>
           </div>
@@ -303,8 +303,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
     const aov = todayTransactionsCount > 0 ? kpis.todaySales / todayTransactionsCount : 0;
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-blue-500/15 text-blue-500">
                 <ShoppingCart className="h-4 w-4" />
@@ -356,28 +356,28 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => handleNavigate("/dashboard/analytics")}
-                className="cta-btn-outline h-9 px-3.5 rounded-xl border border-sky-500/30 text-sky-600 dark:text-sky-400 text-xs font-bold cursor-pointer"
+                className="cta-btn-outline w-full sm:w-auto h-9 px-3.5 rounded-xl border border-sky-500/30 text-sky-600 dark:text-sky-400 text-xs font-bold cursor-pointer"
               >
                 Analytics
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate("/dashboard/pos")}
-                className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                Open POS Terminal <ArrowRight className="h-3.5 w-3.5" />
+                Open POS Terminal <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </button>
             </div>
           </div>
@@ -391,8 +391,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
     const margin = kpis.todaySales > 0 ? (kpis.todayProfit / kpis.todaySales) * 100 : 0;
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-emerald-500/15 text-emerald-500">
                 <TrendingUp className="h-4 w-4" />
@@ -442,20 +442,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/analytics")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              View Full Profit Analytics <ArrowRight className="h-3.5 w-3.5" />
+              View Full Profit Analytics <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>
@@ -467,8 +467,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
   if (type === "total_revenue") {
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-purple-500/15 text-purple-500">
                 <BarChart3 className="h-4 w-4" />
@@ -502,20 +502,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             </p>
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/reports")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Open Financial Reports <ArrowRight className="h-3.5 w-3.5" />
+              Open Financial Reports <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>
@@ -527,8 +527,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
   if (type === "total_products") {
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-amber-500/15 text-amber-500">
                 <Package className="h-4 w-4" />
@@ -544,7 +544,7 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             </div>
           </DialogHeader>
 
-          <div className="grid grid-cols-3 gap-2.5 mt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-2">
             <div className="bg-muted/40 border border-border/60 rounded-xl p-3">
               <p className="text-[10px] font-bold text-muted-foreground uppercase">Total SKUs</p>
               <p className="text-lg font-bold text-foreground mt-0.5">{kpis.totalProducts}</p>
@@ -593,20 +593,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/inventory")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Go to Inventory Hub <ArrowRight className="h-3.5 w-3.5" />
+              Go to Inventory Hub <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>
@@ -618,8 +618,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
   if (type === "low_stock") {
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-rose-500/15 text-rose-500">
                 <AlertTriangle className="h-4 w-4" />
@@ -680,20 +680,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             )}
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/low-stock")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Go to Low Stock Management <ArrowRight className="h-3.5 w-3.5" />
+              Go to Low Stock Management <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>
@@ -705,8 +705,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
   if (type === "revenue_velocity") {
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-sky-500/15 text-sky-500">
                 <TrendingUp className="h-4 w-4" />
@@ -737,20 +737,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/analytics")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Detailed Analytics <ArrowRight className="h-3.5 w-3.5" />
+              Detailed Analytics <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>
@@ -762,8 +762,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
   if (type === "recent_operations") {
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-emerald-500/15 text-emerald-500">
                 <Clock className="h-4 w-4" />
@@ -812,20 +812,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             )}
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/reports")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Go to Full Reports & Ledger <ArrowRight className="h-3.5 w-3.5" />
+              Go to Full Reports & Ledger <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>
@@ -837,8 +837,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
   if (type === "top_growth") {
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-emerald-500/15 text-emerald-500">
                 <TrendingUp className="h-4 w-4" />
@@ -891,20 +891,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             </p>
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/inventory")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Open Inventory Catalog <ArrowRight className="h-3.5 w-3.5" />
+              Open Inventory Catalog <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>
@@ -916,8 +916,8 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
   if (type === "critical_alerts") {
     return (
       <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
-          <DialogHeader className="text-left border-b border-border/60 pb-3">
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg max-h-[92dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl min-w-0">
+          <DialogHeader className="text-left border-b border-border/60 pb-3 pr-10">
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-lg bg-amber-500/15 text-amber-500">
                 <ShieldAlert className="h-4 w-4" />
@@ -960,20 +960,20 @@ export const DashboardCardModal: React.FC<Props> = ({ data, onClose }) => {
             )}
           </div>
 
-          <div className="pt-4 border-t border-border/60 flex items-center justify-between gap-2">
+          <div className="pt-4 border-t border-border/60 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="cta-btn-outline h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
+              className="cta-btn-outline w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-xs font-bold cursor-pointer"
             >
               Close
             </button>
             <button
               type="button"
               onClick={() => handleNavigate("/dashboard/low-stock")}
-              className="cta-btn h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="cta-btn w-full sm:w-auto h-9 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              Resolve Low Stock Alerts <ArrowRight className="h-3.5 w-3.5" />
+              Resolve Low Stock Alerts <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </DialogContent>

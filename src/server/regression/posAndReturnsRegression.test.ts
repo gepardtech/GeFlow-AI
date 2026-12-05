@@ -15,6 +15,9 @@ import { teamService } from "../team/teamService";
 import { toolGatewayService } from "../tools/toolGatewayService";
 import { agentExecutionEngine } from "../executions/agentExecutionEngine";
 import { uomService } from "../uom/uomService";
+import { passwordSecurityService } from "../auth/passwordSecurityService";
+import { errorMonitoringService } from "../monitoring/errorMonitoringService";
+import { databaseBackupService } from "../backup/backupService";
 import { app as mainExpressApp } from "../../../server.impl";
 
 function makeUnsignedJwt(payload: Record<string, any>): string {
@@ -40,6 +43,11 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
   const CASHIER_A = "usr-reg23-cashier-a";
   const OWNER_B = "usr-reg23-owner-b";
   const STRANGER = "usr-reg23-stranger";
+
+  const tokenOwnerA = makeUnsignedJwt({ sub: OWNER_A, email: "owner-a@example.com" });
+  const tokenCashierA = makeUnsignedJwt({ sub: CASHIER_A, email: "cashier-reg23@example.com" });
+  const tokenOwnerB = makeUnsignedJwt({ sub: OWNER_B, email: "owner-b@example.com" });
+  const tokenAdmin = makeUnsignedJwt({ sub: "usr-reg23-admin", email: "gepardwebs@gmail.com" });
 
   let httpServer: { baseUrl: string; close: () => Promise<void> };
   const memProducts: Record<string, any> = {};
@@ -182,14 +190,17 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
 
     (teamService as any).store.memberships.push({
       id: "mem-reg23-cashier-a",
-      business_id: BIZ_A,
-      owner_user_id: OWNER_A,
-      member_user_id: CASHIER_A,
-      member_email: "cashier-reg23@example.com",
-      member_name: "Reg23 Cashier",
+      businessId: BIZ_A,
+      businessName: "Reg23 Retail Store",
+      ownerId: OWNER_A,
+      userId: CASHIER_A,
+      userEmail: "cashier-reg23@example.com",
+      userName: "Reg23 Cashier",
       role: "cashier",
-      status: "active",
-      invited_at: new Date().toISOString(),
+      permissions: ["pos", "inventory"],
+      isActive: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     });
 
     httpServer = await startTestHttpServer();
@@ -208,7 +219,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       // Create product in Biz A via HTTP
       const createRes = await fetch(`${httpServer.baseUrl}/api/user/products/save`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
         body: JSON.stringify({
           businessId: BIZ_A,
           userId: OWNER_A,
@@ -236,7 +250,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       // Duplicate name creation (no matching id) must return 409 Conflict
       const dupRes = await fetch(`${httpServer.baseUrl}/api/user/products/save`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
         body: JSON.stringify({
           businessId: BIZ_A,
           userId: OWNER_A,
@@ -253,7 +270,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       // Same name allowed in Biz B (isolated tenant catalog)
       const createBizB = await fetch(`${httpServer.baseUrl}/api/user/products/save`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerB}`,
+        },
         body: JSON.stringify({
           businessId: BIZ_B,
           userId: OWNER_B,
@@ -269,7 +289,9 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       expect(createBizB.status).toBe(200);
 
       // Fetch Biz A list excludes Biz B items
-      const listA = await fetch(`${httpServer.baseUrl}/api/user/products?businessId=${BIZ_A}`);
+      const listA = await fetch(`${httpServer.baseUrl}/api/user/products?businessId=${BIZ_A}`, {
+        headers: { Authorization: `Bearer ${tokenOwnerA}` },
+      });
       const listAJson = await listA.json();
       expect(listAJson.products.some((p: any) => p.id === prodIdA)).toBe(true);
       expect(listAJson.products.some((p: any) => p.id === prodIdB)).toBe(false);
@@ -277,7 +299,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       // Delete Biz B product cleanly via bulk-delete
       const bulkDel = await fetch(`${httpServer.baseUrl}/api/user/products/bulk-delete`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerB}`,
+        },
         body: JSON.stringify({ businessId: BIZ_B, ids: [prodIdB] }),
       });
       expect(bulkDel.status).toBe(200);
@@ -288,7 +313,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
     it("adjusts stock via /api/user/products/:id/stock and preserves server sync ledger", async () => {
       const stkRes = await fetch(`${httpServer.baseUrl}/api/user/products/${prodIdA}/stock`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
         body: JSON.stringify({
           businessId: BIZ_A,
           stock_units: 72,
@@ -331,7 +359,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       // Hold order
       const holdPost = await fetch(`${httpServer.baseUrl}/api/sync/held-orders`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenCashierA}`,
+        },
         body: JSON.stringify({
           businessId: BIZ_A,
           order: {
@@ -345,14 +376,19 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       });
       expect(holdPost.status).toBe(200);
 
-      const holdGet = await fetch(`${httpServer.baseUrl}/api/sync/held-orders?businessId=${BIZ_A}`);
+      const holdGet = await fetch(`${httpServer.baseUrl}/api/sync/held-orders?businessId=${BIZ_A}`, {
+        headers: { Authorization: `Bearer ${tokenCashierA}` },
+      });
       const holdGetJson = await holdGet.json();
       expect(holdGetJson.heldOrders.some((h: any) => h.id === "held-reg23-01")).toBe(true);
 
       // Resume -> Checkout POS sale with discount & tax metadata
       const salePost = await fetch(`${httpServer.baseUrl}/api/sync/sale`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenCashierA}`,
+        },
         body: JSON.stringify({
           businessId: BIZ_A,
           cashierName: "Reg23 Cashier",
@@ -394,12 +430,17 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       // Remove held order after checkout
       const holdDel = await fetch(`${httpServer.baseUrl}/api/sync/held-orders`, {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenCashierA}`,
+        },
         body: JSON.stringify({ businessId: BIZ_A, orderId: "held-reg23-01" }),
       });
       expect(holdDel.status).toBe(200);
 
-      const holdGetAfter = await fetch(`${httpServer.baseUrl}/api/sync/held-orders?businessId=${BIZ_A}`);
+      const holdGetAfter = await fetch(`${httpServer.baseUrl}/api/sync/held-orders?businessId=${BIZ_A}`, {
+        headers: { Authorization: `Bearer ${tokenCashierA}` },
+      });
       const holdGetAfterJson = await holdGetAfter.json();
       expect(holdGetAfterJson.heldOrders.some((h: any) => h.id === "held-reg23-01")).toBe(false);
     });
@@ -408,7 +449,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       // Partial return of 1 unit with restock=true -> stock goes 8 -> 9
       const retRes = await fetch(`${httpServer.baseUrl}/api/sync/return`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
         body: JSON.stringify({
           businessId: BIZ_A,
           userId: OWNER_A,
@@ -472,7 +516,9 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       expect(currentProd?.stock_units).toBe(8);
 
       // Returns history & dismissal tracking
-      const listReturns = await fetch(`${httpServer.baseUrl}/api/sync/returns?businessId=${BIZ_A}`);
+      const listReturns = await fetch(`${httpServer.baseUrl}/api/sync/returns?businessId=${BIZ_A}`, {
+        headers: { Authorization: `Bearer ${tokenOwnerA}` },
+      });
       const listReturnsJson = await listReturns.json();
       expect(listReturnsJson.returns.length).toBeGreaterThanOrEqual(2);
     });
@@ -490,7 +536,10 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
       const beforeLen = uomService.getUoms().length;
       const postRes = await fetch(`${httpServer.baseUrl}/api/admin/uoms`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenAdmin}`,
+        },
         body: JSON.stringify({
           name: "Reg23 Strip 10s",
           symbol: "stp10",
@@ -506,6 +555,7 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
 
       const delRes = await fetch(`${httpServer.baseUrl}/api/admin/uoms/${postJson.uom.id}`, {
         method: "DELETE",
+        headers: { Authorization: `Bearer ${tokenAdmin}` },
       });
       expect(delRes.status).toBe(200);
       expect(uomService.getUom(postJson.uom.id)?.status).toBe("Inactive");
@@ -682,6 +732,280 @@ describe("Step 23 Regression — Backend POS, Inventory, Returns, UoM API & AI N
         headers: { Authorization: `Bearer ${tokenB}` },
       });
       expect(crossTenantPur.status).toBe(403);
+    });
+  });
+
+  describe("5. Launch-Blocker Security, Sale Idempotency, Void-Sale, Password Revocation & Backups", () => {
+    const hardProdId = "55555555-5555-4555-8555-555555555555";
+
+    it("enforces fail-closed 401/403 tenant isolation & admin RBAC across operational and monitoring routes", async () => {
+      // Unauthenticated requests rejected
+      expect((await fetch(`${httpServer.baseUrl}/api/user/products?businessId=${BIZ_A}`)).status).toBe(401);
+      expect((await fetch(`${httpServer.baseUrl}/api/sync/held-orders?businessId=${BIZ_A}`)).status).toBe(401);
+      expect((await fetch(`${httpServer.baseUrl}/api/admin/backups`)).status).toBe(401);
+      expect((await fetch(`${httpServer.baseUrl}/api/admin/monitoring/errors`)).status).toBe(401);
+
+      // Foreign owner B rejected on BIZ_A routes
+      expect(
+        (
+          await fetch(`${httpServer.baseUrl}/api/user/products?businessId=${BIZ_A}`, {
+            headers: { Authorization: `Bearer ${tokenOwnerB}` },
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${httpServer.baseUrl}/api/team/members?businessId=${BIZ_A}`, {
+            headers: { Authorization: `Bearer ${tokenOwnerB}` },
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${httpServer.baseUrl}/api/sync/sale`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${tokenOwnerB}`,
+            },
+            body: JSON.stringify({
+              businessId: BIZ_A,
+              sale: { total: 100 },
+              items: [{ product_id: hardProdId, product_name: "Cross Tenant", quantity: 1, unit_price: 100 }],
+            }),
+          })
+        ).status
+      ).toBe(403);
+
+      // Non-admin rejected on platform admin backup & monitoring endpoints
+      expect(
+        (
+          await fetch(`${httpServer.baseUrl}/api/admin/backups`, {
+            headers: { Authorization: `Bearer ${tokenOwnerA}` },
+          })
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await fetch(`${httpServer.baseUrl}/api/admin/monitoring/errors`, {
+            headers: { Authorization: `Bearer ${tokenOwnerA}` },
+          })
+        ).status
+      ).toBe(403);
+    });
+
+    it("enforces /api/sync/sale idempotency, insufficient stock 409 guard, void-sale RBAC, and over-return protection", async () => {
+      businessDataSyncService.saveProduct(
+        BIZ_A,
+        {
+          id: hardProdId,
+          name: "Hardened POS Tea Box",
+          purchase_cost: 50,
+          retail_price: 100,
+          stock_units: 10,
+          min_stock_alert: 2,
+          status: "active",
+        },
+        OWNER_A
+      );
+
+      // 1. Over-stock sale must be rejected with 409 INSUFFICIENT_STOCK without mutating stock
+      const overStockRes = await fetch(`${httpServer.baseUrl}/api/sync/sale`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenCashierA}`,
+        },
+        body: JSON.stringify({
+          businessId: BIZ_A,
+          idempotencyKey: "idem-overstock-01",
+          sale: { id: "sale-overstock-01", total: 1200, payment_method: "cash" },
+          items: [{ product_id: hardProdId, product_name: "Hardened POS Tea Box", quantity: 12, unit_price: 100 }],
+        }),
+      });
+      expect(overStockRes.status).toBe(409);
+      const overStockJson = await overStockRes.json();
+      expect(overStockJson.code).toBe("INSUFFICIENT_STOCK");
+      expect(businessDataSyncService.getBusinessData(BIZ_A, "manager").products.find((p) => p.id === hardProdId)?.stock_units).toBe(10);
+
+      // 2. Duplicate double-click POST with identical idempotencyKey deducts stock strictly once (10 -> 7)
+      const saleBody = {
+        businessId: BIZ_A,
+        idempotencyKey: "idem-doubleclick-01",
+        sale: { id: "sale-idem-doubleclick-01", total: 300, payment_method: "cash" },
+        items: [{ product_id: hardProdId, product_name: "Hardened POS Tea Box", quantity: 3, unit_price: 100, unit_cost: 50 }],
+      };
+      const firstSaleRes = await fetch(`${httpServer.baseUrl}/api/sync/sale`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenCashierA}`,
+        },
+        body: JSON.stringify(saleBody),
+      });
+      expect(firstSaleRes.status).toBe(200);
+      const firstSaleJson = await firstSaleRes.json();
+      expect(firstSaleJson.duplicate).toBe(false);
+      expect(firstSaleJson.updatedProducts[0].stock_units).toBe(7);
+
+      const secondSaleRes = await fetch(`${httpServer.baseUrl}/api/sync/sale`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenCashierA}`,
+        },
+        body: JSON.stringify(saleBody),
+      });
+      expect(secondSaleRes.status).toBe(200);
+      const secondSaleJson = await secondSaleRes.json();
+      expect(secondSaleJson.duplicate).toBe(true);
+      expect(businessDataSyncService.getBusinessData(BIZ_A, "manager").products.find((p) => p.id === hardProdId)?.stock_units).toBe(7);
+
+      // 3. Cashier cannot void sales (403); Owner voids idempotently and restores stock (7 -> 10)
+      const cashierVoid = await fetch(`${httpServer.baseUrl}/api/sync/void-sale`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenCashierA}`,
+        },
+        body: JSON.stringify({ businessId: BIZ_A, saleId: "sale-idem-doubleclick-01", reason: "Mistake" }),
+      });
+      expect(cashierVoid.status).toBe(403);
+
+      const ownerVoid1 = await fetch(`${httpServer.baseUrl}/api/sync/void-sale`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
+        body: JSON.stringify({ businessId: BIZ_A, saleId: "sale-idem-doubleclick-01", reason: "Void duplicate test" }),
+      });
+      expect(ownerVoid1.status).toBe(200);
+      expect(businessDataSyncService.getBusinessData(BIZ_A, "manager").products.find((p) => p.id === hardProdId)?.stock_units).toBe(10);
+
+      // Re-voiding does NOT double-restore stock
+      const ownerVoid2 = await fetch(`${httpServer.baseUrl}/api/sync/void-sale`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
+        body: JSON.stringify({ businessId: BIZ_A, saleId: "sale-idem-doubleclick-01" }),
+      });
+      expect(ownerVoid2.status).toBe(200);
+      const void2Json = await ownerVoid2.json();
+      expect(void2Json.alreadyVoided).toBe(true);
+      expect(businessDataSyncService.getBusinessData(BIZ_A, "manager").products.find((p) => p.id === hardProdId)?.stock_units).toBe(10);
+
+      // 4. Returning items against a voided sale is rejected (409 SALE_VOIDED_REJECTED)
+      const returnVoided = await fetch(`${httpServer.baseUrl}/api/sync/return`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
+        body: JSON.stringify({
+          businessId: BIZ_A,
+          returnRecord: { id: "ret-voided-01", sale_id: "sale-idem-doubleclick-01", total_refund: 100 },
+          items: [{ product_id: hardProdId, product_name: "Hardened POS Tea Box", return_qty: 1, unit_price: 100, refund_amount: 100, restock: true }],
+        }),
+      });
+      expect(returnVoided.status).toBe(409);
+      const returnVoidedJson = await returnVoided.json();
+      expect(returnVoidedJson.code).toBe("SALE_VOIDED_REJECTED");
+
+      // 5. Over-returning more units than sold on a valid sale is rejected (409 OVER_RETURN_REJECTED)
+      businessDataSyncService.recordSale(BIZ_A, {
+        sale: { id: "sale-valid-overret-01", total: 200 },
+        items: [{ product_id: hardProdId, product_name: "Hardened POS Tea Box", quantity: 2, unit_price: 100, unit_cost: 50 }],
+      });
+      const overReturnRes = await fetch(`${httpServer.baseUrl}/api/sync/return`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenOwnerA}`,
+        },
+        body: JSON.stringify({
+          businessId: BIZ_A,
+          returnRecord: { id: "ret-overret-01", sale_id: "sale-valid-overret-01", total_refund: 500 },
+          items: [{ product_id: hardProdId, product_name: "Hardened POS Tea Box", return_qty: 5, unit_price: 100, refund_amount: 500, restock: true }],
+        }),
+      });
+      expect(overReturnRes.status).toBe(409);
+      const overReturnJson = await overReturnRes.json();
+      expect(overReturnJson.code).toBe("OVER_RETURN_REJECTED");
+    });
+
+    it("enforces password strength, strips legacy password metadata, and revokes pre-change JWTs", async () => {
+      passwordSecurityService.resetForTests();
+
+      expect(passwordSecurityService.validatePasswordStrength("short").valid).toBe(false);
+      expect(passwordSecurityService.validatePasswordStrength("alllowercase123").valid).toBe(false);
+      expect(passwordSecurityService.validatePasswordStrength("StrongPass!2026").valid).toBe(true);
+
+      const { changed, cleaned } = passwordSecurityService.sanitizeUserMetadataObject({
+        full_name: "Shop Owner",
+        password: "OldPlaintextPassword!",
+        old_password: "Old",
+        temp_password: "123",
+      });
+      expect(changed).toBe(true);
+      expect(cleaned.full_name).toBe("Shop Owner");
+      expect(cleaned.password).toBeUndefined();
+      expect(cleaned.old_password).toBeUndefined();
+      expect(cleaned.temp_password).toBeUndefined();
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const oldJwt = makeUnsignedJwt({ sub: "usr-pw-rev", iat: nowSec - 120 });
+      await passwordSecurityService.recordPasswordChange({ userId: "usr-pw-rev", email: "pw@example.com" });
+      const freshJwt = makeUnsignedJwt({ sub: "usr-pw-rev", iat: nowSec + 10 });
+
+      expect(passwordSecurityService.isTokenRevoked("usr-pw-rev", oldJwt)).toBe(true);
+      expect(passwordSecurityService.isTokenRevoked("usr-pw-rev", freshJwt)).toBe(false);
+    });
+
+    it("runs managed database backups, verifies restore checksums, and redacts secrets in error monitoring", async () => {
+      databaseBackupService.resetForTests();
+      errorMonitoringService.resetForTests();
+
+      const runRes = await fetch(`${httpServer.baseUrl}/api/admin/backups/run`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tokenAdmin}` },
+      });
+      expect(runRes.status).toBe(200);
+      const runJson = await runRes.json();
+      expect(runJson.success).toBe(true);
+      expect(runJson.backup?.checksumSha256).toMatch(/^[a-f0-9]{64}$/);
+
+      const verifyRes = await fetch(`${httpServer.baseUrl}/api/admin/backups/${runJson.backup.id}/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenAdmin}`,
+        },
+        body: JSON.stringify({ dryRun: true }),
+      });
+      expect(verifyRes.status).toBe(200);
+      const verifyJson = await verifyRes.json();
+      expect(verifyJson.checksumValid).toBe(true);
+
+      errorMonitoringService.emitStructuredLog({
+        severity: "ERROR",
+        source: "backend",
+        component: "pos-test",
+        message: "Payment gateway failed with Bearer secret_token_123",
+        context: { password: "SuperSecretPassword!", token: "tok_999" },
+      });
+
+      const monRes = await fetch(`${httpServer.baseUrl}/api/admin/monitoring/errors`, {
+        headers: { Authorization: `Bearer ${tokenAdmin}` },
+      });
+      expect(monRes.status).toBe(200);
+      const monJson = await monRes.json();
+      expect(monJson.errors.length).toBeGreaterThanOrEqual(1);
+      expect(monJson.errors[0].message).not.toContain("secret_token_123");
+      expect(monJson.errors[0].context?.password).toBe("[REDACTED]");
+      expect(monJson.errors[0].context?.token).toBe("[REDACTED]");
     });
   });
 });

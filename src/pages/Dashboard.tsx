@@ -8,6 +8,14 @@ import { useMoney } from "@/lib/currency";
 import { useStaffRole } from "@/hooks/useStaffRole";
 import { fetchSyncedReportsData } from "@/lib/businessSync";
 import { hasPendingBusinessOnboarding, isAdminEmail } from "@/lib/onboardingRedirect";
+import { isBrowserOnline, resolveEffectiveUserId } from "@/lib/offlineAuth";
+import { getOfflineCatalogSnapshot, listOfflineTransactionsByScope } from "@/lib/offlinePosDb";
+import {
+  getOfflineWorkspaceSnapshot,
+  mergeOfflineTransactionsIntoWorkspaceData,
+  overlayPendingStockOnProducts,
+  saveOfflineWorkspaceSnapshot,
+} from "@/lib/offlineDataOverlay";
 import {
   Package,
   ShoppingCart,
@@ -118,11 +126,8 @@ const Dashboard = () => {
   const stockAlertLimit = active?.stock_alert_limit;
 
   const load = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const user = session?.user;
-    if (!user) {
+    const uid = await resolveEffectiveUserId();
+    if (!uid) {
       return;
     }
     if (!activeId) {
@@ -137,50 +142,109 @@ const Dashboard = () => {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
-    const [
-      { data: products },
-      { data: sales },
-      { data: saleItems },
-      { data: movements },
-    ] = await Promise.all([
-      supabase
-        .from("products")
-        .select("id, name, stock_units, min_stock_alert, expiry_date, status")
-        .eq("business_id", bizId),
-      supabase
-        .from("sales")
-        .select("id, total, profit, status, processed_by, created_at")
-        .eq("business_id", bizId)
-        .gte("created_at", since.toISOString())
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("sale_items")
-        .select("product_name, quantity, unit_price, unit_cost, created_at")
-        .eq("owner_user_id", user.id)
-        .gte("created_at", since.toISOString()),
-      supabase
-        .from("stock_movements")
-        .select("id, type, quantity, created_at, product_id")
-        .eq("business_id", bizId)
-        .eq("type", "in")
-        .order("created_at", { ascending: false })
-        .limit(5),
-    ]);
+    let prods: any[] = [];
+    let allSales: any[] = [];
+    let allSaleItems: any[] = [];
+    let allMovements: any[] = [];
+    let usedPreAdjustedCatalogSnapshot = false;
 
-    let prods = products ?? [];
-    let allSales = sales ?? [];
-    let allSaleItems = saleItems ?? [];
-    let allMovements = movements ?? [];
+    if (isBrowserOnline()) {
+      try {
+        const [
+          { data: products },
+          { data: sales },
+          { data: saleItems },
+          { data: movements },
+        ] = await Promise.all([
+          supabase
+            .from("products")
+            .select("id, name, stock_units, min_stock_alert, expiry_date, status")
+            .eq("business_id", bizId),
+          supabase
+            .from("sales")
+            .select("id, total, profit, status, processed_by, created_at")
+            .eq("business_id", bizId)
+            .gte("created_at", since.toISOString())
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("sale_items")
+            .select("product_name, quantity, unit_price, unit_cost, created_at")
+            .eq("owner_user_id", uid)
+            .gte("created_at", since.toISOString()),
+          supabase
+            .from("stock_movements")
+            .select("id, type, quantity, created_at, product_id")
+            .eq("business_id", bizId)
+            .eq("type", "in")
+            .order("created_at", { ascending: false })
+            .limit(5),
+        ]);
 
-    // Fallback when direct Supabase queries fail or return empty under RLS/staff scope
-    if ((products === null && sales === null) || (prods.length === 0 && allSales.length === 0 && allMovements.length === 0)) {
-      const synced = await fetchSyncedReportsData(bizId, staffRole, isStaff);
-      if (synced.products.length > 0 || synced.sales.length > 0 || synced.stock_movements.length > 0) {
-        if (prods.length === 0) prods = synced.products;
-        if (allSales.length === 0) allSales = synced.sales;
-        if (allSaleItems.length === 0) allSaleItems = synced.sale_items;
-        if (allMovements.length === 0) allMovements = synced.stock_movements;
+        prods = products ?? [];
+        allSales = sales ?? [];
+        allSaleItems = saleItems ?? [];
+        allMovements = movements ?? [];
+
+        // Fallback when direct Supabase queries fail or return empty under RLS/staff scope
+        if (
+          (products === null && sales === null) ||
+          (prods.length === 0 && allSales.length === 0 && allMovements.length === 0)
+        ) {
+          const synced = await fetchSyncedReportsData(bizId, staffRole, isStaff);
+          if (synced.products.length > 0 || synced.sales.length > 0 || synced.stock_movements.length > 0) {
+            if (prods.length === 0) prods = synced.products;
+            if (allSales.length === 0) allSales = synced.sales;
+            if (allSaleItems.length === 0) allSaleItems = synced.sale_items;
+            if (allMovements.length === 0) allMovements = synced.stock_movements;
+          }
+        }
+
+        if (prods.length > 0 || allSales.length > 0 || allMovements.length > 0) {
+          saveOfflineWorkspaceSnapshot(uid, bizId, {
+            products: prods,
+            sales: allSales,
+            saleItems: allSaleItems,
+            stockMovements: allMovements,
+          });
+        }
+      } catch {
+        /* fallback to cached offline snapshot below */
       }
+    }
+
+    if (prods.length === 0 && allSales.length === 0 && allMovements.length === 0) {
+      const wsSnap = getOfflineWorkspaceSnapshot(uid, bizId);
+      if (wsSnap) {
+        prods = Array.isArray(wsSnap.products) ? wsSnap.products : [];
+        allSales = Array.isArray(wsSnap.sales) ? wsSnap.sales : [];
+        allSaleItems = Array.isArray(wsSnap.saleItems) ? wsSnap.saleItems : [];
+        allMovements = Array.isArray(wsSnap.stockMovements) ? wsSnap.stockMovements : [];
+      }
+      if (prods.length === 0) {
+        const catSnap = await getOfflineCatalogSnapshot(uid, bizId);
+        if (catSnap && Array.isArray(catSnap.products) && catSnap.products.length > 0) {
+          prods = catSnap.products;
+          usedPreAdjustedCatalogSnapshot = true;
+        }
+      }
+    }
+
+    try {
+      const offlineTxs = await listOfflineTransactionsByScope(bizId, uid);
+      if (offlineTxs.length > 0) {
+        const merged = mergeOfflineTransactionsIntoWorkspaceData({
+          sales: allSales,
+          saleItems: allSaleItems,
+          offlineTransactions: offlineTxs,
+        });
+        allSales = merged.sales;
+        allSaleItems = merged.saleItems;
+        prods = overlayPendingStockOnProducts(prods, offlineTxs, {
+          alreadyAdjusted: usedPreAdjustedCatalogSnapshot,
+        });
+      }
+    } catch {
+      /* ignore local offline overlay read error */
     }
 
     // KPIs
@@ -356,8 +420,22 @@ const Dashboard = () => {
       )
       .subscribe();
 
+    const onRefresh = () => {
+      void load();
+    };
+    window.addEventListener("online", onRefresh);
+    window.addEventListener("geflow:sales-updated", onRefresh);
+    window.addEventListener("geflow:products-updated", onRefresh);
+    window.addEventListener("geflow:stock-updated", onRefresh);
+    window.addEventListener("panel:refresh", onRefresh);
+
     return () => {
       supabase.removeChannel(ch);
+      window.removeEventListener("online", onRefresh);
+      window.removeEventListener("geflow:sales-updated", onRefresh);
+      window.removeEventListener("geflow:products-updated", onRefresh);
+      window.removeEventListener("geflow:stock-updated", onRefresh);
+      window.removeEventListener("panel:refresh", onRefresh);
     };
   }, [activeId, load, hasLoaded]);
 

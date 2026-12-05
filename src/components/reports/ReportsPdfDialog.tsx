@@ -63,21 +63,21 @@ export const ReportsPdfDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 print:p-0 print:border-none print:shadow-none">
-        <DialogHeader className="print:hidden border-b border-border pb-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-4xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6 print:p-0 print:border-none print:shadow-none min-w-0">
+        <DialogHeader className="print:hidden border-b border-border pb-4 pr-9">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
                 <FileText className="w-5 h-5" />
               </div>
-              <div>
-                <DialogTitle className="text-lg font-bold">Executive Report Preview</DialogTitle>
+              <div className="min-w-0">
+                <DialogTitle className="text-base sm:text-lg font-bold">Executive Report Preview</DialogTitle>
                 <p className="text-xs text-muted-foreground">Ready for print or PDF export</p>
               </div>
             </div>
             <Button
               onClick={handlePrint}
-              className="rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs"
+              className="rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs w-full sm:w-auto"
             >
               <Printer className="w-4 h-4 mr-2" /> Print / Save as PDF
             </Button>
@@ -87,7 +87,7 @@ export const ReportsPdfDialog = ({
         {/* Printable Document Body */}
         <div id="printable-report" className="space-y-6 text-foreground py-2 text-xs">
           {/* Header */}
-          <div className="flex items-start justify-between border-b-2 border-primary/20 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b-2 border-primary/20 pb-4">
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-2xl tracking-tight text-sky-500">GeFlow</span>
@@ -98,7 +98,7 @@ export const ReportsPdfDialog = ({
               <p className="text-base font-bold text-foreground mt-1">{businessName}</p>
               <p className="text-xs text-muted-foreground">Generated on {new Date().toLocaleDateString(undefined, { dateStyle: "long" })}</p>
             </div>
-            <div className="text-right space-y-1">
+            <div className="sm:text-right space-y-1">
               <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Report Logic</p>
               <p className="text-sm font-bold text-foreground">{reportLogic}</p>
               <p className="text-xs text-muted-foreground">Date Window: <span className="font-semibold">{dateRange}</span></p>
@@ -106,7 +106,7 @@ export const ReportsPdfDialog = ({
           </div>
 
           {/* KPI Summary Strip */}
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <div className="p-3.5 rounded-xl border border-border bg-muted/30">
               <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 {kpis.kpi1Title || "TOTAL REVENUE"}

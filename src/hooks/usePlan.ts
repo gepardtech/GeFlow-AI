@@ -1,5 +1,15 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  getAnyStoredSupabaseUser,
+  getCachedUserPlan,
+  isBrowserOnline,
+  isOfflineSessionActive,
+  resolveEffectiveUserId,
+  saveCachedUserPlan,
+  saveOfflineAuthSnapshot,
+  wasExplicitSignOut,
+} from "@/lib/offlineAuth";
 
 export type PlanId = "free" | "standard" | "premium" | "lifetime";
 
@@ -82,24 +92,27 @@ interface InternalPlanStore {
   userId: string | null;
 }
 
+const initialStoredUser = typeof window !== "undefined" ? getAnyStoredSupabaseUser() : null;
+const initialCachedPlan = initialStoredUser?.id ? getCachedUserPlan(initialStoredUser.id) : null;
+
 const planStore: InternalPlanStore = {
-  loading: true,
+  loading: !initialCachedPlan,
   hasLoadedFromSupabase: false,
-  planId: "free",
-  rawPlan: "free",
-  paidTier: null,
-  planCycle: "monthly",
-  subscriptionStatus: null,
-  expiryDate: null,
-  nextRenewalDate: null,
-  cancelAtPeriodEnd: false,
-  autoRenew: false,
-  isExpired: false,
-  previousPaidPlan: null,
-  previousExpiryDate: null,
-  fullName: null,
-  email: null,
-  userId: null,
+  planId: initialCachedPlan?.planId ?? "free",
+  rawPlan: initialCachedPlan?.rawPlan ?? "free",
+  paidTier: initialCachedPlan?.paidTier ?? null,
+  planCycle: initialCachedPlan?.planCycle ?? "monthly",
+  subscriptionStatus: initialCachedPlan?.subscriptionStatus ?? null,
+  expiryDate: initialCachedPlan?.expiryDate ?? null,
+  nextRenewalDate: initialCachedPlan?.nextRenewalDate ?? null,
+  cancelAtPeriodEnd: initialCachedPlan?.cancelAtPeriodEnd ?? false,
+  autoRenew: initialCachedPlan?.autoRenew ?? false,
+  isExpired: initialCachedPlan?.isExpired ?? false,
+  previousPaidPlan: initialCachedPlan?.previousPaidPlan ?? null,
+  previousExpiryDate: initialCachedPlan?.previousExpiryDate ?? null,
+  fullName: initialCachedPlan?.fullName ?? initialStoredUser?.fullName ?? null,
+  email: initialCachedPlan?.email ?? initialStoredUser?.email ?? null,
+  userId: initialCachedPlan?.userId ?? initialStoredUser?.id ?? null,
 };
 
 const listeners = new Set<() => void>();
@@ -125,15 +138,51 @@ async function fetchAuthoritativePlan(): Promise<void> {
   isPlanFetching = true;
   planFetchPromise = (async () => {
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData?.session?.access_token || null;
-      let user = sessionData?.session?.user || null;
-      if (!user) {
+      let token: string | null = null;
+      let user: any = null;
+      if (typeof supabase?.auth?.getSession === "function") {
+        const { data: sessionData } = await supabase.auth.getSession();
+        token = sessionData?.session?.access_token || null;
+        user = sessionData?.session?.user || null;
+      }
+      if (!user && typeof supabase?.auth?.getUser === "function") {
         const { data: authData } = await supabase.auth.getUser();
         user = authData?.user || null;
       }
 
       if (!user && !token) {
+        const effectiveUid = await resolveEffectiveUserId();
+        const storedUser = getAnyStoredSupabaseUser();
+        const cached = effectiveUid ? getCachedUserPlan(effectiveUid) : null;
+
+        if (effectiveUid && !wasExplicitSignOut() && (cached || !isBrowserOnline() || isOfflineSessionActive())) {
+          if (cached) {
+            planStore.planId = cached.planId;
+            planStore.rawPlan = cached.rawPlan;
+            planStore.paidTier = cached.paidTier;
+            planStore.planCycle = cached.planCycle;
+            planStore.subscriptionStatus = cached.subscriptionStatus;
+            planStore.expiryDate = cached.expiryDate;
+            planStore.nextRenewalDate = cached.nextRenewalDate;
+            planStore.cancelAtPeriodEnd = cached.cancelAtPeriodEnd;
+            planStore.autoRenew = cached.autoRenew;
+            planStore.isExpired = cached.isExpired;
+            planStore.previousPaidPlan = cached.previousPaidPlan;
+            planStore.previousExpiryDate = cached.previousExpiryDate;
+            planStore.fullName = cached.fullName;
+            planStore.email = cached.email;
+            planStore.userId = cached.userId;
+          } else if (storedUser) {
+            planStore.userId = storedUser.id;
+            planStore.email = storedUser.email ?? planStore.email;
+            planStore.fullName = storedUser.fullName ?? planStore.fullName;
+          }
+          planStore.loading = false;
+          planStore.hasLoadedFromSupabase = true;
+          notifyPlanListeners();
+          return;
+        }
+
         planStore.loading = false;
         planStore.hasLoadedFromSupabase = true;
         planStore.planId = "free";
@@ -159,6 +208,30 @@ async function fetchAuthoritativePlan(): Promise<void> {
         planStore.userId = user.id;
         planStore.email = user.email ?? null;
         planStore.fullName = (user.user_metadata?.full_name as string) || null;
+
+        if (!isBrowserOnline()) {
+          const cached = getCachedUserPlan(user.id);
+          if (cached) {
+            planStore.planId = cached.planId;
+            planStore.rawPlan = cached.rawPlan;
+            planStore.paidTier = cached.paidTier;
+            planStore.planCycle = cached.planCycle;
+            planStore.subscriptionStatus = cached.subscriptionStatus;
+            planStore.expiryDate = cached.expiryDate;
+            planStore.nextRenewalDate = cached.nextRenewalDate;
+            planStore.cancelAtPeriodEnd = cached.cancelAtPeriodEnd;
+            planStore.autoRenew = cached.autoRenew;
+            planStore.isExpired = cached.isExpired;
+            planStore.previousPaidPlan = cached.previousPaidPlan;
+            planStore.previousExpiryDate = cached.previousExpiryDate;
+            if (cached.fullName) planStore.fullName = cached.fullName;
+            if (cached.email) planStore.email = cached.email;
+          }
+          planStore.loading = false;
+          planStore.hasLoadedFromSupabase = true;
+          notifyPlanListeners();
+          return;
+        }
       }
 
       let isAdmin = user?.email?.toLowerCase() === "gepardwebs@gmail.com";
@@ -281,12 +354,54 @@ async function fetchAuthoritativePlan(): Promise<void> {
         }
       }
 
+      const activeUid = planStore.userId || user?.id;
+      if (!serverAuthoritativeResolved && resolvedPlan === "free" && activeUid) {
+        const cached = getCachedUserPlan(activeUid);
+        if (cached && cached.planId !== "free" && !isBrowserOnline()) {
+          resolvedPlan = cached.planId;
+          resolvedRaw = cached.rawPlan;
+          resolvedPaidTier = cached.paidTier;
+          resolvedCycle = cached.planCycle;
+          planStore.subscriptionStatus = cached.subscriptionStatus;
+          planStore.expiryDate = cached.expiryDate;
+          planStore.nextRenewalDate = cached.nextRenewalDate;
+          planStore.isExpired = cached.isExpired;
+        }
+      }
+
       planStore.planId = resolvedPlan;
       planStore.rawPlan = resolvedRaw;
       planStore.paidTier = resolvedPaidTier;
       planStore.planCycle = resolvedCycle;
       planStore.hasLoadedFromSupabase = true;
       planStore.loading = false;
+
+      if (activeUid) {
+        saveCachedUserPlan(activeUid, {
+          planId: resolvedPlan,
+          rawPlan: resolvedRaw,
+          paidTier: resolvedPaidTier,
+          planCycle: resolvedCycle,
+          subscriptionStatus: planStore.subscriptionStatus,
+          expiryDate: planStore.expiryDate,
+          nextRenewalDate: planStore.nextRenewalDate,
+          cancelAtPeriodEnd: planStore.cancelAtPeriodEnd,
+          autoRenew: planStore.autoRenew,
+          isExpired: planStore.isExpired,
+          previousPaidPlan: planStore.previousPaidPlan,
+          previousExpiryDate: planStore.previousExpiryDate,
+          fullName: planStore.fullName,
+          email: planStore.email,
+          userId: activeUid,
+          isAdmin,
+        });
+        saveOfflineAuthSnapshot({
+          userId: activeUid,
+          email: planStore.email,
+          fullName: planStore.fullName,
+          isAdmin,
+        });
+      }
     } catch (err) {
       console.error("Failed to resolve plan from Supabase:", err);
       planStore.loading = false;
@@ -314,6 +429,9 @@ function setupGlobalPlanSubscriber() {
     ) {
       fetchAuthoritativePlan();
     } else if (event === "SIGNED_OUT") {
+      if (!wasExplicitSignOut() && (!isBrowserOnline() || isOfflineSessionActive())) {
+        return;
+      }
       planStore.planId = "free";
       planStore.rawPlan = "free";
       planStore.paidTier = null;
@@ -358,6 +476,9 @@ function setupGlobalPlanSubscriber() {
     fetchAuthoritativePlan();
   });
   window.addEventListener("geflow:cache-purged", () => {
+    fetchAuthoritativePlan();
+  });
+  window.addEventListener("online", () => {
     fetchAuthoritativePlan();
   });
 }

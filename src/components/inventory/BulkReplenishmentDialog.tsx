@@ -111,24 +111,24 @@ const BulkReplenishmentDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl p-0 gap-0 overflow-hidden">
+      <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-3xl max-h-[92dvh] p-0 gap-0 overflow-hidden flex flex-col min-w-0">
         {/* Header */}
-        <div className="px-6 pt-6 pb-4 border-b border-border flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Zap className="h-7 w-7 text-sky-500" />
-            <div>
-              <h2 className="text-2xl font-extrabold leading-tight">Bulk Replenishment Node</h2>
-              <p className="text-sm text-muted-foreground">Selected: {selectedIds.length} / {maxItems} items (based on {planLabel.toLowerCase()} plan)</p>
+        <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-3 sm:pb-4 pr-10 border-b border-border flex flex-wrap items-start justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <Zap className="h-6 w-6 sm:h-7 sm:w-7 text-sky-500 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl font-extrabold leading-tight truncate">Bulk Replenishment Node</h2>
+              <p className="text-xs sm:text-sm text-muted-foreground">Selected: {selectedIds.length} / {maxItems} items (based on {planLabel.toLowerCase()} plan)</p>
             </div>
           </div>
-          <span className="hidden sm:inline-flex text-[11px] font-bold text-sky-500 border border-dashed border-sky-400/50 rounded-lg px-3 py-1.5">
+          <span className="hidden sm:inline-flex text-[11px] font-bold text-sky-500 border border-dashed border-sky-400/50 rounded-lg px-3 py-1.5 shrink-0">
             Node: {userEmail || "—"}
           </span>
         </div>
 
-        <div className="grid md:grid-cols-[280px_1fr] max-h-[60vh]">
+        <div className="grid grid-cols-1 md:grid-cols-[280px_1fr] flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
           {/* Left: deficit items */}
-          <div className="border-r border-border p-4 overflow-y-auto">
+          <div className="border-b md:border-b-0 md:border-r border-border p-4 md:overflow-y-auto">
             <p className="text-[10px] font-bold tracking-widest text-muted-foreground mb-2">IDENTIFY DEFICIT ITEMS</p>
             <div className="relative mb-3">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -202,16 +202,16 @@ const BulkReplenishmentDialog = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-border flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-border bg-muted/20 shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold tracking-widest text-muted-foreground">BATCH AUTHORIZATION</p>
-            <p className="text-sm font-bold">ID: {authId}</p>
+            <p className="text-xs sm:text-sm font-bold">ID: {authId}</p>
           </div>
-          <div className="flex items-center gap-3">
-            <button onClick={() => onOpenChange(false)} className="text-sm font-bold text-muted-foreground hover:text-foreground px-4 py-2">CANCEL</button>
-            <Button onClick={authorize} disabled={saving} className="h-12 px-6 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+            <button onClick={() => onOpenChange(false)} className="text-xs sm:text-sm font-bold text-muted-foreground hover:text-foreground px-3 sm:px-4 py-2 flex-1 sm:flex-initial">CANCEL</button>
+            <Button onClick={authorize} disabled={saving} className="h-10 sm:h-12 px-4 sm:px-6 rounded-xl bg-sky-400 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm flex-[2] sm:flex-initial">
               {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-              AUTHORIZE BATCH UPDATE <ArrowRight className="h-4 w-4 ml-2" />
+              <span className="truncate">AUTHORIZE BATCH UPDATE</span> <ArrowRight className="h-4 w-4 ml-1.5 shrink-0" />
             </Button>
           </div>
         </div>
