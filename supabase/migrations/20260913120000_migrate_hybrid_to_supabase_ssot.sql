@@ -115,6 +115,32 @@ BEGIN
   END IF;
 END $$;
 
+-- Upgrade held_orders policy now that business_staff exists
+DO $$
+BEGIN
+  IF to_regclass('public.held_orders') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "Users can manage held orders for their business" ON public.held_orders;
+    CREATE POLICY "Users can manage held orders for their business"
+      ON public.held_orders FOR ALL
+      USING (
+        auth.uid() = owner_user_id OR 
+        EXISTS (
+          SELECT 1 FROM public.business_staff 
+          WHERE business_staff.business_id = held_orders.business_id 
+            AND business_staff.user_id = auth.uid()
+        )
+      )
+      WITH CHECK (
+        auth.uid() = owner_user_id OR 
+        EXISTS (
+          SELECT 1 FROM public.business_staff 
+          WHERE business_staff.business_id = held_orders.business_id 
+            AND business_staff.user_id = auth.uid()
+        )
+      );
+  END IF;
+END $$;
+
 -- 3. Fix subscriptions table RLS so owners can insert/update during checkout
 DO $$
 BEGIN

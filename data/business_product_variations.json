@@ -293,9 +293,48 @@
     "product_type": "variable"
   },
   "cafe_cappuccino_01": {
-    "product_id": "cafe_cappuccino_01",
-    "business_id": "biz_cafe_artisan_01",
-    "product_type": "variable",
+    "variants": [
+      {
+        "id": "var_cap_small",
+        "sku": "CAP-SM",
+        "name": "Small (8oz)",
+        "active": true,
+        "parent_id": "cafe_cappuccino_01",
+        "attributes": {
+          "Size": "Small (8oz)"
+        },
+        "stock_units": 50,
+        "retail_price": 3.8,
+        "purchase_cost": 0.95
+      },
+      {
+        "id": "var_cap_med",
+        "sku": "CAP-MD",
+        "name": "Medium (12oz)",
+        "active": true,
+        "parent_id": "cafe_cappuccino_01",
+        "attributes": {
+          "Size": "Medium (12oz)"
+        },
+        "stock_units": 40,
+        "retail_price": 4.5,
+        "purchase_cost": 1.2
+      },
+      {
+        "id": "var_cap_large",
+        "sku": "CAP-LG",
+        "name": "Large (16oz)",
+        "active": true,
+        "parent_id": "cafe_cappuccino_01",
+        "attributes": {
+          "Size": "Large (16oz)"
+        },
+        "stock_units": 30,
+        "retail_price": 5.2,
+        "purchase_cost": 1.5
+      }
+    ],
+    "modifiers": [],
     "attributes": [
       {
         "id": "attr_size",
@@ -308,49 +347,10 @@
         "generatesVariants": true
       }
     ],
-    "variants": [
-      {
-        "id": "var_cap_small",
-        "parent_id": "cafe_cappuccino_01",
-        "name": "Small (8oz)",
-        "sku": "CAP-SM",
-        "retail_price": 3.8,
-        "purchase_cost": 0.95,
-        "stock_units": 50,
-        "attributes": {
-          "Size": "Small (8oz)"
-        },
-        "active": true
-      },
-      {
-        "id": "var_cap_med",
-        "parent_id": "cafe_cappuccino_01",
-        "name": "Medium (12oz)",
-        "sku": "CAP-MD",
-        "retail_price": 4.5,
-        "purchase_cost": 1.2,
-        "stock_units": 40,
-        "attributes": {
-          "Size": "Medium (12oz)"
-        },
-        "active": true
-      },
-      {
-        "id": "var_cap_large",
-        "parent_id": "cafe_cappuccino_01",
-        "name": "Large (16oz)",
-        "sku": "CAP-LG",
-        "retail_price": 5.2,
-        "purchase_cost": 1.5,
-        "stock_units": 30,
-        "attributes": {
-          "Size": "Large (16oz)"
-        },
-        "active": true
-      }
-    ],
-    "modifiers": [],
-    "updated_at": "2026-12-05T18:55:04.093Z"
+    "product_id": "cafe_cappuccino_01",
+    "updated_at": "2026-11-21T14:32:05.228Z",
+    "business_id": "biz_cafe_artisan_01",
+    "product_type": "variable"
   },
   "cafe_cappuccino": {
     "variants": [
@@ -549,135 +549,135 @@
     "product_type": "variable"
   },
   "ff_zinger_01": {
-    "product_id": "ff_zinger_01",
-    "business_id": "biz_fastfood_qsr_01",
-    "product_type": "recipe",
-    "attributes": [],
     "variants": [
       {
         "id": "var_zinger_double",
-        "parent_id": "ff_zinger_01",
-        "name": "Double Patty",
         "sku": "ZNG-DBL",
-        "retail_price": 8.5,
-        "purchase_cost": 3.2,
-        "stock_units": 20,
+        "name": "Double Patty",
+        "active": true,
+        "parent_id": "ff_zinger_01",
         "attributes": {
           "Size": "Double"
         },
-        "active": true
+        "stock_units": 20,
+        "retail_price": 8.5,
+        "purchase_cost": 3.2
       }
     ],
     "modifiers": [
       {
         "id": "mod_cheese",
         "name": "Extra Toppings",
-        "required": false,
         "options": [
           {
             "id": "opt_cheddar",
             "name": "Cheddar Slice",
             "price": 0.75
           }
-        ]
+        ],
+        "required": false
       }
     ],
+    "attributes": [],
+    "product_id": "ff_zinger_01",
+    "updated_at": "2026-11-19T18:31:53.233Z",
+    "business_id": "biz_fastfood_qsr_01",
     "bundle_items": [
       {
-        "product_id": "ff_ing_chicken_01",
+        "uom": "g",
         "name": "Raw Chicken Fillet",
         "quantity": 200,
-        "uom": "g"
+        "product_id": "ff_ing_chicken_01"
       },
       {
-        "product_id": "ff_pkg_box_01",
+        "uom": "pcs",
         "name": "Burger Box Wrapper",
         "quantity": 1,
-        "uom": "pcs"
+        "product_id": "ff_pkg_box_01"
       }
     ],
-    "updated_at": "2026-12-05T18:55:13.162Z"
+    "product_type": "recipe"
   },
   "ff_combo_01": {
-    "product_id": "ff_combo_01",
-    "business_id": "biz_fastfood_qsr_01",
-    "product_type": "bundle",
-    "attributes": [],
     "variants": [],
     "modifiers": [],
+    "attributes": [],
+    "product_id": "ff_combo_01",
+    "updated_at": "2026-11-19T18:31:53.235Z",
+    "business_id": "biz_fastfood_qsr_01",
     "bundle_items": [
       {
-        "product_id": "ff_zinger_01",
         "name": "Crispy Zinger Burger",
-        "quantity": 1
+        "quantity": 1,
+        "product_id": "ff_zinger_01"
       },
       {
-        "product_id": "ff_fries_01",
         "name": "Large French Fries",
-        "quantity": 1
+        "quantity": 1,
+        "product_id": "ff_fries_01"
       },
       {
-        "product_id": "ff_cola_01",
         "name": "Chilled Cola Drink",
-        "quantity": 1
+        "quantity": 1,
+        "product_id": "ff_cola_01"
       }
     ],
-    "updated_at": "2026-12-05T18:55:13.163Z"
+    "product_type": "bundle"
   },
   "calc_burger_01": {
-    "product_id": "calc_burger_01",
-    "business_id": "biz_fastfood_calc_01",
-    "product_type": "recipe",
-    "attributes": [],
     "variants": [],
     "modifiers": [],
+    "attributes": [],
+    "product_id": "calc_burger_01",
+    "updated_at": "2026-11-19T18:09:23.300Z",
+    "business_id": "biz_fastfood_calc_01",
     "bundle_items": [
       {
-        "product_id": "calc_ing_beef_01",
+        "uom": "g",
         "name": "Fresh Beef Patty Mince",
         "quantity": 250,
-        "uom": "g"
+        "product_id": "calc_ing_beef_01"
       },
       {
-        "product_id": "calc_ing_cheese_01",
+        "uom": "g",
         "name": "Cheddar Cheese Slices",
         "quantity": 50,
-        "uom": "g"
+        "product_id": "calc_ing_cheese_01"
       },
       {
-        "product_id": "calc_pkg_box_01",
+        "uom": "pcs",
         "name": "Clamshell Burger Box",
         "quantity": 1,
-        "uom": "pcs"
+        "product_id": "calc_pkg_box_01"
       }
     ],
-    "updated_at": "2026-12-05T18:55:05.207Z"
+    "product_type": "recipe"
   },
   "calc_combo_01": {
-    "product_id": "calc_combo_01",
-    "business_id": "biz_fastfood_calc_01",
-    "product_type": "bundle",
-    "attributes": [],
     "variants": [],
     "modifiers": [],
+    "attributes": [],
+    "product_id": "calc_combo_01",
+    "updated_at": "2026-11-19T18:09:23.301Z",
+    "business_id": "biz_fastfood_calc_01",
     "bundle_items": [
       {
-        "product_id": "calc_burger_01",
         "name": "Smash Beef Burger",
-        "quantity": 1
+        "quantity": 1,
+        "product_id": "calc_burger_01"
       },
       {
-        "product_id": "calc_fries_01",
         "name": "Crispy Fries Regular",
-        "quantity": 1
+        "quantity": 1,
+        "product_id": "calc_fries_01"
       },
       {
-        "product_id": "calc_drink_01",
         "name": "Fountain Soda",
-        "quantity": 1
+        "quantity": 1,
+        "product_id": "calc_drink_01"
       }
     ],
-    "updated_at": "2026-12-05T18:55:05.208Z"
+    "product_type": "bundle"
   },
   "c7da2ca0-533d-4796-8701-b7afdd05661a": {
     "variants": [

@@ -21,24 +21,36 @@ GRANT ALL ON public.held_orders TO service_role;
 
 ALTER TABLE public.held_orders ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Users can manage held orders for their business"
-  ON public.held_orders FOR ALL
-  USING (
-    auth.uid() = owner_user_id OR 
-    EXISTS (
-      SELECT 1 FROM public.business_staff 
-      WHERE business_staff.business_id = held_orders.business_id 
-        AND business_staff.user_id = auth.uid()
-    )
-  )
-  WITH CHECK (
-    auth.uid() = owner_user_id OR 
-    EXISTS (
-      SELECT 1 FROM public.business_staff 
-      WHERE business_staff.business_id = held_orders.business_id 
-        AND business_staff.user_id = auth.uid()
-    )
-  );
+DROP POLICY IF EXISTS "Users can manage held orders for their business" ON public.held_orders;
+
+DO $$
+BEGIN
+  IF to_regclass('public.business_staff') IS NOT NULL THEN
+    CREATE POLICY "Users can manage held orders for their business"
+      ON public.held_orders FOR ALL
+      USING (
+        auth.uid() = owner_user_id OR 
+        EXISTS (
+          SELECT 1 FROM public.business_staff 
+          WHERE business_staff.business_id = held_orders.business_id 
+            AND business_staff.user_id = auth.uid()
+        )
+      )
+      WITH CHECK (
+        auth.uid() = owner_user_id OR 
+        EXISTS (
+          SELECT 1 FROM public.business_staff 
+          WHERE business_staff.business_id = held_orders.business_id 
+            AND business_staff.user_id = auth.uid()
+        )
+      );
+  ELSE
+    CREATE POLICY "Users can manage held orders for their business"
+      ON public.held_orders FOR ALL
+      USING (auth.uid() = owner_user_id)
+      WITH CHECK (auth.uid() = owner_user_id);
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_held_orders_business ON public.held_orders(business_id);
 CREATE INDEX IF NOT EXISTS idx_held_orders_created ON public.held_orders(created_at DESC);
