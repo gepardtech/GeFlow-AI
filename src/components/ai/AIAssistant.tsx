@@ -5,6 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { usePlan } from "@/hooks/usePlan";
 import { useToast } from "@/hooks/use-toast";
+import { useAiAssistantMobileSettings } from "@/hooks/useAiAssistantMobileSettings";
+import { AiAssistantAvatarBadge } from "@/components/ai/AiAssistantAvatarBadge";
 import { useNavigate } from "react-router-dom";
 import {
   Sparkles,
@@ -214,6 +216,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
   const { activeId, businesses, workspaceMode } = useActiveBusiness();
   const { plan, planId } = usePlan();
   const { toast } = useToast();
+  const { settings: aiMobileSettings } = useAiAssistantMobileSettings();
   const navigate = useNavigate();
   const [mode, setMode] = useState<AIMode>("analyst");
   const [selectedLanguage, setSelectedLanguage] = useState<string>(() => {
@@ -1025,9 +1028,12 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
             <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:p-5 space-y-4 bg-background min-h-0">
               {messages.length === 0 ? (
                 <div className="min-h-full flex flex-col items-center justify-center text-center px-2 sm:px-4 py-4 max-w-xl mx-auto">
-                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-violet-600 to-sky-500 text-white flex items-center justify-center mb-3 shadow-sm">
-                    <Sparkles className="h-5 w-5" />
-                  </div>
+                  <AiAssistantAvatarBadge
+                    avatarUrl={aiMobileSettings.avatar_url}
+                    displayName={aiMobileSettings.display_name}
+                    sizeClassName="h-12 w-12 rounded-2xl mb-3"
+                    iconClassName="h-5 w-5"
+                  />
                   <p className="font-semibold text-base sm:text-lg text-foreground">
                     How can I help today?
                   </p>
@@ -1057,15 +1063,18 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                     key={m.id || i}
                     className={`flex gap-3 ${m.role === "user" ? "flex-row-reverse" : ""}`}
                   >
-                    <div
-                      className={`h-8 w-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                        m.role === "user"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-gradient-to-br from-violet-500 to-sky-400 text-white"
-                      }`}
-                    >
-                      {m.role === "user" ? <UserIcon className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
-                    </div>
+                    {m.role === "user" ? (
+                      <div className="h-8 w-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-primary text-primary-foreground">
+                        <UserIcon className="h-4 w-4" />
+                      </div>
+                    ) : (
+                      <AiAssistantAvatarBadge
+                        avatarUrl={aiMobileSettings.avatar_url}
+                        displayName={aiMobileSettings.display_name}
+                        sizeClassName="h-8 w-8 rounded-lg"
+                        iconClassName="h-4 w-4"
+                      />
+                    )}
                     <div
                       className={`rounded-2xl px-4 py-3 max-w-[85%] text-sm shadow-xs ${
                         m.role === "user"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +18,13 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PanelLayout from "@/components/PanelLayout";
 import { MobileNavIcon } from "@/components/navigation/MobileNavIcon";
+import { AiAssistantAvatarBadge } from "@/components/ai/AiAssistantAvatarBadge";
+import {
+  AiAssistantMobileSettings,
+  cacheAiAssistantMobileSettings,
+  DEFAULT_AI_ASSISTANT_MOBILE_SETTINGS,
+  useAiAssistantMobileSettings,
+} from "@/hooks/useAiAssistantMobileSettings";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { ADMIN_IDENTITY, ADMIN_NAV } from "@/lib/panelNav";
@@ -44,6 +51,7 @@ import {
   ChevronUp,
   GripVertical,
   History,
+  ImagePlus,
   Loader2,
   Menu,
   Plus,
@@ -56,6 +64,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  Upload,
 } from "lucide-react";
 
 type ViewportSizeKey = "small" | "standard" | "large";
@@ -128,13 +137,32 @@ export default function AdminMobileNavigation() {
   const [previewQuickOpen, setPreviewQuickOpen] = useState<boolean>(false);
   const [resetConfirmScope, setResetConfirmScope] = useState<MobileNavScope | null>(null);
 
+  const { settings: liveAiMobileSettings } = useAiAssistantMobileSettings();
+  const [aiAvatarSaved, setAiAvatarSaved] = useState<AiAssistantMobileSettings>(
+    DEFAULT_AI_ASSISTANT_MOBILE_SETTINGS
+  );
+  const [aiAvatarDraft, setAiAvatarDraft] = useState<AiAssistantMobileSettings>(
+    DEFAULT_AI_ASSISTANT_MOBILE_SETTINGS
+  );
+  const [savingAiAvatar, setSavingAiAvatar] = useState(false);
+  const [resettingAiAvatar, setResettingAiAvatar] = useState(false);
+  const aiAvatarFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (liveAiMobileSettings) {
+      setAiAvatarSaved(liveAiMobileSettings);
+      setAiAvatarDraft(liveAiMobileSettings);
+    }
+  }, [liveAiMobileSettings]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
       const headers = await getAuthHeaders();
-      const [navRes, catRes] = await Promise.all([
+      const [navRes, catRes, aiAvatarRes] = await Promise.all([
         fetch(`/api/admin/mobile-navigation?_t=${Date.now()}`, { headers, cache: "no-store" }),
         fetch("/api/admin/business-categories").catch(() => null),
+        fetch(`/api/ai-assistant/mobile-settings?_t=${Date.now()}`, { cache: "no-store" }).catch(() => null),
       ]);
 
       if (!navRes.ok) {
@@ -167,6 +195,15 @@ export default function AdminMobileNavigation() {
           setCategoryOptions(
             catJson.categories.map((c: any) => String(c.name || "").trim()).filter(Boolean)
           );
+        }
+      }
+
+      if (aiAvatarRes && aiAvatarRes.ok) {
+        const aiJson = await aiAvatarRes.json().catch(() => null);
+        if (aiJson?.success && aiJson?.settings) {
+          setAiAvatarSaved(aiJson.settings);
+          setAiAvatarDraft(aiJson.settings);
+          cacheAiAssistantMobileSettings(aiJson.settings);
         }
       }
     } catch (err: any) {
@@ -337,6 +374,135 @@ export default function AdminMobileNavigation() {
     } finally {
       setResetting(false);
       setResetConfirmScope(null);
+    }
+  };
+
+  const aiAvatarDirty = useMemo(() => {
+    return (
+      (aiAvatarSaved.avatar_url || "") !== (aiAvatarDraft.avatar_url || "") ||
+      (aiAvatarSaved.display_name || "Maryam AI") !== (aiAvatarDraft.display_name || "Maryam AI") ||
+      Boolean(aiAvatarSaved.enabled_on_mobile) !== Boolean(aiAvatarDraft.enabled_on_mobile)
+    );
+  }, [aiAvatarSaved, aiAvatarDraft]);
+
+  const handleAiAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"].includes(file.type)) {
+      toast({
+        title: "Unsupported image format",
+        description: "Please upload a PNG, JPG, WebP, or GIF image.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      toast({
+        title: "Image too large",
+        description: "Please choose an image smaller than 4 MB.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!rawDataUrl) return;
+
+      // Resize large photos cleanly in browser canvas so Supabase payload stays compact
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 256;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(64, Math.round((img.width || 128) * scale));
+          canvas.height = Math.max(64, Math.round((img.height || 128) * scale));
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const compressed = canvas.toDataURL(file.type === "image/png" ? "image/png" : "image/webp", 0.9);
+            setAiAvatarDraft((prev) => ({ ...prev, avatar_url: compressed }));
+            return;
+          }
+        } catch {
+          /* fallback to original dataUrl */
+        }
+        setAiAvatarDraft((prev) => ({ ...prev, avatar_url: rawDataUrl }));
+      };
+      img.onerror = () => {
+        setAiAvatarDraft((prev) => ({ ...prev, avatar_url: rawDataUrl }));
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveAiAvatar = async () => {
+    if (!canWrite || savingAiAvatar) return;
+    setSavingAiAvatar(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/admin/ai-assistant/mobile-settings", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          avatar_url: aiAvatarDraft.avatar_url || null,
+          display_name: aiAvatarDraft.display_name || "Maryam AI",
+          enabled_on_mobile: aiAvatarDraft.enabled_on_mobile !== false,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success || !json?.settings) {
+        throw new Error(json?.error || `Failed to save AI avatar (${res.status})`);
+      }
+      setAiAvatarSaved(json.settings);
+      setAiAvatarDraft(json.settings);
+      cacheAiAssistantMobileSettings(json.settings);
+      toast({
+        title: "AI Assistant avatar synced",
+        description: "Mobile AI Assistant avatar saved to database and pushed live to mobile users.",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Save failed",
+        description: err?.message || "Could not update AI Assistant mobile settings.",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingAiAvatar(false);
+    }
+  };
+
+  const handleResetAiAvatar = async () => {
+    if (!canWrite || resettingAiAvatar) return;
+    setResettingAiAvatar(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch("/api/admin/ai-assistant/mobile-settings/reset", {
+        method: "POST",
+        headers,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success || !json?.settings) {
+        throw new Error(json?.error || "Failed to reset AI Assistant avatar.");
+      }
+      setAiAvatarSaved(json.settings);
+      setAiAvatarDraft(json.settings);
+      cacheAiAssistantMobileSettings(json.settings);
+      toast({
+        title: "AI Assistant avatar reset",
+        description: "Restored default assistant avatar across mobile screens.",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Reset failed",
+        description: err?.message || "Could not reset AI Assistant avatar.",
+        variant: "destructive",
+      });
+    } finally {
+      setResettingAiAvatar(false);
     }
   };
 
@@ -929,6 +1095,137 @@ export default function AdminMobileNavigation() {
               </div>
             </div>
 
+            {/* AI Assistant Mobile Avatar Settings (Synced with Supabase Table ai_assistant_mobile_settings) */}
+            {scope === "user" && (
+              <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-3">
+                    <AiAssistantAvatarBadge
+                      avatarUrl={aiAvatarDraft.avatar_url}
+                      displayName={aiAvatarDraft.display_name}
+                      sizeClassName="h-11 w-11"
+                      iconClassName="h-5 w-5"
+                    />
+                    <div>
+                      <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+                        AI Assistant Mobile Avatar
+                        {aiAvatarDirty && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                            UNSAVED
+                          </span>
+                        )}
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Shown as a compact floating assistant avatar on mobile &amp; small screen devices (synced to database).
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="enable-mobile-ai-avatar" className="text-xs font-semibold">
+                      {aiAvatarDraft.enabled_on_mobile ? "Visible" : "Hidden"}
+                    </Label>
+                    <Switch
+                      id="enable-mobile-ai-avatar"
+                      checked={aiAvatarDraft.enabled_on_mobile !== false}
+                      disabled={!canWrite}
+                      onCheckedChange={(checked) =>
+                        setAiAvatarDraft((prev) => ({ ...prev, enabled_on_mobile: checked }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ai-avatar-display-name" className="text-xs font-semibold">
+                      Assistant Label
+                    </Label>
+                    <Input
+                      id="ai-avatar-display-name"
+                      value={aiAvatarDraft.display_name}
+                      maxLength={40}
+                      disabled={!canWrite}
+                      onChange={(e) =>
+                        setAiAvatarDraft((prev) => ({ ...prev, display_name: e.target.value }))
+                      }
+                      placeholder="Maryam AI"
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ai-avatar-url-input" className="text-xs font-semibold">
+                      Avatar Image URL or Upload
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="ai-avatar-url-input"
+                        value={aiAvatarDraft.avatar_url || ""}
+                        disabled={!canWrite}
+                        onChange={(e) =>
+                          setAiAvatarDraft((prev) => ({
+                            ...prev,
+                            avatar_url: e.target.value || null,
+                          }))
+                        }
+                        placeholder="https://... or upload image"
+                        className="h-9 text-xs flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!canWrite}
+                        onClick={() => aiAvatarFileRef.current?.click()}
+                        className="h-9 px-3 text-xs shrink-0 gap-1.5"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        Upload
+                      </Button>
+                      <input
+                        ref={aiAvatarFileRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={handleAiAvatarFileUpload}
+                        className="hidden"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/70 flex-wrap">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!canWrite || resettingAiAvatar}
+                    onClick={handleResetAiAvatar}
+                    className="text-xs text-muted-foreground hover:text-foreground gap-1.5"
+                  >
+                    {resettingAiAvatar ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    )}
+                    Reset Avatar
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!canWrite || savingAiAvatar}
+                    onClick={handleSaveAiAvatar}
+                    className="bg-gradient-to-r from-violet-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white font-bold gap-1.5"
+                  >
+                    {savingAiAvatar ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" />
+                    )}
+                    Save AI Avatar
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {/* Footer Action Buttons */}
             <div className="rounded-2xl border border-border bg-card p-4 flex items-center justify-between gap-3 flex-wrap">
               <Button
@@ -1078,6 +1375,24 @@ export default function AdminMobileNavigation() {
                     </div>
                   </div>
                 </div>
+
+                {/* Live Mobile Floating AI Assistant Avatar Preview (User Panel) */}
+                {scope === "user" && aiAvatarDraft.enabled_on_mobile !== false && (
+                  <div
+                    className={`absolute right-3 z-10 pointer-events-none ${
+                      draft.enabled && draft.navigation_position === "bottom" ? "bottom-16" : "bottom-3"
+                    }`}
+                    title={aiAvatarDraft.display_name || "Maryam AI"}
+                  >
+                    <AiAssistantAvatarBadge
+                      avatarUrl={aiAvatarDraft.avatar_url}
+                      displayName={aiAvatarDraft.display_name}
+                      sizeClassName="h-9 w-9"
+                      iconClassName="h-4 w-4"
+                      className="ring-2 ring-background shadow-lg"
+                    />
+                  </div>
+                )}
 
                 {/* Preview Quick Sheet Overlay */}
                 {previewQuickOpen && draft.quick_add_enabled && (

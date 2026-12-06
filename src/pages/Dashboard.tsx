@@ -62,9 +62,9 @@ const Stat = ({
 }: any) => (
   <button
     onClick={onClick}
-    className={`text-left glass-card ${glow} animate-enter ${delay} p-4 sm:p-5 group min-w-0 w-full overflow-hidden flex flex-col justify-between cursor-pointer`}
+    className={`text-left glass-card ${glow} animate-enter ${delay} p-3.5 sm:p-5 group min-w-0 w-full overflow-hidden flex flex-col justify-between cursor-pointer`}
   >
-    <div className="flex items-start justify-between gap-2 mb-3 sm:mb-4 w-full">
+    <div className="flex items-start justify-between gap-2 mb-2.5 sm:mb-4 w-full">
       <div
         className={`h-8 w-8 sm:h-9 sm:w-9 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${iconClass}`}
       >
@@ -527,34 +527,34 @@ const Dashboard = () => {
                     : "Here's your business pulse for the last 30 days."}
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <div className="mobile-cta-row sm:flex-wrap shrink-0">
                 <button
                   onClick={() => navigate("/dashboard/pos")}
-                  className="cta-btn h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 shadow-md shadow-sky-500/25 whitespace-nowrap cursor-pointer"
+                  className="cta-btn h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 shadow-md shadow-sky-500/25 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Plus className="h-4 w-4 shrink-0" /> New Sale (POS)
+                  <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> New Sale (POS)
                 </button>
                 {!isCashier && (
                   <button
                     onClick={() => navigate("/dashboard/inventory")}
-                    className="cta-btn-outline h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer"
+                    className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Plus className="h-4 w-4 shrink-0" /> Add Product
+                    <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> Add Product
                   </button>
                 )}
                 <button
                   onClick={() => navigate("/dashboard/reports")}
-                  className="cta-btn-outline h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer"
+                  className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Clock className="h-4 w-4 shrink-0" /> Reports
+                  <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> Reports
                 </button>
               </div>
             </div>
 
         {/* ========================================================================= */}
-        {/* 5 KPI METRICS CARDS (Adaptive Grid with Text-Safe Truncation)            */}
+        {/* 5 KPI METRICS CARDS (FB-Stories Horizontal Slider on Mobile, Grid on Desktop) */}
         {/* ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 min-w-0">
+        <div className="stories-slider-lg lg:grid-cols-5 gap-3 sm:gap-4 min-w-0">
           <Stat
             label="TODAY SALES"
             value={money(kpis.todaySales)}

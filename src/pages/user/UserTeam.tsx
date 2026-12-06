@@ -1190,7 +1190,7 @@ export const UserTeam = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             <Button
               variant="outline"
               size="sm"
@@ -1199,92 +1199,92 @@ export const UserTeam = () => {
                 loadRealTeam();
               }}
               disabled={refreshing}
-              className="cta-btn-outline h-10 px-3.5 rounded-xl text-xs font-bold"
+              className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${refreshing ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 mr-1 sm:mr-1.5 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
               Sync Realtime
             </Button>
 
             <Button
               onClick={openRegisterModal}
-              className="cta-btn h-10 px-5 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center gap-2"
+              className="cta-btn h-8 sm:h-10 px-2.5 sm:px-5 rounded-xl text-[11px] sm:text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0"
             >
-              <UserPlus className="w-4 h-4 stroke-[2.5]" /> Add New Member
+              <UserPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] shrink-0" /> Add New Member
             </Button>
           </div>
         </div>
 
         {/* ========================================================================= */}
-        {/* TOP KPI METRICS (4 Cards with Real-Time Counters)                         */}
+        {/* TOP KPI METRICS (FB-Stories Horizontal Slider on Mobile, Grid on Desktop) */}
         {/* ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="stories-slider-lg lg:grid-cols-4 gap-3 sm:gap-5 min-w-0">
           {/* Card 1: TOTAL USERS */}
-          <div className="glass-card card-glow-sky animate-enter stagger-1 p-5 rounded-2xl relative flex flex-col justify-between group">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-3.5 sm:p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Users className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Users className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
-            <div className="mt-3">
-              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+            <div className="mt-2.5 sm:mt-3">
+              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase truncate">
                 TOTAL USERS
               </p>
-              <p className="text-2xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5 truncate">
                 {totalUsersCount}
               </p>
             </div>
           </div>
 
           {/* Card 2: MANAGERS */}
-          <div className="glass-card card-glow-violet animate-enter stagger-2 p-5 rounded-2xl relative flex flex-col justify-between group">
+          <div className="glass-card card-glow-violet animate-enter stagger-2 p-3.5 sm:p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Briefcase className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Briefcase className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
-            <div className="mt-3">
-              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+            <div className="mt-2.5 sm:mt-3">
+              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase truncate">
                 MANAGERS
               </p>
-              <p className="text-2xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5 truncate">
                 {managersCount}
               </p>
             </div>
           </div>
 
           {/* Card 3: CASHIERS */}
-          <div className="glass-card card-glow-indigo animate-enter stagger-3 p-5 rounded-2xl relative flex flex-col justify-between group">
+          <div className="glass-card card-glow-indigo animate-enter stagger-3 p-3.5 sm:p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Activity className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Activity className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
-            <div className="mt-3">
-              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+            <div className="mt-2.5 sm:mt-3">
+              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase truncate">
                 CASHIERS
               </p>
-              <p className="text-2xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5 truncate">
                 {cashiersCount}
               </p>
             </div>
           </div>
 
           {/* Card 4: INVENTORY CLERKS */}
-          <div className="glass-card card-glow-emerald animate-enter stagger-4 p-5 rounded-2xl relative flex flex-col justify-between group">
+          <div className="glass-card card-glow-emerald animate-enter stagger-4 p-3.5 sm:p-5 rounded-2xl relative flex flex-col justify-between group">
             <div className="flex items-center justify-between">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <ShieldCheck className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             </div>
-            <div className="mt-3">
-              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase">
+            <div className="mt-2.5 sm:mt-3">
+              <p className="text-[10px] font-extrabold tracking-widest text-muted-foreground uppercase truncate">
                 INVENTORY CLERKS
               </p>
-              <p className="text-2xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-black text-foreground tracking-tight mt-0.5 truncate">
                 {inventoryCount}
               </p>
             </div>
@@ -1442,41 +1442,39 @@ export const UserTeam = () => {
         {/* ========================================================================= */}
         {/* STAFF TEAM TABLE CARD CONTAINER                                          */}
         {/* ========================================================================= */}
-        <div className="premium-card card-glow-sky animate-enter p-6 rounded-3xl overflow-hidden">
-          {/* Table Header Row */}
-          <div className="grid grid-cols-12 gap-4 pb-4 border-b border-border/60 text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground px-2">
-            <div className="col-span-5 sm:col-span-4">IDENTITY</div>
-            <div className="col-span-3 sm:col-span-3 text-center sm:text-left">
-              OPERATIONAL ROLE
-            </div>
-            <div className="hidden sm:block sm:col-span-2">ACCOUNT STATUS</div>
-            <div className="hidden sm:block sm:col-span-2">LAST TELEMETRY</div>
-            <div className="col-span-4 sm:col-span-1 text-right">ACTIONS</div>
+        <div className="premium-card card-glow-sky animate-enter p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl overflow-hidden">
+          {/* Desktop & Tablet Table Header Row */}
+          <div className="hidden md:grid grid-cols-12 gap-4 pb-4 border-b border-border/60 text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground px-2">
+            <div className="col-span-4">IDENTITY</div>
+            <div className="col-span-3 text-left">OPERATIONAL ROLE</div>
+            <div className="col-span-2">ACCOUNT STATUS</div>
+            <div className="col-span-2">LAST TELEMETRY</div>
+            <div className="col-span-1 text-right">ACTIONS</div>
           </div>
 
-          {/* Table Body Rows */}
+          {/* Table & Mobile Cards Body Rows */}
           <div className="divide-y divide-border/40">
             {loading ? (
               <div className="divide-y divide-border/30">
                 {Array.from({ length: 5 }).map((_, idx) => (
-                  <div key={idx} className="p-4 grid grid-cols-12 items-center gap-4">
-                    <div className="col-span-8 sm:col-span-5 flex items-center gap-3">
+                  <div key={idx} className="p-3 sm:p-4 grid grid-cols-12 items-center gap-3 sm:gap-4">
+                    <div className="col-span-9 md:col-span-5 flex items-center gap-3">
                       <Skeleton className="w-9 h-9 rounded-full shrink-0" />
                       <div className="space-y-1.5 flex-1 min-w-0">
-                        <Skeleton className="h-4 w-36" />
-                        <Skeleton className="h-3 w-48" />
+                        <Skeleton className="h-4 w-32 sm:w-36" />
+                        <Skeleton className="h-3 w-40 sm:w-48" />
                       </div>
                     </div>
-                    <div className="hidden sm:block sm:col-span-2">
+                    <div className="hidden md:block md:col-span-2">
                       <Skeleton className="h-6 w-24 rounded-full" />
                     </div>
-                    <div className="hidden sm:block sm:col-span-2">
+                    <div className="hidden md:block md:col-span-2">
                       <Skeleton className="h-6 w-20 rounded-full" />
                     </div>
-                    <div className="hidden sm:block sm:col-span-2">
+                    <div className="hidden md:block md:col-span-2">
                       <Skeleton className="h-3.5 w-24" />
                     </div>
-                    <div className="col-span-4 sm:col-span-1 flex justify-end">
+                    <div className="col-span-3 md:col-span-1 flex justify-end">
                       <Skeleton className="h-8 w-8 rounded-lg" />
                     </div>
                   </div>
@@ -1493,147 +1491,224 @@ export const UserTeam = () => {
                 const isOwner = Boolean(member.is_owner);
                 const isCurrentOwner = currentUser?.id === (activeBusiness?.owner_user_id || currentUser?.id);
 
+                const renderActionsDropdown = () => (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Actions for ${member.full_name}`}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors shrink-0"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52 text-xs">
+                      <DropdownMenuItem
+                        onClick={() => openEditModal(member)}
+                        className="cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 mr-2" />
+                        Edit Permissions &amp; Role
+                      </DropdownMenuItem>
+
+                      <DropdownMenuItem
+                        onClick={() => toggleMemberStatus(member)}
+                        className="cursor-pointer"
+                      >
+                        {isActive ? (
+                          <>
+                            <XCircle className="w-3.5 h-3.5 mr-2 text-amber-500" />
+                            Suspend Account
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-emerald-500" />
+                            Reactivate Account
+                          </>
+                        )}
+                      </DropdownMenuItem>
+
+                      <DropdownMenuItem
+                        onClick={() => handleResendInvite(member)}
+                        className="cursor-pointer"
+                      >
+                        <Mail className="w-3.5 h-3.5 mr-2" />
+                        Resend Digital Invite
+                      </DropdownMenuItem>
+
+                      <DropdownMenuItem
+                        onClick={() => handleCopyId(member.id)}
+                        className="cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5 mr-2" />
+                        Copy Staff ID
+                      </DropdownMenuItem>
+
+                      {!isOwner && isCurrentOwner && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setSelectedMember(member);
+                              setDeleteOpen(true);
+                            }}
+                            className="text-rose-500 focus:text-rose-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 mr-2" />
+                            Remove Member
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+
                 return (
-                  <div
-                    key={member.id}
-                    className="grid grid-cols-12 gap-4 py-4 px-2 items-center hover:bg-muted/30 transition-colors rounded-2xl group"
-                  >
-                    {/* Identity Column (Avatar + Name + Email) */}
-                    <div className="col-span-5 sm:col-span-4 flex items-center gap-3.5 min-w-0">
-                      {getAvatarBadge(member.full_name, member.avatar_color)}
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="font-bold text-sm text-foreground truncate">
-                            {member.full_name}
-                          </p>
-                          {isOwner && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                              Owner
-                            </span>
-                          )}
+                  <div key={member.id}>
+                    {/* Mobile & Small Screen Card Row (Zero Overlapping Badges) */}
+                    <div className="md:hidden py-3.5 px-1 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          {getAvatarBadge(member.full_name, member.avatar_color)}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-bold text-sm text-foreground truncate">
+                                {member.full_name}
+                              </p>
+                              {isOwner && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20 shrink-0">
+                                  Owner
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground truncate">
+                              {member.email}
+                            </p>
+                          </div>
                         </div>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {member.email}
-                        </p>
+                        {renderActionsDropdown()}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap pl-1">
+                        <div className="flex items-center gap-2 flex-wrap min-w-0">
+                          {isOwner ? (
+                            <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-500 border border-amber-500/20 whitespace-nowrap shrink-0">
+                              👑 STORE OWNER
+                            </span>
+                          ) : (
+                            <Select
+                              value={member.role === "admin" ? "manager" : member.role}
+                              onValueChange={(val: "manager" | "cashier" | "inventory") =>
+                                handleQuickRoleChange(member, val)
+                              }
+                            >
+                              <SelectTrigger className="h-7 w-auto px-2 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-card border-border/80 shadow-2xs shrink-0">
+                                <SelectValue>{renderRoleBadge(member.role, isOwner)}</SelectValue>
+                              </SelectTrigger>
+                              <SelectContent className="text-xs">
+                                <SelectItem value="manager">🧑‍💼 Manager (Full Access)</SelectItem>
+                                <SelectItem value="cashier">👦 Cashier (POS &amp; Reports View)</SelectItem>
+                                <SelectItem value="inventory">📦 Inventory Clerk (Stock Only)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
+
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted/50 border border-border/60 shrink-0">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                isActive ? "bg-emerald-500" : "bg-muted-foreground/60"
+                              }`}
+                            />
+                            <span
+                              className={`text-[10px] font-extrabold uppercase tracking-wider whitespace-nowrap ${
+                                isActive ? "text-foreground" : "text-muted-foreground"
+                              }`}
+                            >
+                              {isActive ? "ACTIVE" : "INACTIVE"}
+                            </span>
+                          </span>
+                        </div>
+
+                        {member.last_telemetry && (
+                          <span className="text-[10px] text-muted-foreground truncate">
+                            {member.last_telemetry}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    {/* Operational Role Badge with Quick Inline Selector (No Admin Option) */}
-                    <div className="col-span-3 sm:col-span-3 flex items-center justify-center sm:justify-start">
-                      {isOwner ? (
-                        <span className="inline-flex items-center justify-center px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-500 border border-amber-500/20 shadow-2xs">
-                          👑 STORE OWNER
-                        </span>
-                      ) : (
-                        <Select
-                          value={member.role === "admin" ? "manager" : member.role}
-                          onValueChange={(val: "manager" | "cashier" | "inventory") =>
-                            handleQuickRoleChange(member, val)
-                          }
-                        >
-                          <SelectTrigger className="h-7 w-auto min-w-[110px] px-2.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-card border-border/80 shadow-2xs hover:border-sky-400 focus:ring-1 focus:ring-sky-500">
-                            <SelectValue>{renderRoleBadge(member.role, isOwner)}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent className="text-xs">
-                            <SelectItem value="manager">🧑‍💼 Manager (Full Access)</SelectItem>
-                            <SelectItem value="cashier">👦 Cashier (POS &amp; Reports View)</SelectItem>
-                            <SelectItem value="inventory">📦 Inventory Clerk (Stock Only)</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      )}
-                    </div>
-
-                    {/* Account Status with Dot */}
-                    <div className="hidden sm:flex sm:col-span-2 items-center gap-2">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          isActive ? "bg-emerald-500" : "bg-muted-foreground/60"
-                        }`}
-                      />
-                      <span
-                        className={`text-[11px] font-extrabold uppercase tracking-wider ${
-                          isActive ? "text-foreground" : "text-muted-foreground"
-                        }`}
-                      >
-                        {isActive ? "ACTIVE" : "INACTIVE"}
-                      </span>
-                    </div>
-
-                    {/* Last Telemetry */}
-                    <div className="hidden sm:block sm:col-span-2 text-xs text-muted-foreground truncate">
-                      {member.last_telemetry}
-                    </div>
-
-                    {/* Actions Dropdown */}
-                    <div className="col-span-4 sm:col-span-1 flex justify-end">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-52 text-xs">
-                          <DropdownMenuItem
-                            onClick={() => openEditModal(member)}
-                            className="cursor-pointer"
-                          >
-                            <Edit2 className="w-3.5 h-3.5 mr-2" />
-                            Edit Permissions &amp; Role
-                          </DropdownMenuItem>
-
-                          <DropdownMenuItem
-                            onClick={() => toggleMemberStatus(member)}
-                            className="cursor-pointer"
-                          >
-                            {isActive ? (
-                              <>
-                                <XCircle className="w-3.5 h-3.5 mr-2 text-amber-500" />
-                                Suspend Account
-                              </>
-                            ) : (
-                              <>
-                                <CheckCircle2 className="w-3.5 h-3.5 mr-2 text-emerald-500" />
-                                Reactivate Account
-                              </>
+                    {/* Desktop & Tablet Table Row */}
+                    <div className="hidden md:grid grid-cols-12 gap-4 py-4 px-2 items-center hover:bg-muted/30 transition-colors rounded-2xl group">
+                      {/* Identity Column (Avatar + Name + Email) */}
+                      <div className="col-span-4 flex items-center gap-3.5 min-w-0">
+                        {getAvatarBadge(member.full_name, member.avatar_color)}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-sm text-foreground truncate">
+                              {member.full_name}
+                            </p>
+                            {isOwner && (
+                              <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                                Owner
+                              </span>
                             )}
-                          </DropdownMenuItem>
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {member.email}
+                          </p>
+                        </div>
+                      </div>
 
-                          <DropdownMenuItem
-                            onClick={() => handleResendInvite(member)}
-                            className="cursor-pointer"
+                      {/* Operational Role Badge with Quick Inline Selector */}
+                      <div className="col-span-3 flex items-center justify-start">
+                        {isOwner ? (
+                          <span className="inline-flex items-center justify-center px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-500 border border-amber-500/20 shadow-2xs">
+                            👑 STORE OWNER
+                          </span>
+                        ) : (
+                          <Select
+                            value={member.role === "admin" ? "manager" : member.role}
+                            onValueChange={(val: "manager" | "cashier" | "inventory") =>
+                              handleQuickRoleChange(member, val)
+                            }
                           >
-                            <Mail className="w-3.5 h-3.5 mr-2" />
-                            Resend Digital Invite
-                          </DropdownMenuItem>
+                            <SelectTrigger className="h-7 w-auto min-w-[110px] px-2.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-card border-border/80 shadow-2xs hover:border-sky-400 focus:ring-1 focus:ring-sky-500">
+                              <SelectValue>{renderRoleBadge(member.role, isOwner)}</SelectValue>
+                            </SelectTrigger>
+                            <SelectContent className="text-xs">
+                              <SelectItem value="manager">🧑‍💼 Manager (Full Access)</SelectItem>
+                              <SelectItem value="cashier">👦 Cashier (POS &amp; Reports View)</SelectItem>
+                              <SelectItem value="inventory">📦 Inventory Clerk (Stock Only)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </div>
 
-                          <DropdownMenuItem
-                            onClick={() => handleCopyId(member.id)}
-                            className="cursor-pointer"
-                          >
-                            <Copy className="w-3.5 h-3.5 mr-2" />
-                            Copy Staff ID
-                          </DropdownMenuItem>
+                      {/* Account Status with Dot */}
+                      <div className="col-span-2 flex items-center gap-2">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            isActive ? "bg-emerald-500" : "bg-muted-foreground/60"
+                          }`}
+                        />
+                        <span
+                          className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                            isActive ? "text-foreground" : "text-muted-foreground"
+                          }`}
+                        >
+                          {isActive ? "ACTIVE" : "INACTIVE"}
+                        </span>
+                      </div>
 
-                          {!isOwner && isCurrentOwner && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setSelectedMember(member);
-                                  setDeleteOpen(true);
-                                }}
-                                className="text-rose-500 focus:text-rose-500 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5 mr-2" />
-                                Remove Member
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      {/* Last Telemetry */}
+                      <div className="col-span-2 text-xs text-muted-foreground truncate">
+                        {member.last_telemetry}
+                      </div>
+
+                      {/* Actions Dropdown */}
+                      <div className="col-span-1 flex justify-end">
+                        {renderActionsDropdown()}
+                      </div>
                     </div>
                   </div>
                 );

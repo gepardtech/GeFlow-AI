@@ -85,10 +85,10 @@ function CommissionTierComparisonCard({
         isUserPlan ? "border-sky-500/50 card-glow-sky" : "card-glow-indigo"
       }`}
     >
-      <div className="px-4 py-3.5 border-b border-border flex items-center justify-between gap-2 bg-muted/25">
+      <div className="px-3.5 sm:px-4 py-3 sm:py-3.5 border-b border-border flex items-center justify-between gap-2 bg-muted/25">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground truncate">{title}</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <h3 className="text-xs sm:text-sm font-semibold text-foreground truncate">{title}</h3>
+          <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5">
             {isUserPlan
               ? isApprovedAccount
                 ? "Your active commission schedule"
@@ -104,13 +104,13 @@ function CommissionTierComparisonCard({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="w-full text-[11px] sm:text-xs">
           <thead>
             <tr className="border-b border-border bg-muted/30 text-left text-muted-foreground">
-              <th className="py-2.5 px-4 font-semibold">Level</th>
-              <th className="py-2.5 px-4 font-semibold text-right">Commission Rate</th>
-              <th className="py-2.5 px-4 font-semibold text-right">
-                Qualified Direct Referrals Target
+              <th className="py-2 sm:py-2.5 px-2.5 sm:px-4 font-semibold">Level</th>
+              <th className="py-2 sm:py-2.5 px-2.5 sm:px-4 font-semibold text-right">Commission</th>
+              <th className="py-2 sm:py-2.5 px-2.5 sm:px-4 font-semibold text-right">
+                Direct Target
               </th>
             </tr>
           </thead>
@@ -125,8 +125,8 @@ function CommissionTierComparisonCard({
                     highlight ? "bg-sky-500/10 font-semibold" : ""
                   }`}
                 >
-                  <td className="py-2.5 px-4 font-mono tabular-nums text-foreground">
-                    <span className="inline-flex items-center gap-1.5">
+                  <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 font-mono tabular-nums text-foreground">
+                    <span className="inline-flex items-center gap-1 sm:gap-1.5">
                       {highlight ? (
                         <CheckCircle2 className="h-3.5 w-3.5 text-sky-500 shrink-0" />
                       ) : null}
@@ -134,10 +134,10 @@ function CommissionTierComparisonCard({
                       {highlight ? " (Active)" : ""}
                     </span>
                   </td>
-                  <td className="py-2.5 px-4 font-mono tabular-nums text-right font-semibold text-foreground">
+                  <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 font-mono tabular-nums text-right font-semibold text-foreground">
                     {formatBps(tier.rateBps)}
                   </td>
-                  <td className="py-2.5 px-4 font-mono tabular-nums text-right text-muted-foreground">
+                  <td className="py-2 sm:py-2.5 px-2.5 sm:px-4 font-mono tabular-nums text-right text-muted-foreground">
                     {formatTargetDisplay(tier, sorted, plan)}
                   </td>
                 </tr>
@@ -170,6 +170,7 @@ export const UserReferralProgramPage: React.FC = () => {
   const [justSubmittedId, setJustSubmittedId] = useState<string | null>(null);
 
   const [rulesExpanded, setRulesExpanded] = useState(false);
+  const [mobileCommissionTab, setMobileCommissionTab] = useState<PaidReferralPlanTier>("monthly");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -352,12 +353,12 @@ export const UserReferralProgramPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             {isApprovedActive ? (
-              <Link to="/dashboard/referrals/dashboard">
+              <Link to="/dashboard/referrals/dashboard" className="shrink-0">
                 <Button
                   size="sm"
-                  className="cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 gap-1.5 whitespace-nowrap shrink-0"
+                  className="cta-btn h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 gap-1.5 whitespace-nowrap shrink-0"
                 >
                   Open Referral Dashboard
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -370,7 +371,7 @@ export const UserReferralProgramPage: React.FC = () => {
               size="sm"
               onClick={load}
               disabled={loading}
-              className="cta-btn-outline gap-1.5 whitespace-nowrap shrink-0"
+              className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
@@ -642,7 +643,7 @@ export const UserReferralProgramPage: React.FC = () => {
               )}
 
               {/* Authoritative Backend Status Summary Strip */}
-              <div className="glass-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="glass-card rounded-2xl p-3.5 sm:p-4 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground">Subscription Plan</p>
                   <div className="flex items-center gap-2">
@@ -857,7 +858,7 @@ export const UserReferralProgramPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="stories-slider-lg-2col lg:grid-cols-4 gap-2.5 sm:gap-3.5 min-w-0">
                 {[
                   {
                     step: "01",
@@ -899,21 +900,21 @@ export const UserReferralProgramPage: React.FC = () => {
                   return (
                     <div
                       key={item.step}
-                      className={`glass-card ${item.glow} animate-enter stagger-${idx + 1} p-5 flex flex-col gap-3`}
+                      className={`glass-card ${item.glow} animate-enter stagger-${idx + 1} p-3.5 sm:p-5 flex flex-col gap-2 sm:gap-3 min-w-0`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`h-9 w-9 rounded-xl border flex items-center justify-center ${item.iconClass}`}
+                          className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl border flex items-center justify-center shrink-0 ${item.iconClass}`}
                         >
                           <Icon className="h-4 w-4" />
                         </span>
-                        <span className="text-xs font-mono font-semibold text-muted-foreground tabular-nums">
+                        <span className="text-[11px] sm:text-xs font-mono font-semibold text-muted-foreground tabular-nums">
                           Step {item.step}
                         </span>
                       </div>
-                      <div className="space-y-1">
-                        <h3 className="text-sm font-bold text-foreground">{item.title}</h3>
-                        <p className="text-xs text-muted-foreground leading-relaxed">{item.body}</p>
+                      <div className="space-y-1 min-w-0">
+                        <h3 className="text-xs sm:text-sm font-bold text-foreground truncate">{item.title}</h3>
+                        <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">{item.body}</p>
                       </div>
                     </div>
                   );
@@ -954,7 +955,36 @@ export const UserReferralProgramPage: React.FC = () => {
                 </div>
               ) : null}
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Mobile & Tablet Segmented Commission Structure Switcher */}
+              <div className="lg:hidden space-y-3" data-testid="referral-commission-mobile-switcher">
+                <div className="inline-flex w-full sm:w-auto p-1 rounded-xl bg-muted border border-border gap-1">
+                  {(["monthly", "yearly", "lifetime"] as const).map((tierKey) => (
+                    <button
+                      key={tierKey}
+                      type="button"
+                      onClick={() => setMobileCommissionTab(tierKey)}
+                      className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all whitespace-nowrap ${
+                        mobileCommissionTab === tierKey
+                          ? "bg-background text-foreground shadow-xs border border-border/60"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {tierKey}
+                    </button>
+                  ))}
+                </div>
+                <CommissionTierComparisonCard
+                  title={`${mobileCommissionTab.charAt(0).toUpperCase() + mobileCommissionTab.slice(1)} Subscription Commission Structure`}
+                  plan={mobileCommissionTab}
+                  tiers={cfg.allStructures?.[mobileCommissionTab] || []}
+                  isUserPlan={currentPlan === mobileCommissionTab}
+                  isApprovedAccount={isApprovedActive}
+                  currentLevel={account?.currentLevel}
+                />
+              </div>
+
+              {/* Desktop 3-Column Commission Structure Comparison */}
+              <div className="hidden lg:grid lg:grid-cols-3 gap-4">
                 <CommissionTierComparisonCard
                   title="Monthly Subscription Commission Structure"
                   plan="monthly"
@@ -989,27 +1019,27 @@ export const UserReferralProgramPage: React.FC = () => {
                 aria-labelledby="discount-benefits-heading"
                 className="glass-card card-glow-violet animate-enter overflow-hidden flex flex-col"
               >
-                <div className="px-5 py-4 border-b border-border flex items-center gap-3">
+                <div className="px-3.5 sm:px-5 py-3.5 sm:py-4 border-b border-border flex items-center gap-3">
                   <div className="h-9 w-9 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20 flex items-center justify-center shrink-0">
                     <BadgePercent className="h-4 w-4" />
                   </div>
-                  <div>
-                    <h2 id="discount-benefits-heading" className="text-sm font-bold text-foreground">
+                  <div className="min-w-0">
+                    <h2 id="discount-benefits-heading" className="text-xs sm:text-sm font-bold text-foreground">
                       Referral Discount Benefits
                     </h2>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[11px] sm:text-xs text-muted-foreground">
                       Checkout discounts granted to qualifying referred customers
                     </p>
                   </div>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full text-[11px] sm:text-xs">
                     <thead>
                       <tr className="border-b border-border bg-muted/30 text-left text-muted-foreground">
-                        <th className="py-2.5 px-5 font-semibold">Referred Customer Plan</th>
-                        <th className="py-2.5 px-5 font-semibold text-right">Referral Discount</th>
-                        <th className="py-2.5 px-5 font-semibold text-right">Status</th>
+                        <th className="py-2 sm:py-2.5 px-3 sm:px-5 font-semibold">Referred Plan</th>
+                        <th className="py-2 sm:py-2.5 px-3 sm:px-5 font-semibold text-right">Discount</th>
+                        <th className="py-2 sm:py-2.5 px-3 sm:px-5 font-semibold text-right">Status</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1037,11 +1067,11 @@ export const UserReferralProgramPage: React.FC = () => {
                           key={row.key}
                           className="border-b border-border/60 last:border-0 hover:bg-muted/30 transition-colors"
                         >
-                          <td className="py-3 px-5 font-medium text-foreground">{row.label}</td>
-                          <td className="py-3 px-5 font-mono tabular-nums text-right font-semibold text-foreground">
+                          <td className="py-2.5 sm:py-3 px-3 sm:px-5 font-medium text-foreground">{row.label}</td>
+                          <td className="py-2.5 sm:py-3 px-3 sm:px-5 font-mono tabular-nums text-right font-semibold text-foreground">
                             {formatBps(row.bps)}
                           </td>
-                          <td className="py-3 px-5 text-right">
+                          <td className="py-2.5 sm:py-3 px-3 sm:px-5 text-right">
                             <StatusTag status={row.enabled ? "active" : "disabled"} />
                           </td>
                         </tr>
@@ -1050,7 +1080,7 @@ export const UserReferralProgramPage: React.FC = () => {
                   </table>
                 </div>
 
-                <div className="px-5 py-3.5 border-t border-border bg-muted/15 text-xs text-muted-foreground space-y-1">
+                <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-t border-border bg-muted/15 text-[11px] sm:text-xs text-muted-foreground space-y-1">
                   <p>
                     Referral discounts and referrer commissions follow separate backend financial
                     rules.
@@ -1070,29 +1100,29 @@ export const UserReferralProgramPage: React.FC = () => {
                 aria-labelledby="eligibility-requirements-heading"
                 className="glass-card card-glow-emerald animate-enter overflow-hidden flex flex-col"
               >
-                <div className="px-5 py-4 border-b border-border flex items-center gap-3">
+                <div className="px-3.5 sm:px-5 py-3.5 sm:py-4 border-b border-border flex items-center gap-3">
                   <div className="h-9 w-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
                     <Award className="h-4 w-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h2
                       id="eligibility-requirements-heading"
-                      className="text-sm font-bold text-foreground"
+                      className="text-xs sm:text-sm font-bold text-foreground"
                     >
                       Referral Eligibility Requirements
                     </h2>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[11px] sm:text-xs text-muted-foreground">
                       Your active plan: <span className="font-semibold capitalize">{currentPlan}</span>
                     </p>
                   </div>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full text-[11px] sm:text-xs">
                     <thead>
                       <tr className="border-b border-border bg-muted/30 text-left text-muted-foreground">
-                        <th className="py-2.5 px-5 font-semibold">Subscription Plan</th>
-                        <th className="py-2.5 px-5 font-semibold text-right">Referral Eligibility</th>
+                        <th className="py-2 sm:py-2.5 px-3 sm:px-5 font-semibold">Subscription Plan</th>
+                        <th className="py-2 sm:py-2.5 px-3 sm:px-5 font-semibold text-right">Eligibility</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1105,15 +1135,15 @@ export const UserReferralProgramPage: React.FC = () => {
                               isMine ? "bg-sky-500/[0.06]" : ""
                             }`}
                           >
-                            <td className="py-3 px-5 font-medium text-foreground">
+                            <td className="py-2.5 sm:py-3 px-3 sm:px-5 font-medium text-foreground">
                               {row.label}
                               {isMine ? (
-                                <span className="ml-2 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+                                <span className="ml-1.5 sm:ml-2 text-[10px] sm:text-[11px] font-semibold text-sky-600 dark:text-sky-400">
                                   · Your Plan
                                 </span>
                               ) : null}
                             </td>
-                            <td className="py-3 px-5 text-right">
+                            <td className="py-2.5 sm:py-3 px-3 sm:px-5 text-right">
                               <StatusTag status={row.eligible ? "eligible" : "ineligible"} />
                             </td>
                           </tr>
@@ -1123,7 +1153,7 @@ export const UserReferralProgramPage: React.FC = () => {
                   </table>
                 </div>
 
-                <ul className="px-5 py-3.5 border-t border-border bg-muted/15 text-xs text-muted-foreground space-y-1.5 list-disc list-inside">
+                <ul className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-t border-border bg-muted/15 text-[11px] sm:text-xs text-muted-foreground space-y-1.5 list-disc list-inside">
                   <li>A valid, active paid subscription is required before applying.</li>
                   <li>Every eligible user must submit an application and receive admin approval.</li>
                   <li>Free subscribers cannot participate or earn referral commissions.</li>
@@ -1144,24 +1174,25 @@ export const UserReferralProgramPage: React.FC = () => {
                 type="button"
                 aria-expanded={rulesExpanded}
                 onClick={() => setRulesExpanded((prev) => !prev)}
-                className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-muted/30 transition-colors cursor-pointer"
+                className="w-full px-3.5 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-4 text-left hover:bg-muted/30 transition-colors cursor-pointer"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-9 w-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center shrink-0">
                     <ScrollText className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <h2 id="rules-conditions-heading" className="text-sm font-bold text-foreground">
+                    <h2 id="rules-conditions-heading" className="text-xs sm:text-sm font-bold text-foreground truncate">
                       Referral Program Rules &amp; Conditions
                     </h2>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 line-clamp-2 sm:line-clamp-none">
                       Effective policy rules synchronized from active GeFlow AI program settings
                       {cfg.version ? ` (v${cfg.version})` : ""}.
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground whitespace-nowrap shrink-0">
-                  {rulesExpanded ? "Hide Terms" : "View 15 Program Rules"}
+                <span className="inline-flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-medium text-foreground whitespace-nowrap shrink-0">
+                  <span className="sm:hidden">{rulesExpanded ? "Hide" : "15 Rules"}</span>
+                  <span className="hidden sm:inline">{rulesExpanded ? "Hide Terms" : "View 15 Program Rules"}</span>
                   {rulesExpanded ? (
                     <ChevronUp className="h-4 w-4" />
                   ) : (
@@ -1171,8 +1202,8 @@ export const UserReferralProgramPage: React.FC = () => {
               </button>
 
               {rulesExpanded ? (
-                <div className="px-5 pb-5 pt-2 border-t border-border">
-                  <ol className="space-y-2.5 text-xs text-muted-foreground list-decimal list-inside">
+                <div className="px-3.5 sm:px-5 pb-4 sm:pb-5 pt-2 border-t border-border">
+                  <ol className="space-y-2 sm:space-y-2.5 text-[11px] sm:text-xs text-muted-foreground list-decimal list-inside">
                     {dynamicRulesList.map((rule, i) => (
                       <li key={i} className="leading-relaxed">
                         <span className="text-foreground/90">{rule}</span>

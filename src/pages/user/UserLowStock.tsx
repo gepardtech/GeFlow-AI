@@ -135,22 +135,22 @@ const UserLowStock = () => {
           </div>
           <p className="text-xs sm:text-sm italic text-muted-foreground mt-1 truncate">"Replenish before the shelf runs dry — protect every sale."</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          <Button variant="outline" onClick={() => load(false)} className="cta-btn-outline h-9 sm:h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold"><RefreshCw className="h-4 w-4 mr-1.5" /> Sync Levels</Button>
-          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="cta-btn h-9 sm:h-11 px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs sm:text-sm font-bold border-0"><Layers className="h-4 w-4 mr-1.5" /> Bulk Replenish</Button>
+        <div className="mobile-cta-row sm:flex-wrap shrink-0">
+          <Button variant="outline" onClick={() => load(false)} className="cta-btn-outline h-8 sm:h-11 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0"><RefreshCw className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0" /> Sync Levels</Button>
+          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="cta-btn h-8 sm:h-11 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-[11px] sm:text-sm font-bold border-0 whitespace-nowrap shrink-0"><Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0" /> Bulk Replenish</Button>
         </div>
       </div>
 
       {/* Search + filter */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-6 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 mb-6 min-w-0">
         <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter low stock by name, barcode or SKU..." className="w-full h-11 sm:h-12 pl-11 pr-4 bg-card border border-border/80 rounded-2xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+          <Search className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter low stock by name, barcode or SKU..." className="w-full h-10 sm:h-12 pl-9 sm:pl-11 pr-3 sm:pr-4 bg-card border border-border/80 rounded-2xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
         </div>
-        <button className="cta-btn-outline h-11 sm:h-12 px-4 sm:px-5 rounded-2xl bg-card border border-border/80 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 hover:bg-muted shrink-0"><Filter className="h-4 w-4" /> Refine Registry</button>
+        <button className="cta-btn-outline h-10 sm:h-12 px-3 sm:px-5 rounded-2xl bg-card border border-border/80 text-[11px] sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 sm:gap-2 hover:bg-muted whitespace-nowrap shrink-0"><Filter className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> <span className="hidden xs:inline sm:inline">Refine Registry</span><span className="xs:hidden sm:hidden">Filter</span></button>
       </div>
 
-      {/* Table */}
+      {/* Table / Non-Scrollable Responsive Ledger */}
       <div className="premium-card card-glow-amber animate-enter rounded-2xl overflow-hidden">
         {bizLoading || loading ? (
           <div className="p-12 text-center text-muted-foreground">Loading threshold ledger...</div>
@@ -161,76 +161,152 @@ const UserLowStock = () => {
             <p className="text-sm text-muted-foreground mt-1">{search ? "Try a different search." : "All products are above their safety thresholds."}</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border">
-                  <th className="text-left px-6 py-4">PRODUCT / SKU</th>
-                  <th className="text-left px-6 py-4">CATEGORY</th>
-                  <th className="text-center px-6 py-4">ON HAND</th>
-                  <th className="text-center px-6 py-4">SAFETY THRESHOLD</th>
-                  <th className="text-center px-6 py-4">THREAT LEVEL</th>
-                  <th className="text-right px-6 py-4">ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p) => {
-                  const stock = computeProductStock(p.stock_units, p.name, p.description, p.uom, p.units_per_uom, p.base_unit);
-                  const rawThresh = p.min_stock_alert && p.min_stock_alert > 0 ? p.min_stock_alert : (active?.stock_alert_limit ?? 10);
-                  const critical = stock.listingStock <= rawThresh / 2 || stock.totalSubUnits <= (rawThresh * (stock.packSize || 1)) / 2;
+          <>
+            {/* Mobile & Small Screen Non-Scrollable Cards (< lg) */}
+            <div className="lg:hidden divide-y divide-border" data-testid="low-stock-mobile-list">
+              {filtered.map((p) => {
+                const stock = computeProductStock(p.stock_units, p.name, p.description, p.uom, p.units_per_uom, p.base_unit);
+                const rawThresh = p.min_stock_alert && p.min_stock_alert > 0 ? p.min_stock_alert : (active?.stock_alert_limit ?? 10);
+                const critical = stock.listingStock <= rawThresh / 2 || stock.totalSubUnits <= (rawThresh * (stock.packSize || 1)) / 2;
 
-                  return (
-                    <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/30">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className={`h-11 w-11 rounded-xl ${critical ? "bg-rose-500/15 text-rose-500" : "bg-amber-500/15 text-amber-500"} flex items-center justify-center flex-shrink-0`}><Package className="h-5 w-5" /></div>
-                          <div>
-                            <p className="font-bold text-sm">{p.name}</p>
-                            <p className="text-[10px] text-muted-foreground tracking-wider">SKU: {p.internal_sku || "—"} <span className="mx-1">•</span> {p.barcode || "—"}</p>
-                          </div>
+                return (
+                  <div key={p.id} className="p-3.5 sm:p-4 space-y-2.5 hover:bg-muted/20 transition-colors min-w-0">
+                    <div className="flex items-start justify-between gap-2.5 min-w-0">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <div className={`h-9 w-9 sm:h-10 sm:w-10 rounded-xl ${critical ? "bg-rose-500/15 text-rose-500" : "bg-amber-500/15 text-amber-500"} flex items-center justify-center shrink-0`}>
+                          <Package className="h-4 w-4 sm:h-5 sm:w-5" />
                         </div>
-                      </td>
-                      <td className="px-6 py-4"><span className="text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-md bg-muted text-muted-foreground uppercase">{catName(p.category_id)}</span></td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`text-base font-bold block ${critical ? "text-rose-500" : "text-amber-500"}`}>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-xs sm:text-sm text-foreground break-words leading-snug">{p.name}</p>
+                            <span className="text-[9px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase shrink-0">
+                              {catName(p.category_id)}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground tracking-wider truncate mt-0.5">
+                            SKU: {p.internal_sku || "—"} • {p.barcode || "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={`Actions for ${p.name}`}>
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                          <DropdownMenuItem onClick={() => setStockTarget(p as unknown as ProductRecord)}><Boxes className="h-4 w-4 mr-2" /> Update Stock</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setBulkOpen(true)}><PackagePlus className="h-4 w-4 mr-2" /> Bulk Replenish</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border/50 text-left">
+                      <div className="min-w-0">
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">On Hand</p>
+                        <p className={`text-xs sm:text-sm font-bold truncate mt-0.5 ${critical ? "text-rose-500" : "text-amber-500"}`}>
                           {stock.displayText}
-                        </span>
+                        </p>
                         {stock.packSize > 1 && (
-                          <p className="text-[10px] text-muted-foreground font-medium mt-0.5">
-                            {stock.subText}
+                          <p className="text-[9px] text-muted-foreground truncate">{stock.subText}</p>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Threshold</p>
+                        <p className="text-xs sm:text-sm font-bold text-foreground truncate mt-0.5">
+                          {rawThresh} {formatUomPlural(stock.uomLabel, rawThresh)}
+                        </p>
+                        {stock.packSize > 1 && rawThresh < stock.packSize && (
+                          <p className="text-[9px] text-muted-foreground truncate">
+                            ≈ {rawThresh * stock.packSize} {formatUomPlural(stock.subUnitName, rawThresh * stock.packSize).toLowerCase()}
                           </p>
                         )}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className="font-bold text-sm block">
-                          {rawThresh} {formatUomPlural(stock.uomLabel, rawThresh)}
+                      </div>
+                      <div className="min-w-0 flex flex-col items-end justify-between">
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Threat</p>
+                        <span className={`inline-block text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full mt-0.5 whitespace-nowrap ${critical ? "bg-rose-500/15 text-rose-500" : "bg-amber-500/15 text-amber-500"}`}>
+                          {critical ? "CRITICAL" : "LOW STOCK"}
                         </span>
-                        {stock.packSize > 1 && rawThresh < stock.packSize && (
-                          <span className="text-[10px] text-muted-foreground font-medium block mt-0.5">
-                            ≈ {rawThresh * stock.packSize} {formatUomPlural(stock.subUnitName, rawThresh * stock.packSize).toLowerCase()}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Full-Width Table (>= lg) — Fits cleanly without horizontal scrolling */}
+            <div className="hidden lg:block w-full">
+              <table className="w-full table-fixed">
+                <thead>
+                  <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border">
+                    <th className="text-left px-4 xl:px-6 py-4 w-[28%]">PRODUCT / SKU</th>
+                    <th className="text-left px-4 xl:px-6 py-4 w-[14%]">CATEGORY</th>
+                    <th className="text-center px-4 xl:px-6 py-4 w-[16%]">ON HAND</th>
+                    <th className="text-center px-4 xl:px-6 py-4 w-[18%]">SAFETY THRESHOLD</th>
+                    <th className="text-center px-4 xl:px-6 py-4 w-[14%]">THREAT LEVEL</th>
+                    <th className="text-right px-4 xl:px-6 py-4 w-[10%]">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((p) => {
+                    const stock = computeProductStock(p.stock_units, p.name, p.description, p.uom, p.units_per_uom, p.base_unit);
+                    const rawThresh = p.min_stock_alert && p.min_stock_alert > 0 ? p.min_stock_alert : (active?.stock_alert_limit ?? 10);
+                    const critical = stock.listingStock <= rawThresh / 2 || stock.totalSubUnits <= (rawThresh * (stock.packSize || 1)) / 2;
+
+                    return (
+                      <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/30">
+                        <td className="px-4 xl:px-6 py-4 min-w-0">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className={`h-10 w-10 rounded-xl ${critical ? "bg-rose-500/15 text-rose-500" : "bg-amber-500/15 text-amber-500"} flex items-center justify-center flex-shrink-0`}><Package className="h-5 w-5" /></div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-sm truncate">{p.name}</p>
+                              <p className="text-[10px] text-muted-foreground tracking-wider truncate">SKU: {p.internal_sku || "—"} <span className="mx-1">•</span> {p.barcode || "—"}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 xl:px-6 py-4 min-w-0"><span className="inline-block max-w-full truncate text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-md bg-muted text-muted-foreground uppercase">{catName(p.category_id)}</span></td>
+                        <td className="px-4 xl:px-6 py-4 text-center">
+                          <span className={`text-sm font-bold block ${critical ? "text-rose-500" : "text-amber-500"}`}>
+                            {stock.displayText}
                           </span>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full ${critical ? "bg-rose-500/15 text-rose-500" : "bg-amber-500/15 text-amber-500"}`}>{critical ? "CRITICAL" : "LOW STOCK"}</span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8"><MoreVertical className="h-4 w-4" /></Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-48">
-                            <DropdownMenuItem onClick={() => setStockTarget(p as unknown as ProductRecord)}><Boxes className="h-4 w-4 mr-2" /> Update Stock</DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => setBulkOpen(true)}><PackagePlus className="h-4 w-4 mr-2" /> Bulk Replenish</DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          {stock.packSize > 1 && (
+                            <p className="text-[10px] text-muted-foreground font-medium mt-0.5 truncate">
+                              {stock.subText}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 xl:px-6 py-4 text-center">
+                          <span className="font-bold text-sm block">
+                            {rawThresh} {formatUomPlural(stock.uomLabel, rawThresh)}
+                          </span>
+                          {stock.packSize > 1 && rawThresh < stock.packSize && (
+                            <span className="text-[10px] text-muted-foreground font-medium block mt-0.5">
+                              ≈ {rawThresh * stock.packSize} {formatUomPlural(stock.subUnitName, rawThresh * stock.packSize).toLowerCase()}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 xl:px-6 py-4 text-center">
+                          <span className={`text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full whitespace-nowrap ${critical ? "bg-rose-500/15 text-rose-500" : "bg-amber-500/15 text-amber-500"}`}>{critical ? "CRITICAL" : "LOW STOCK"}</span>
+                        </td>
+                        <td className="px-4 xl:px-6 py-4 text-right">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8"><MoreVertical className="h-4 w-4" /></Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem onClick={() => setStockTarget(p as unknown as ProductRecord)}><Boxes className="h-4 w-4 mr-2" /> Update Stock</DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => setBulkOpen(true)}><PackagePlus className="h-4 w-4 mr-2" /> Bulk Replenish</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

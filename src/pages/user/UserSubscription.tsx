@@ -457,10 +457,16 @@ export const UserSubscription = () => {
     return currentPlanNormalized;
   }, [rawPlan, paidTier, currentPlanNormalized]);
 
+  const lifecycleRec = lifecycleSummary?.subscription || null;
+  const effectiveExpiryIso = lifecycleRec?.expiryDate || activeSub?.next_billing_date || null;
+
   const activeCycleIsLifetime =
     currentPlanNormalized === "lifetime" ||
     planCycle === "lifetime" ||
     activeSub?.cycle === "lifetime" ||
+    lifecycleRec?.cycle === "lifetime" ||
+    lifecycleRec?.status === "lifetime" ||
+    String(activeSub?.tier || "").toLowerCase().includes("lifetime") ||
     (rawPlan || "").toLowerCase().includes("lifetime");
 
   const currentPlanDisplayName = useMemo(() => {
@@ -471,7 +477,7 @@ export const UserSubscription = () => {
     if (raw === "premium_lifetime" || (activeCycleIsLifetime && effectiveTier === "premium")) {
       return "Premium Lifetime Plan";
     }
-    if (raw === "unlimited" || currentPlanNormalized === "lifetime") {
+    if (raw === "unlimited" || currentPlanNormalized === "lifetime" || activeCycleIsLifetime) {
       return "Lifetime VIP Plan";
     }
     if (effectiveTier === "premium") return "Premium Plan";
@@ -504,31 +510,31 @@ export const UserSubscription = () => {
   }, [livePricing]);
 
   const activeCycleDisplay = useMemo(() => {
+    if (activeCycleIsLifetime) {
+      return "LIFETIME";
+    }
     if (activeSub?.source === "admin_manual" || activeSub?.payment_method === "Admin Manual Assignment" || activeSub?.payment_method?.toLowerCase()?.includes("admin")) {
       return "ADMIN ASSIGNED";
     }
-    if (currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime") {
-      return "LIFETIME";
-    }
-    if (activeSub?.cycle === "yearly") {
+    if (activeSub?.cycle === "yearly" || planCycle === "yearly") {
       return "ANNUAL";
     }
-    if (activeSub?.cycle === "monthly") {
+    if (activeSub?.cycle === "monthly" || (currentPlanNormalized !== "free" && planCycle === "monthly")) {
       return "MONTHLY";
     }
     if (currentPlanNormalized === "free") {
       return "FREE TIER";
     }
     return "ACTIVE";
-  }, [activeSub, currentPlanNormalized]);
+  }, [activeSub, activeCycleIsLifetime, currentPlanNormalized, planCycle]);
 
   const currentRenewalRate = useMemo(() => {
     if (currentPlanNormalized === "free") return 0;
-    if (currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime") return 0;
+    if (activeCycleIsLifetime) return 0;
     if (activeSub?.source === "admin_manual" || activeSub?.payment_method === "Admin Manual Assignment" || activeSub?.payment_method?.toLowerCase()?.includes("admin")) {
       return 0;
     }
-    const effCycle = activeSub?.cycle || "monthly";
+    const effCycle = activeSub?.cycle || (planCycle === "yearly" ? "yearly" : "monthly");
     if (currentPlanNormalized === "standard") {
       return effCycle === "yearly" ? planPricing.standard.yearly : planPricing.standard.monthly;
     }
@@ -536,12 +542,10 @@ export const UserSubscription = () => {
       return effCycle === "yearly" ? planPricing.premium.yearly : planPricing.premium.monthly;
     }
     return 0;
-  }, [currentPlanNormalized, activeSub, planPricing]);
-
-  const lifecycleRec = lifecycleSummary?.subscription || null;
-  const effectiveExpiryIso = lifecycleRec?.expiryDate || activeSub?.next_billing_date || null;
+  }, [currentPlanNormalized, activeCycleIsLifetime, activeSub, planCycle, planPricing]);
 
   const nextAuditDate = useMemo(() => {
+    if (activeCycleIsLifetime) return "LIFETIME (NEVER EXPIRES)";
     if (effectiveExpiryIso) {
       return new Date(effectiveExpiryIso).toLocaleDateString(undefined, {
         month: "short",
@@ -550,7 +554,7 @@ export const UserSubscription = () => {
       }).toUpperCase();
     }
     return "NONE SCHEDULED";
-  }, [effectiveExpiryIso]);
+  }, [activeCycleIsLifetime, effectiveExpiryIso]);
 
   const localStartDateDisplay = useMemo(() => {
     const startIso = lifecycleRec?.startDate || activeSub?.created_at || null;
@@ -559,10 +563,10 @@ export const UserSubscription = () => {
   }, [lifecycleRec?.startDate, activeSub?.created_at]);
 
   const localExpiryDateDisplay = useMemo(() => {
-    if (currentPlanNormalized === "lifetime" || lifecycleRec?.cycle === "lifetime") return "Perpetual (Never Expires)";
+    if (activeCycleIsLifetime) return "Lifetime — Never Expires";
     if (!effectiveExpiryIso) return "—";
     return new Date(effectiveExpiryIso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  }, [effectiveExpiryIso, currentPlanNormalized, lifecycleRec?.cycle]);
+  }, [effectiveExpiryIso, activeCycleIsLifetime]);
 
   const isAdminManualPlan = useMemo(() => {
     return (
@@ -575,16 +579,26 @@ export const UserSubscription = () => {
     );
   }, [lifecycleRec, activeSub]);
 
-  const daysRemaining = useMemo(() => {
-    if (!effectiveExpiryIso || currentPlanNormalized === "free" || currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime") {
-      return 999;
+  const isRecurringPaidPlan = currentPlanNormalized !== "free" && !activeCycleIsLifetime;
+
+  const daysRemaining = useMemo<number | null>(() => {
+    if (activeCycleIsLifetime || currentPlanNormalized === "free" || !effectiveExpiryIso) {
+      return null;
     }
     const diff = new Date(effectiveExpiryIso).getTime() - Date.now();
+    if (!Number.isFinite(diff)) return null;
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
-  }, [effectiveExpiryIso, currentPlanNormalized, activeSub]);
+  }, [activeCycleIsLifetime, effectiveExpiryIso, currentPlanNormalized]);
 
-  const isNearExpiry = daysRemaining <= 7 && daysRemaining >= -30;
-  const isPlanExpired = Boolean(lifecycleSummary?.isExpired) || (currentPlanNormalized !== "free" && daysRemaining <= 0);
+  const isNearExpiry =
+    isRecurringPaidPlan &&
+    daysRemaining !== null &&
+    daysRemaining <= 7 &&
+    daysRemaining >= -30;
+  const isPlanExpired =
+    !activeCycleIsLifetime &&
+    (Boolean(lifecycleSummary?.isExpired) ||
+      (currentPlanNormalized !== "free" && daysRemaining !== null && daysRemaining <= 0));
   const wasDowngradedOnExpiry =
     currentPlanNormalized === "free" &&
     Boolean(lifecycleRec?.previousPaidPlan && (lifecycleRec?.status === "expired" || lifecycleRec?.downgradedAt));
@@ -1476,9 +1490,9 @@ export const UserSubscription = () => {
         )}
 
         {/* ========================================================================= */}
-        {/* EXPIRY & RENEWAL NOTIFICATION SYSTEM (AUTO-SYNCED)                        */}
+        {/* EXPIRY & RENEWAL NOTIFICATION SYSTEM (MONTHLY / YEARLY ONLY)              */}
         {/* ========================================================================= */}
-        {!expiryNotificationDismissed && (isNearExpiry || (isAdminManualPlan && !paymentCard && currentPlanNormalized !== "free")) && (
+        {!expiryNotificationDismissed && !activeCycleIsLifetime && (isNearExpiry || (isAdminManualPlan && !paymentCard && currentPlanNormalized !== "free")) && (
           <div className={`glass-card animate-enter p-4 sm:p-5 rounded-2xl text-xs flex flex-col md:flex-row md:items-center justify-between gap-4 border ${
             !paymentCard
               ? "card-glow-amber bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200"
@@ -1506,7 +1520,11 @@ export const UserSubscription = () => {
                       ? "bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30"
                       : "bg-sky-500/25 text-sky-700 dark:text-sky-300 border border-sky-500/30"
                   }`}>
-                    {daysRemaining <= 0 ? "RENEWAL DUE" : `${daysRemaining} DAYS REMAINING`}
+                    {daysRemaining === null
+                      ? "ADMIN ASSIGNED"
+                      : daysRemaining <= 0
+                      ? "RENEWAL DUE"
+                      : `${daysRemaining} ${daysRemaining === 1 ? "DAY" : "DAYS"} REMAINING`}
                   </span>
                 </div>
                 <p className="text-muted-foreground text-xs leading-relaxed">
@@ -1575,20 +1593,20 @@ export const UserSubscription = () => {
         {/* ========================================================================= */}
         {/* TOP ACTIVE SUBSCRIPTION BANNER CARD                                       */}
         {/* ========================================================================= */}
-        <div className="premium-card card-glow-multi animate-enter stagger-1 p-6 sm:p-8 rounded-3xl relative overflow-hidden group">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="premium-card card-glow-multi animate-enter stagger-1 p-4 sm:p-8 rounded-2xl sm:rounded-3xl relative overflow-hidden group">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6">
             {/* Left Side: Plan Info & Limits */}
-            <div className="flex-1 space-y-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-purple-500/10 dark:bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0 border border-purple-500/20 group-hover:scale-110 transition-transform">
-                  <Crown className="w-6 h-6 stroke-[2.2]" />
+            <div className="flex-1 space-y-3 sm:space-y-4 min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-purple-500/10 dark:bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0 border border-purple-500/20 group-hover:scale-110 transition-transform">
+                  <Crown className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                    <h2 className="text-xl sm:text-3xl font-black tracking-tight text-foreground">
                       {currentPlanDisplayName}
                     </h2>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-muted text-muted-foreground border border-border">
+                    <span className="px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider bg-muted text-muted-foreground border border-border">
                       CYCLE: {activeCycleDisplay}
                     </span>
                   </div>
@@ -1609,41 +1627,41 @@ export const UserSubscription = () => {
               </p>
 
               {/* Auto-Renew Switch Bar & Action Buttons */}
-              <div className="flex flex-wrap items-center gap-4 pt-2">
+              <div className="mobile-cta-row sm:flex-wrap gap-2 sm:gap-3 pt-1">
                 <Button
                   onClick={() => openUpgradeModal("premium")}
-                  className="cta-btn h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center gap-1.5"
+                  className="cta-btn h-8 sm:h-11 px-3 sm:px-5 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  <ArrowUpRight className="w-4 h-4 stroke-[2.5]" /> Upgrade Plan
+                  <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" /> Upgrade Plan
                 </Button>
 
-                {currentPlanNormalized !== "lifetime" && (currentPlanNormalized !== "free" || wasDowngradedOnExpiry) && (
+                {!activeCycleIsLifetime && (currentPlanNormalized !== "free" || wasDowngradedOnExpiry) && (
                   <Button
                     variant="outline"
                     onClick={openRenewNowModal}
-                    className="cta-btn-outline h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400 border-sky-500/40 flex items-center gap-1.5"
+                    className="cta-btn-outline h-8 sm:h-11 px-3 sm:px-5 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400 border-sky-500/40 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    <RefreshCw className="w-4 h-4" /> Renew Now
+                    <RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Renew Now
                   </Button>
                 )}
 
                 <Button
                   variant="outline"
                   onClick={() => setManageModalOpen(true)}
-                  className="cta-btn-outline h-11 px-5 rounded-2xl text-xs font-bold text-foreground"
+                  className="cta-btn-outline h-8 sm:h-11 px-3 sm:px-5 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-bold text-foreground whitespace-nowrap shrink-0"
                 >
                   Manage Subscription
                 </Button>
 
                 {/* Direct Auto-Renew Toggle */}
-                {currentPlanNormalized !== "free" && currentPlanNormalized !== "lifetime" && (
-                  <div className="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-muted/40 border border-border">
+                {isRecurringPaidPlan && (
+                  <div className="flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl bg-muted/40 border border-border whitespace-nowrap shrink-0">
                     <Switch
                       id="auto-renew-banner-toggle"
                       checked={autoRenew}
                       onCheckedChange={handleToggleAutoRenew}
                     />
-                    <Label htmlFor="auto-renew-banner-toggle" className="text-xs font-bold cursor-pointer">
+                    <Label htmlFor="auto-renew-banner-toggle" className="text-[11px] sm:text-xs font-bold cursor-pointer">
                       Auto-Renew {autoRenew ? <span className="text-emerald-500">(On)</span> : <span className="text-muted-foreground">(Off)</span>}
                     </Label>
                   </div>
@@ -1651,24 +1669,26 @@ export const UserSubscription = () => {
               </div>
 
               {/* Start / Expiry / Next Renewal Local Timezone Metadata */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 text-[11px]">
-                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50">
+              <div className="stories-slider-2col md:grid-cols-3 gap-2 pt-1 text-[11px]">
+                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50 min-w-0">
                   <span className="text-muted-foreground block text-[9px] font-bold uppercase tracking-wider">Started</span>
-                  <span className="font-semibold text-foreground">{localStartDateDisplay}</span>
+                  <span className="font-semibold text-foreground truncate block">{localStartDateDisplay}</span>
                 </div>
-                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50">
+                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50 min-w-0">
                   <span className="text-muted-foreground block text-[9px] font-bold uppercase tracking-wider">Period End / Expiry</span>
-                  <span className="font-semibold text-foreground">{localExpiryDateDisplay}</span>
+                  <span className="font-semibold text-foreground truncate block">{localExpiryDateDisplay}</span>
                 </div>
-                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50">
+                <div className="px-3 py-2 rounded-xl bg-muted/30 border border-border/50 min-w-0">
                   <span className="text-muted-foreground block text-[9px] font-bold uppercase tracking-wider">Next Renewal</span>
-                  <span className="font-semibold text-foreground">
-                    {lifecycleRec?.cancelAtPeriodEnd
+                  <span className="font-semibold text-foreground truncate block">
+                    {activeCycleIsLifetime
+                      ? "Lifetime — Perpetual Access"
+                      : lifecycleRec?.cancelAtPeriodEnd
                       ? "Cancelled at period end"
                       : autoRenew && lifecycleRec?.nextRenewalDate
                       ? new Date(lifecycleRec.nextRenewalDate).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-                      : currentPlanNormalized === "lifetime"
-                      ? "Lifetime — No Renewal"
+                      : currentPlanNormalized === "free"
+                      ? "Free Tier"
                       : "Manual Renewal"}
                   </span>
                 </div>
@@ -1680,38 +1700,47 @@ export const UserSubscription = () => {
               {/* Status Pill */}
               <div className="text-left sm:text-right lg:text-right">
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider border uppercase ${
-                  lifecycleRec?.cancelAtPeriodEnd
+                  activeCycleIsLifetime
+                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30"
+                    : lifecycleRec?.cancelAtPeriodEnd
                     ? "bg-amber-500/10 text-amber-500 border-amber-500/20"
                     : lifecycleRec?.status === "requires_action" || lifecycleRec?.status === "past_due"
                     ? "bg-rose-500/10 text-rose-500 border-rose-500/20"
                     : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
                 }`}>
                   <span className={`w-1.5 h-1.5 rounded-full ${
-                    lifecycleRec?.cancelAtPeriodEnd
+                    activeCycleIsLifetime
+                      ? "bg-amber-500"
+                      : lifecycleRec?.cancelAtPeriodEnd
                       ? "bg-amber-500"
                       : lifecycleRec?.status === "requires_action" || lifecycleRec?.status === "past_due"
                       ? "bg-rose-500"
                       : "bg-emerald-500"
                   }`} />
-                  {lifecycleRec?.cancelAtPeriodEnd
+                  {activeCycleIsLifetime
+                    ? effectiveTier === "standard"
+                      ? "STANDARD LIFETIME"
+                      : effectiveTier === "premium"
+                      ? "PREMIUM LIFETIME"
+                      : "LIFETIME VIP"
+                    : lifecycleRec?.cancelAtPeriodEnd
                     ? "CANCELLED (ACTIVE UNTIL EXPIRY)"
                     : lifecycleRec?.status === "requires_action"
                     ? "3DS ACTION REQUIRED"
-                    : effectiveTier === "standard" && activeCycleIsLifetime
-                    ? "STANDARD LIFETIME"
-                    : effectiveTier === "premium" && activeCycleIsLifetime
-                    ? "PREMIUM LIFETIME"
-                    : lifecycleRec?.status === "lifetime" || currentPlanNormalized === "lifetime"
-                    ? "LIFETIME VIP"
                     : `STATUS: ${String(lifecycleRec?.status || (currentPlanNormalized === "free" ? "FREE" : "ACTIVE")).toUpperCase()}`}
                 </span>
                 <p className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground mt-1">
-                  {currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime"
-                    ? effectiveTier === "standard" ? "PERPETUAL STANDARD ACCESS" : "PERPETUAL VIP ACCESS"
+                  {activeCycleIsLifetime
+                    ? "PERPETUAL LIFETIME ACCESS — NOW TO FOREVER"
                     : currentPlanNormalized === "free"
                     ? "FREE WORKSPACE TIER"
                     : `EXPIRES: ${nextAuditDate}`}
                 </p>
+                {isRecurringPaidPlan && daysRemaining !== null && (
+                  <p className={`text-[10px] font-extrabold uppercase tracking-wider mt-0.5 ${daysRemaining <= 3 ? "text-rose-500" : "text-sky-600 dark:text-sky-400"}`} data-testid="subscription-days-remaining">
+                    {daysRemaining <= 0 ? "RENEWAL DUE" : `${daysRemaining} ${daysRemaining === 1 ? "DAY" : "DAYS"} REMAINING`}
+                  </p>
+                )}
               </div>
 
               {/* Renewal Rate Metric Box */}
@@ -1723,7 +1752,7 @@ export const UserSubscription = () => {
                   ${currentRenewalRate.toFixed(2)}
                 </p>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/80 mt-0.5">
-                  {currentPlanNormalized === "lifetime" || activeSub?.cycle === "lifetime"
+                  {activeCycleIsLifetime
                     ? "LIFETIME ACCESS — NO RENEWAL"
                     : activeSub?.source === "admin_manual" || activeSub?.payment_method?.toLowerCase()?.includes("admin")
                     ? "ADMIN ASSIGNED — NO AUTO-CHARGE"
@@ -1739,7 +1768,7 @@ export const UserSubscription = () => {
         {/* ========================================================================= */}
         {/* SECTION: UPCOMING PLAN RENEWAL & BILLING CYCLE MANAGEMENT                 */}
         {/* ========================================================================= */}
-        {currentPlanNormalized !== "free" && currentPlanNormalized !== "lifetime" && activeSub?.cycle !== "lifetime" && (
+        {isRecurringPaidPlan && (
           <div className="glass-card card-glow-sky animate-enter stagger-2 p-5 sm:p-6 rounded-3xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -1751,7 +1780,10 @@ export const UserSubscription = () => {
                     Upcoming Renewal & Plan Cycle Management
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Your next renewal date is <strong className="text-foreground">{nextAuditDate}</strong> ({daysRemaining > 0 ? `${daysRemaining} days remaining` : "Renewal due"}).
+                    Your next renewal date is <strong className="text-foreground">{nextAuditDate}</strong>
+                    {daysRemaining !== null && (
+                      <> ({daysRemaining > 0 ? `${daysRemaining} ${daysRemaining === 1 ? "day" : "days"} remaining` : "Renewal due"})</>
+                    )}.
                   </p>
                 </div>
               </div>
@@ -1777,12 +1809,12 @@ export const UserSubscription = () => {
               </div>
 
               {/* Toggle Buttons to Change Cycle */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="mobile-cta-row shrink-0">
                 <button
                   type="button"
                   disabled={updatingUpcomingCycle || activeSub?.cycle === "monthly"}
                   onClick={() => handleChangeUpcomingCycle("monthly")}
-                  className={`h-10 px-4 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
+                  className={`h-9 sm:h-10 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border whitespace-nowrap shrink-0 ${
                     activeSub?.cycle === "monthly"
                       ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white border-sky-500 shadow-sm cursor-default"
                       : "cta-btn-outline bg-card text-foreground"
@@ -1799,7 +1831,7 @@ export const UserSubscription = () => {
                   type="button"
                   disabled={updatingUpcomingCycle || activeSub?.cycle === "yearly"}
                   onClick={() => handleChangeUpcomingCycle("yearly")}
-                  className={`h-10 px-4 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border ${
+                  className={`h-9 sm:h-10 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border whitespace-nowrap shrink-0 ${
                     activeSub?.cycle === "yearly"
                       ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white border-sky-500 shadow-sm cursor-default"
                       : "cta-btn-outline bg-card text-foreground"
@@ -1835,7 +1867,7 @@ export const UserSubscription = () => {
         {/* ========================================================================= */}
         <div className="space-y-6">
           <div className="text-center space-y-2 max-w-xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+            <h2 className="text-xl sm:text-3xl font-black tracking-tight text-foreground">
               Expand Your Capabilities
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground">
@@ -1843,12 +1875,12 @@ export const UserSubscription = () => {
             </p>
 
             {/* Monthly / Yearly / Lifetime Toggle */}
-            <div className="pt-3">
-              <div className="inline-flex p-1 rounded-2xl bg-muted/70 dark:bg-muted/40 border border-border/80">
+            <div className="pt-3 flex justify-center">
+              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar p-1 rounded-2xl bg-muted/70 dark:bg-muted/40 border border-border/80 gap-0.5 sm:gap-1">
                 <button
                   type="button"
                   onClick={() => setBillingCycle("monthly")}
-                  className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-extrabold tracking-wider transition-all ${
+                  className={`px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-extrabold tracking-wider transition-all whitespace-nowrap shrink-0 ${
                     billingCycle === "monthly"
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -1859,28 +1891,28 @@ export const UserSubscription = () => {
                 <button
                   type="button"
                   onClick={() => setBillingCycle("yearly")}
-                  className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-extrabold tracking-wider transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-extrabold tracking-wider transition-all flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 ${
                     billingCycle === "yearly"
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   YEARLY
-                  <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-emerald-500/15 text-emerald-500">
+                  <span className="px-1 sm:px-1.5 py-0.2 rounded-full text-[8px] sm:text-[9px] font-black bg-emerald-500/15 text-emerald-500">
                     SAVE 20%
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setBillingCycle("lifetime")}
-                  className={`px-4 sm:px-5 py-2 rounded-xl text-xs font-extrabold tracking-wider transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-extrabold tracking-wider transition-all flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0 ${
                     billingCycle === "lifetime"
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   LIFETIME
-                  <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-amber-500/15 text-amber-500">
+                  <span className="px-1 sm:px-1.5 py-0.2 rounded-full text-[8px] sm:text-[9px] font-black bg-amber-500/15 text-amber-500">
                     DEAL
                   </span>
                 </button>
@@ -2135,100 +2167,110 @@ export const UserSubscription = () => {
         </div>
 
         {/* ========================================================================= */}
-        {/* DETAILED INFRASTRUCTURE COMPARISON TABLE                                  */}
+        {/* DETAILED INFRASTRUCTURE COMPARISON TABLE (NON-SCROLLABLE ON ALL SCREENS)  */}
         {/* ========================================================================= */}
-        <div className="premium-card card-glow-sky animate-enter p-6 sm:p-8 rounded-3xl overflow-hidden space-y-4">
+        <div className="premium-card card-glow-sky animate-enter p-4 sm:p-8 rounded-2xl sm:rounded-3xl overflow-hidden space-y-4">
           <div className="pb-3 border-b border-border/60">
-            <h3 className="text-lg font-bold text-foreground">Infrastructure Comparison</h3>
+            <h3 className="text-base sm:text-lg font-bold text-foreground">Infrastructure Comparison</h3>
             <p className="text-xs text-muted-foreground">
               Deep-dive matrix of architectural limitations and module allocations.
             </p>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead>
-                <tr className="border-b border-border/60 text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
-                  <th className="py-3 px-3">INFRASTRUCTURE</th>
-                  <th className="py-3 px-3">FREE</th>
-                  <th className="py-3 px-3 text-sky-500 dark:text-sky-400">STANDARD</th>
-                  <th className="py-3 px-3 text-purple-500 dark:text-purple-400">PREMIUM</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40 font-medium">
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Inventory Management</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">BASIC</td>
-                  <td className="py-3.5 px-3 text-foreground">ADVANCED</td>
-                  <td className="py-3.5 px-3 font-bold text-purple-400">ENTERPRISE</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">POS System</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">STANDARD</td>
-                  <td className="py-3.5 px-3 text-foreground">STANDARD</td>
-                  <td className="py-3.5 px-3 font-bold text-purple-400">HIGH-VELOCITY</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Purchases System</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">—</td>
-                  <td className="py-3.5 px-3">
-                    <span className="w-4 h-4 rounded-full bg-sky-500/15 text-sky-500 inline-flex items-center justify-center">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-3">
-                    <span className="w-4 h-4 rounded-full bg-purple-500/15 text-purple-400 inline-flex items-center justify-center">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Reports</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">BASIC (PDF)</td>
-                  <td className="py-3.5 px-3 text-foreground">ADVANCED (CSV)</td>
-                  <td className="py-3.5 px-3 font-bold text-purple-400">REAL-TIME INTELLIGENCE</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Analytics</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">—</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">—</td>
-                  <td className="py-3.5 px-3">
-                    <span className="w-4 h-4 rounded-full bg-purple-500/15 text-purple-400 inline-flex items-center justify-center">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Team Members</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">1 USER</td>
-                  <td className="py-3.5 px-3 text-foreground">UP TO 5</td>
-                  <td className="py-3.5 px-3 font-bold text-purple-400">UNLIMITED</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Barcode Scanner</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">MANUAL</td>
-                  <td className="py-3.5 px-3 text-foreground">HARDWARE SUPPORT</td>
-                  <td className="py-3.5 px-3 font-bold text-purple-400">VISION + HARDWARE</td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Expiry Tracking</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">—</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">—</td>
-                  <td className="py-3.5 px-3">
-                    <span className="w-4 h-4 rounded-full bg-purple-500/15 text-purple-400 inline-flex items-center justify-center">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-3.5 px-3 font-semibold text-foreground">Priority Support</td>
-                  <td className="py-3.5 px-3 text-muted-foreground">—</td>
-                  <td className="py-3.5 px-3 text-foreground">EMAIL</td>
-                  <td className="py-3.5 px-3 font-bold text-purple-400">24/7 DEDICATED</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          {(() => {
+            const comparisonRows = [
+              { label: "Inventory Management", free: "BASIC", standard: "ADVANCED", premium: "ENTERPRISE" },
+              { label: "POS System", free: "STANDARD", standard: "STANDARD", premium: "HIGH-VELOCITY" },
+              { label: "Purchases System", free: false, standard: true, premium: true },
+              { label: "Reports", free: "BASIC (PDF)", standard: "ADVANCED (CSV)", premium: "REAL-TIME AI" },
+              { label: "Analytics", free: false, standard: false, premium: true },
+              { label: "Team Members", free: "1 USER", standard: "UP TO 5", premium: "UNLIMITED" },
+              { label: "Barcode Scanner", free: "MANUAL", standard: "HARDWARE", premium: "VISION + HW" },
+              { label: "Expiry Tracking", free: false, standard: false, premium: true },
+              { label: "Priority Support", free: false, standard: "EMAIL", premium: "24/7 DEDICATED" },
+            ];
+
+            const renderCell = (val: string | boolean, tone: "free" | "standard" | "premium") => {
+              if (val === false) return <span className="text-muted-foreground">—</span>;
+              if (val === true) {
+                return (
+                  <span
+                    className={`w-4 h-4 rounded-full inline-flex items-center justify-center ${
+                      tone === "premium"
+                        ? "bg-purple-500/15 text-purple-500 dark:text-purple-400"
+                        : "bg-sky-500/15 text-sky-500"
+                    }`}
+                  >
+                    <Check className="w-2.5 h-2.5 stroke-[3]" />
+                  </span>
+                );
+              }
+              return (
+                <span
+                  className={
+                    tone === "premium"
+                      ? "font-bold text-purple-500 dark:text-purple-400"
+                      : tone === "standard"
+                      ? "font-semibold text-foreground"
+                      : "text-muted-foreground"
+                  }
+                >
+                  {val}
+                </span>
+              );
+            };
+
+            return (
+              <>
+                {/* Mobile & Small Screen Stacked Comparison Matrix (< md) — Zero Left-Right Scroll */}
+                <div className="md:hidden divide-y divide-border/50" data-testid="subscription-comparison-mobile">
+                  {comparisonRows.map((row) => (
+                    <div key={row.label} className="py-3 first:pt-1 last:pb-1 space-y-2 min-w-0">
+                      <p className="text-xs font-bold text-foreground">{row.label}</p>
+                      <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                        <div className="rounded-lg bg-muted/40 border border-border/50 px-2 py-1.5 min-w-0 text-center">
+                          <span className="block text-[8px] font-extrabold tracking-wider text-muted-foreground uppercase">FREE</span>
+                          <div className="mt-0.5 truncate">{renderCell(row.free, "free")}</div>
+                        </div>
+                        <div className="rounded-lg bg-sky-500/5 border border-sky-500/20 px-2 py-1.5 min-w-0 text-center">
+                          <span className="block text-[8px] font-extrabold tracking-wider text-sky-500 dark:text-sky-400 uppercase">STANDARD</span>
+                          <div className="mt-0.5 truncate">{renderCell(row.standard, "standard")}</div>
+                        </div>
+                        <div className="rounded-lg bg-purple-500/5 border border-purple-500/20 px-2 py-1.5 min-w-0 text-center">
+                          <span className="block text-[8px] font-extrabold tracking-wider text-purple-500 dark:text-purple-400 uppercase">PREMIUM</span>
+                          <div className="mt-0.5 truncate">{renderCell(row.premium, "premium")}</div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table (>= md) — Fits natively with zero horizontal scrolling */}
+                <div className="hidden md:block w-full">
+                  <table className="w-full table-fixed text-xs text-left">
+                    <thead>
+                      <tr className="border-b border-border/60 text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                        <th className="py-3 px-3 w-[34%]">INFRASTRUCTURE</th>
+                        <th className="py-3 px-3 w-[22%]">FREE</th>
+                        <th className="py-3 px-3 w-[22%] text-sky-500 dark:text-sky-400">STANDARD</th>
+                        <th className="py-3 px-3 w-[22%] text-purple-500 dark:text-purple-400">PREMIUM</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/40 font-medium">
+                      {comparisonRows.map((row) => (
+                        <tr key={row.label}>
+                          <td className="py-3.5 px-3 font-semibold text-foreground">{row.label}</td>
+                          <td className="py-3.5 px-3">{renderCell(row.free, "free")}</td>
+                          <td className="py-3.5 px-3">{renderCell(row.standard, "standard")}</td>
+                          <td className="py-3.5 px-3">{renderCell(row.premium, "premium")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         {/* ========================================================================= */}
@@ -2236,15 +2278,15 @@ export const UserSubscription = () => {
         {/* ========================================================================= */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* LEFT: AUTHORIZED GATEWAY */}
-          <div className="glass-card card-glow-sky animate-enter stagger-1 p-6 sm:p-7 rounded-3xl flex flex-col justify-between space-y-5">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-5 sm:p-7 rounded-3xl flex flex-col justify-between space-y-5">
             <div className="space-y-4">
               <div className="flex items-center gap-2.5">
                 <CreditCard className="w-5 h-5 text-sky-500" />
                 <h3 className="text-base font-bold text-foreground">Authorized Gateway</h3>
               </div>
 
-              {/* Case 1: Plan Assigned Manually by Admin and User hasn't added their payment method yet */}
-              {isAdminManualPlan && !paymentCard && currentPlanNormalized !== "free" ? (
+              {/* Case 1: Plan Assigned Manually by Admin (recurring plans only; Lifetime never needs renewal method) */}
+              {isAdminManualPlan && !paymentCard && isRecurringPaidPlan ? (
                 <div className="p-4 sm:p-5 rounded-2xl bg-amber-500/10 dark:bg-amber-500/5 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <div className="flex items-start sm:items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/30">
@@ -2906,10 +2948,12 @@ export const UserSubscription = () => {
               <div>
                 <p className="font-bold text-foreground">Automatic Renewal</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Automatically audit and renew tier on {nextAuditDate}.
+                  {activeCycleIsLifetime
+                    ? "Your Lifetime tier never expires and requires no automatic renewal."
+                    : `Automatically audit and renew tier on ${nextAuditDate}.`}
                 </p>
               </div>
-              <Switch checked={autoRenew} onCheckedChange={setAutoRenew} />
+              <Switch checked={autoRenew} onCheckedChange={setAutoRenew} disabled={activeCycleIsLifetime || currentPlanNormalized === "free"} />
             </div>
 
             {/* Cancel Future Renewal at Period End */}
@@ -2917,17 +2961,19 @@ export const UserSubscription = () => {
               <div>
                 <p className="font-bold text-rose-500">Cancel Future Renewal</p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Keep your already-paid access until {nextAuditDate}, then transition cleanly to Free.
+                  {activeCycleIsLifetime
+                    ? "Lifetime plans remain active permanently with no future billing."
+                    : `Keep your already-paid access until ${nextAuditDate}, then transition cleanly to Free.`}
                 </p>
               </div>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={handleCancelSub}
-                disabled={currentPlanNormalized === "free" || currentPlanNormalized === "lifetime" || Boolean(lifecycleRec?.cancelAtPeriodEnd)}
+                disabled={currentPlanNormalized === "free" || activeCycleIsLifetime || Boolean(lifecycleRec?.cancelAtPeriodEnd)}
                 className="h-8 px-3 rounded-xl text-xs font-bold bg-rose-500 hover:bg-rose-600 shrink-0"
               >
-                {lifecycleRec?.cancelAtPeriodEnd ? "Scheduled" : "Cancel Plan"}
+                {activeCycleIsLifetime ? "Lifetime" : lifecycleRec?.cancelAtPeriodEnd ? "Scheduled" : "Cancel Plan"}
               </Button>
             </div>
 

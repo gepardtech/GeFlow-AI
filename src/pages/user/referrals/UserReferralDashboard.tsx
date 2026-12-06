@@ -330,13 +330,13 @@ export const UserReferralDashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={handleOpenDrawer}
-              className="cta-btn-outline gap-1.5 whitespace-nowrap shrink-0"
+              className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
             >
               <Bell className="h-3.5 w-3.5" />
               Notifications &amp; Settings
@@ -352,7 +352,7 @@ export const UserReferralDashboard: React.FC = () => {
               size="sm"
               onClick={load}
               disabled={loading}
-              className="cta-btn-outline gap-1.5 whitespace-nowrap shrink-0"
+              className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
@@ -472,76 +472,76 @@ export const UserReferralDashboard: React.FC = () => {
         ) : (
           <>
             {/* 5 Core Partner KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-              <div className="glass-card card-glow-sky animate-enter stagger-1 rounded-2xl p-4 flex flex-col justify-between gap-2">
+            <div className="stories-slider-lg-2col lg:grid-cols-5 gap-2.5 sm:gap-3.5 min-w-0">
+              <div className="glass-card card-glow-sky animate-enter stagger-1 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Total Direct Referrals
                   </span>
                   <Users className="h-4 w-4 text-sky-500 shrink-0" />
                 </div>
-                <span className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-foreground">
                   {stats?.totalDirectAttributions ?? 0}
                 </span>
-                <span className="text-xs text-muted-foreground">Attributed signups</span>
+                <span className="text-[11px] sm:text-xs text-muted-foreground truncate">Attributed signups</span>
               </div>
 
-              <div className="glass-card card-glow-emerald animate-enter stagger-2 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="glass-card card-glow-emerald animate-enter stagger-2 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Qualified Referrals
                   </span>
                   <Award className="h-4 w-4 text-emerald-500 shrink-0" />
                 </div>
-                <span className="text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                   {account?.qualifiedDirectReferrals ?? 0}
                 </span>
-                <span className="text-xs text-muted-foreground">Verified paying accounts</span>
+                <span className="text-[11px] sm:text-xs text-muted-foreground truncate">Verified paying accounts</span>
               </div>
 
-              <div className="glass-card card-glow-amber animate-enter stagger-3 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="glass-card card-glow-amber animate-enter stagger-3 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Pending Commission
                   </span>
                   <Clock className="h-4 w-4 text-amber-500 shrink-0" />
                 </div>
-                <span className="text-2xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
                   {formatCents(wallet?.pendingCents, wallet?.currency)}
                 </span>
-                <span className="text-xs text-muted-foreground font-mono tabular-nums">
+                <span className="text-[11px] sm:text-xs text-muted-foreground font-mono tabular-nums truncate">
                   {stats?.pendingCommissionsCount ?? 0} tx · {data?.holdingPeriodDays ?? 7}d hold
                 </span>
               </div>
 
-              <div className="glass-card card-glow-emerald animate-enter stagger-4 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="glass-card card-glow-emerald animate-enter stagger-4 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Available Commission
                   </span>
                   <Wallet className="h-4 w-4 text-emerald-500 shrink-0" />
                 </div>
-                <span className="text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                   {formatCents(wallet?.availableCents, wallet?.currency)}
                 </span>
-                <span className="text-xs text-muted-foreground font-mono tabular-nums">
+                <span className="text-[11px] sm:text-xs text-muted-foreground font-mono tabular-nums truncate">
                   {wallet?.reservedCents > 0
                     ? `${formatCents(wallet.reservedCents, wallet.currency)} reserved`
                     : "Ready for payout"}
                 </span>
               </div>
 
-              <div className="glass-card card-glow-violet animate-enter stagger-5 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="glass-card card-glow-violet animate-enter stagger-5 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Lifetime Earned
                   </span>
                   <TrendingUp className="h-4 w-4 text-violet-500 shrink-0" />
                 </div>
-                <span className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-foreground">
                   {formatCents(wallet?.totalEarnedCents, wallet?.currency)}
                 </span>
-                <span className="text-xs text-muted-foreground font-mono tabular-nums">
+                <span className="text-[11px] sm:text-xs text-muted-foreground font-mono tabular-nums truncate">
                   {stats?.totalCommissionsCount ?? 0} verified entries
                 </span>
               </div>

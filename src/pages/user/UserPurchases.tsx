@@ -216,30 +216,30 @@ const UserPurchases = () => {
   return (
     <UserPanelGate pageTitle="Purchases" module="purchases">
       {/* Header */}
-      <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl md:text-4xl font-extrabold">Purchases &amp; Stock-In</h1>
-            <span className="text-[10px] font-bold tracking-widest px-2.5 py-1 rounded-full bg-sky-400/15 text-sky-500">{rows.length} RECORDS</span>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 min-w-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight truncate text-foreground">Purchases &amp; Stock-In</h1>
+            <span className="text-[10px] font-bold tracking-widest px-2.5 py-1 rounded-full bg-sky-400/15 text-sky-500 shrink-0">{rows.length} RECORDS</span>
           </div>
-          <p className="text-sm text-muted-foreground mt-1">Orchestrate incoming inventory, supplier invoicing, and batch lifecycles.</p>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1 truncate">Orchestrate incoming inventory, supplier invoicing, and batch lifecycles.</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" onClick={exportAudit} className="cta-btn-outline h-11 rounded-xl font-bold"><Download className="h-4 w-4 mr-2" /> Export Audit</Button>
-          <Button onClick={() => setArchitectOpen(true)} disabled={!active} className="cta-btn h-11 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold border-0"><Plus className="h-4 w-4 mr-2" /> New Purchase Entry</Button>
+        <div className="mobile-cta-row sm:flex-wrap shrink-0">
+          <Button variant="outline" onClick={exportAudit} className="cta-btn-outline h-8 sm:h-11 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0"><Download className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2 shrink-0" /> Export Audit</Button>
+          <Button onClick={() => setArchitectOpen(true)} disabled={!active} className="cta-btn h-8 sm:h-11 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-[11px] sm:text-sm font-bold border-0 whitespace-nowrap shrink-0"><Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2 shrink-0" /> New Purchase Entry</Button>
         </div>
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+      <div className="stories-slider-lg lg:grid-cols-4 gap-3 sm:gap-4 mb-6 min-w-0">
         {kpiCards.map((k, idx) => (
-          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group rounded-2xl p-5`}>
-            <div className="flex items-center justify-between mb-6">
-              <div className={`h-9 w-9 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${k.accent}`}><k.icon className="h-4 w-4" /></div>
-              <span className={`text-[9px] font-bold tracking-widest px-2 py-1 rounded-md ${k.tagCls}`}>{k.tag}</span>
+          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group rounded-2xl p-3.5 sm:p-5 min-w-0 overflow-hidden`}>
+            <div className="flex items-center justify-between mb-3 sm:mb-6 gap-2">
+              <div className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${k.accent}`}><k.icon className="h-4 w-4" /></div>
+              <span className={`text-[9px] font-bold tracking-widest px-2 py-0.5 sm:py-1 rounded-md shrink-0 ${k.tagCls}`}>{k.tag}</span>
             </div>
-            <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{k.label}</p>
-            <p className="text-2xl font-extrabold mt-1">{k.value}</p>
+            <p className="text-[10px] font-bold tracking-widest text-muted-foreground truncate">{k.label}</p>
+            <p className="text-lg sm:text-2xl font-extrabold mt-1 truncate">{k.value}</p>
           </div>
         ))}
       </div>

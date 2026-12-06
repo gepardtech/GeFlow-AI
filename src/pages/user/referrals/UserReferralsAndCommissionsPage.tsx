@@ -437,7 +437,7 @@ export const UserReferralsAndCommissionsPage: React.FC = () => {
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             {canViewHistory && activeTab === "commissions" ? (
               <Button
                 variant="outline"
@@ -464,7 +464,7 @@ export const UserReferralsAndCommissionsPage: React.FC = () => {
                   )
                 }
                 disabled={commissions.length === 0}
-                className="cta-btn-outline gap-1.5 whitespace-nowrap"
+                className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Download className="h-3.5 w-3.5" /> Export CSV
               </Button>
@@ -474,7 +474,7 @@ export const UserReferralsAndCommissionsPage: React.FC = () => {
               size="sm"
               onClick={() => loadAll(false)}
               disabled={initialLoading || tabLoading}
-              className="cta-btn-outline gap-1.5 whitespace-nowrap"
+              className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${initialLoading || tabLoading ? "animate-spin" : ""}`}
@@ -633,7 +633,7 @@ export const UserReferralsAndCommissionsPage: React.FC = () => {
 
             {/* Top Summary KPI Cards (Exact 6 Required Real-Time Backend Metrics) */}
             <div className="space-y-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+              <div className="stories-slider-lg-2col lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3.5 min-w-0">
                 {[
                   {
                     label: "Total Direct Referrals",
@@ -697,22 +697,22 @@ export const UserReferralsAndCommissionsPage: React.FC = () => {
                   return (
                     <div
                       key={kpi.label}
-                      className={`group glass-card card-glow-${kpi.tone} animate-enter stagger-${idx + 1} rounded-2xl p-4 flex flex-col justify-between gap-2`}
+                      className={`group glass-card card-glow-${kpi.tone} animate-enter stagger-${idx + 1} rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground line-clamp-2">
                           {kpi.label}
                         </span>
                         <span
-                          className={`h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${kpi.iconCls}`}
+                          className={`h-7 w-7 sm:h-8 sm:w-8 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${kpi.iconCls}`}
                         >
-                          <Icon className="h-4 w-4" />
+                          <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                         </span>
                       </div>
-                      <p className={`text-xl font-bold font-mono tabular-nums tracking-tight ${kpi.valCls}`}>
+                      <p className={`text-lg sm:text-xl font-bold font-mono tabular-nums tracking-tight ${kpi.valCls}`}>
                         {kpi.value}
                       </p>
-                      <p className="text-[11px] text-muted-foreground truncate">{kpi.sub}</p>
+                      <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">{kpi.sub}</p>
                     </div>
                   );
                 })}

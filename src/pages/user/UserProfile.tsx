@@ -795,14 +795,14 @@ export default function UserProfile() {
         </div>
 
         {/* User Profile Header / Overview Card */}
-        <div className="premium-card card-glow-multi animate-enter relative overflow-hidden rounded-2xl p-6 sm:p-8 group">
+        <div className="premium-card card-glow-multi animate-enter relative overflow-hidden rounded-2xl p-4 sm:p-8 group">
           <div className="absolute top-0 right-0 w-96 h-96 bg-sky-500/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
 
-          <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+          <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+            <div className="flex flex-row items-center gap-3.5 sm:gap-5 min-w-0">
               {/* Avatar with upload trigger */}
               <div className="relative group shrink-0">
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-sky-500/30 bg-muted/60 shadow-md shadow-sky-500/15 flex items-center justify-center text-foreground font-black text-3xl">
+                <div className="w-16 h-16 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-sky-500/30 bg-muted/60 shadow-md shadow-sky-500/15 flex items-center justify-center text-foreground font-black text-xl sm:text-3xl">
                   {profile.avatarUrl ? (
                     <img
                       src={profile.avatarUrl}
@@ -818,10 +818,10 @@ export default function UserProfile() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="cta-btn absolute -bottom-1.5 -right-1.5 p-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white hover:from-sky-600 hover:to-blue-700 border-0"
+                  className="cta-btn absolute -bottom-1.5 -right-1.5 p-1.5 sm:p-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white hover:from-sky-600 hover:to-blue-700 border-0"
                   title="Upload profile photo"
                 >
-                  <Upload className="w-3.5 h-3.5" />
+                  <Upload className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
                 <input
                   type="file"
@@ -833,34 +833,34 @@ export default function UserProfile() {
               </div>
 
               {/* Identity Info */}
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h2 className="text-xl sm:text-2xl font-black text-foreground">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg sm:text-2xl font-black text-foreground truncate">
                     {profile.displayName}
                   </h2>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                     Active
                   </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
                     {planLabel} Plan
                   </span>
                 </div>
 
-                <p className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                  <span>{profile.email}</span>
+                <p className="text-xs sm:text-sm font-semibold text-muted-foreground flex items-center gap-1.5 sm:gap-2 flex-wrap truncate">
+                  <span className="truncate">{profile.email}</span>
                   <span>•</span>
                   <span className="text-sky-600 dark:text-sky-400 font-bold">{userRoleLabel}</span>
                 </p>
 
-                <div className="flex items-center gap-4 text-xs text-muted-foreground pt-1 flex-wrap">
-                  <span className="flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5 text-muted-foreground/70" />
-                    {activeBusiness?.business_name || activeBusiness?.name || "No Business Connected"}
+                <div className="flex items-center gap-2.5 sm:gap-4 text-[11px] sm:text-xs text-muted-foreground pt-0.5 flex-wrap">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Building2 className="w-3.5 h-3.5 text-muted-foreground/70 shrink-0" />
+                    <span className="truncate">{activeBusiness?.business_name || activeBusiness?.name || "No Business Connected"}</span>
                   </span>
                   <span className="hidden sm:inline">•</span>
-                  <span className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-muted-foreground/70" />
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
+                    <Calendar className="w-3.5 h-3.5 text-muted-foreground/70 shrink-0" />
                     Member since {profile.joinedDate}
                   </span>
                 </div>
@@ -868,12 +868,12 @@ export default function UserProfile() {
             </div>
 
             {/* Quick Actions */}
-            <div className="flex flex-wrap items-center gap-2 self-start md:self-center shrink-0">
+            <div className="mobile-cta-row sm:flex-wrap self-start md:self-center shrink-0">
               <Button
                 variant="outline"
                 size="sm"
                 asChild
-                className="cta-btn-outline gap-1.5 rounded-xl text-xs font-semibold h-9"
+                className="cta-btn-outline gap-1.5 rounded-xl text-[11px] sm:text-xs font-semibold h-8 sm:h-9 px-2.5 sm:px-3 whitespace-nowrap shrink-0"
               >
                 <Link to="/dashboard/subscription">
                   <CreditCard className="w-3.5 h-3.5 text-sky-500" />
@@ -886,7 +886,7 @@ export default function UserProfile() {
                     variant="ghost"
                     size="sm"
                     onClick={() => setIsEditing(false)}
-                    className="gap-1.5 rounded-xl text-xs font-semibold h-9 text-muted-foreground hover:text-foreground"
+                    className="gap-1.5 rounded-xl text-[11px] sm:text-xs font-semibold h-8 sm:h-9 px-2.5 sm:px-3 text-muted-foreground hover:text-foreground whitespace-nowrap shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                     Cancel
@@ -895,7 +895,7 @@ export default function UserProfile() {
                     size="sm"
                     onClick={handleSavePersonalInfo}
                     disabled={saving}
-                    className="cta-btn gap-1.5 rounded-xl text-xs font-bold h-9 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0"
+                    className="cta-btn gap-1.5 rounded-xl text-[11px] sm:text-xs font-bold h-8 sm:h-9 px-2.5 sm:px-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 whitespace-nowrap shrink-0"
                   >
                     {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     Save Changes
@@ -905,7 +905,7 @@ export default function UserProfile() {
                 <Button
                   size="sm"
                   onClick={() => setIsEditing(true)}
-                  className="cta-btn gap-1.5 rounded-xl text-xs font-bold h-9 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+                  className="cta-btn gap-1.5 rounded-xl text-[11px] sm:text-xs font-bold h-8 sm:h-9 px-2.5 sm:px-3 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 whitespace-nowrap shrink-0"
                 >
                   <User className="w-3.5 h-3.5" />
                   Edit Profile
@@ -916,83 +916,83 @@ export default function UserProfile() {
         </div>
 
         {/* 9. Realtime Usage Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="glass-card card-glow-sky animate-enter stagger-1 p-4 rounded-2xl space-y-1 group">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Package className="w-3.5 h-3.5 text-sky-500 group-hover:scale-110 transition-transform" /> Products
+        <div className="stories-slider-2col md:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-3 sm:p-4 rounded-2xl space-y-1 group min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 truncate">
+              <Package className="w-3.5 h-3.5 text-sky-500 group-hover:scale-110 transition-transform shrink-0" /> Products
             </span>
-            <p className="text-2xl font-black text-foreground">
+            <p className="text-xl sm:text-2xl font-black text-foreground">
               {usageStats.productsCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">Catalog items in store</p>
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">Catalog items in store</p>
           </div>
 
-          <div className="glass-card card-glow-indigo animate-enter stagger-2 p-4 rounded-2xl space-y-1 group">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-indigo-500 group-hover:scale-110 transition-transform" /> Businesses
+          <div className="glass-card card-glow-indigo animate-enter stagger-2 p-3 sm:p-4 rounded-2xl space-y-1 group min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 truncate">
+              <Building2 className="w-3.5 h-3.5 text-indigo-500 group-hover:scale-110 transition-transform shrink-0" /> Businesses
             </span>
-            <p className="text-2xl font-black text-foreground">
+            <p className="text-xl sm:text-2xl font-black text-foreground">
               {usageStats.businessesCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">Managed organizations</p>
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">Managed organizations</p>
           </div>
 
-          <div className="glass-card card-glow-violet animate-enter stagger-3 p-4 rounded-2xl space-y-1 group">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-violet-500 group-hover:scale-110 transition-transform" /> Team Members
+          <div className="glass-card card-glow-violet animate-enter stagger-3 p-3 sm:p-4 rounded-2xl space-y-1 group min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 truncate">
+              <Users className="w-3.5 h-3.5 text-violet-500 group-hover:scale-110 transition-transform shrink-0" /> Team Members
             </span>
-            <p className="text-2xl font-black text-foreground">
+            <p className="text-xl sm:text-2xl font-black text-foreground">
               {usageStats.teamMembersCount}
             </p>
-            <p className="text-[11px] text-muted-foreground">Staff & operators</p>
+            <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">Staff & operators</p>
           </div>
 
-          <div className="glass-card card-glow-emerald animate-enter stagger-4 p-4 rounded-2xl space-y-1 group">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <HardDrive className="w-3.5 h-3.5 text-emerald-500 group-hover:scale-110 transition-transform" /> Storage
+          <div className="glass-card card-glow-emerald animate-enter stagger-4 p-3 sm:p-4 rounded-2xl space-y-1 group min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 truncate">
+              <HardDrive className="w-3.5 h-3.5 text-emerald-500 group-hover:scale-110 transition-transform shrink-0" /> Storage
             </span>
-            <p className="text-2xl font-black text-foreground">
+            <p className="text-xl sm:text-2xl font-black text-foreground">
               {usageStats.storageUsage}
             </p>
-            <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">Cloud Synchronized</p>
+            <p className="text-[10px] sm:text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate">Cloud Synchronized</p>
           </div>
         </div>
 
         {/* Profile Content Tabs */}
         <Tabs defaultValue="personal" className="w-full">
-          <div className="overflow-x-auto pb-2 scrollbar-none mb-6">
-            <TabsList className="bg-muted/70 p-1.5 rounded-2xl w-full sm:w-auto min-h-12 h-auto flex flex-nowrap sm:flex-wrap items-center gap-1.5 border border-border/70 shadow-xs">
-              <TabsTrigger value="personal" className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+          <div className="overflow-x-auto no-scrollbar pb-1 mb-5 sm:mb-6">
+            <TabsList className="bg-muted/85 p-1 sm:p-1.5 rounded-2xl w-max min-w-full sm:w-auto min-h-10 sm:min-h-12 h-auto inline-flex flex-nowrap sm:flex-wrap items-center gap-1 sm:gap-1.5 border border-border shadow-xs">
+              <TabsTrigger value="personal" className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60">
                 <User className="w-3.5 h-3.5" />
                 Personal Info
               </TabsTrigger>
-              <TabsTrigger value="business" className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+              <TabsTrigger value="business" className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60">
                 <Store className="w-3.5 h-3.5" />
                 Business Info
               </TabsTrigger>
-              <TabsTrigger value="security" className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+              <TabsTrigger value="security" className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60">
                 <Shield className="w-3.5 h-3.5" />
                 Security &amp; Sessions
               </TabsTrigger>
-              <TabsTrigger value="notifications" className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+              <TabsTrigger value="notifications" className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60">
                 <Bell className="w-3.5 h-3.5" />
                 Notifications
               </TabsTrigger>
-              <TabsTrigger value="subscription" className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+              <TabsTrigger value="subscription" className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60">
                 <CreditCard className="w-3.5 h-3.5" />
                 Subscription
               </TabsTrigger>
-              <TabsTrigger value="preferences" className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+              <TabsTrigger value="preferences" className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60">
                 <Globe className="w-3.5 h-3.5" />
                 Preferences
               </TabsTrigger>
-              <TabsTrigger value="activity" className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+              <TabsTrigger value="activity" className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60">
                 <Clock className="w-3.5 h-3.5" />
                 Activity
               </TabsTrigger>
               <TabsTrigger
                 value="danger"
-                className="rounded-xl text-xs sm:text-sm font-semibold gap-2 py-2 px-3.5 h-9 sm:h-10 transition-all whitespace-nowrap shrink-0 text-rose-500 hover:text-rose-600 data-[state=active]:text-rose-600 data-[state=active]:bg-background data-[state=active]:shadow-xs"
+                className="rounded-xl text-[11px] sm:text-sm font-semibold gap-1.5 sm:gap-2 py-1.5 sm:py-2 px-2.5 sm:px-3.5 h-8 sm:h-10 transition-all whitespace-nowrap shrink-0 text-rose-500 hover:text-rose-600 data-[state=active]:text-rose-600 data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:border data-[state=active]:border-border/60"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
                 Danger Zone

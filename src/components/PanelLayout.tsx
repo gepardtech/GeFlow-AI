@@ -17,6 +17,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import AnnouncementBar from "@/components/AnnouncementBar";
 import AIAssistant from "@/components/ai/AIAssistant";
+import { AiAssistantAvatarBadge } from "@/components/ai/AiAssistantAvatarBadge";
+import { useAiAssistantMobileSettings } from "@/hooks/useAiAssistantMobileSettings";
 import { usePlatformSettings } from "@/components/PlatformSettingsProvider";
 import { TopBusinessEmployeeDropdown } from "@/components/TopBusinessEmployeeDropdown";
 import { getPendingInvitationsForUser, acceptInvitation, declineInvitation } from "@/lib/teamInviteService";
@@ -376,6 +378,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
   const isPathAdmin = Boolean(isAdmin) || location.pathname.startsWith("/admin");
   const mobileScope = isPathAdmin ? "admin" : "user";
   const { config: mobileNavConfig } = useMobileNavConfig(mobileScope);
+  const { settings: aiMobileSettings } = useAiAssistantMobileSettings();
   const dashboardLink = isPathAdmin ? "/admin" : "/dashboard";
   const isLocked = (to: string) => lockedPaths.some((p) => to === p || to.startsWith(p + "/"));
   const [collapsed, setCollapsed] = useState(false);
@@ -934,26 +937,67 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
     </Link>
   );
 
-  const IdentityFooter = () => (
+  const IdentityFooter = ({ onNavigate }: { onNavigate?: () => void }) => (
     <div className="p-3 border-t border-border flex-shrink-0 bg-background">
       <Link
         to={profilePath}
+        onClick={onNavigate}
         className="block glass-card card-glow-sky rounded-xl p-3 mb-2 cursor-pointer group"
         title="View Profile"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between mb-2">
           <p className="text-[10px] font-bold tracking-widest text-muted-foreground group-hover:text-sky-500 transition-colors">
-            IDENTITY
+            PROFILE &amp; IDENTITY
           </p>
           <span className="text-[10px] text-muted-foreground group-hover:text-foreground flex items-center font-medium">
             Profile <ChevronRight className="w-3 h-3 ml-0.5 transition-transform group-hover:translate-x-0.5" />
           </span>
         </div>
-        <p className="font-bold text-sm mt-1 text-foreground truncate">{identityName}</p>
-        <span className={`inline-block text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full mt-1.5 ${identityBadgeClass}`}>
-          {identityRole}
-        </span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            data-testid="drawer-profile-avatar"
+            className="h-10 w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-sm shrink-0 shadow-xs ring-2 ring-background"
+          >
+            {initial}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-sm text-foreground truncate leading-tight">{identityName}</p>
+            <span className={`inline-block text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full mt-1 ${identityBadgeClass}`}>
+              {identityRole}
+            </span>
+          </div>
+        </div>
       </Link>
+      <div className="md:hidden grid grid-cols-2 gap-1.5 mb-2">
+        <button
+          type="button"
+          onClick={() => {
+            const next = isDark ? "light" : "dark";
+            setTheme(next);
+            localStorage.setItem("theme", next);
+            localStorage.setItem("geflow_theme", next);
+            if (typeof document !== "undefined") {
+              document.documentElement.classList.toggle("dark", next === "dark");
+              document.documentElement.classList.toggle("light", next === "light");
+            }
+            window.dispatchEvent(new CustomEvent("geflow:theme-changed", { detail: { theme: next } }));
+          }}
+          className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-border/70 bg-muted/30 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+        >
+          {isDark ? <Sun className="h-3.5 w-3.5 text-amber-400 shrink-0" /> : <Moon className="h-3.5 w-3.5 shrink-0" />}
+          <span>{isDark ? "Light" : "Dark"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            handleRefresh();
+          }}
+          className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-border/70 bg-muted/30 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
+          <span>Refresh</span>
+        </button>
+      </div>
       <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-all cursor-pointer">
         <LogOut className="h-4 w-4" /> Logout
       </button>
@@ -1015,9 +1059,8 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
         isLocked={isLocked}
         brandLogo={<BrandLogo />}
         workspaceSwitcher={<WorkspaceSwitcher />}
-        identityFooter={<IdentityFooter />}
+        identityFooter={<IdentityFooter onNavigate={() => setMobileOpen(false)} />}
         onPrefetch={prefetchRoute}
-        onOpenAi={!isPathAdmin ? () => setAiOpen(true) : undefined}
       />
 
       {/* Main */}
@@ -1139,12 +1182,11 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
             {!isPathAdmin && (
               <button
                 onClick={() => setAiOpen(true)}
-                className="cta-btn h-9 w-9 md:h-10 md:w-auto md:pl-2.5 md:pr-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white flex items-center justify-center gap-1.5 text-xs font-extrabold shadow-md shadow-violet-500/25 hover:shadow-lg hover:shadow-sky-500/30 shrink-0 cursor-pointer"
-                aria-label="Open Maryam AI"
-                title="Maryam AI Copilot"
+                className="cta-btn hidden md:flex h-10 pl-2.5 pr-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white items-center justify-center gap-1.5 text-xs font-extrabold shadow-md shadow-violet-500/25 hover:shadow-lg hover:shadow-sky-500/30 shrink-0 cursor-pointer"
+                title={aiMobileSettings.display_name || "Maryam AI Copilot"}
               >
                 <Sparkles className="h-4 w-4 shrink-0" />
-                <span className="hidden md:inline">Maryam AI</span>
+                <span>Maryam AI</span>
               </button>
             )}
             <button
@@ -1390,54 +1432,40 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
               <LogIn className="h-4 w-4 rotate-180" />
             </button>
 
-            {/* User Avatar Dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button className="h-9 w-9 sm:h-10 sm:w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-xs sm:text-sm ml-0.5 transition-opacity hover:opacity-90 shrink-0">
-                  {initial}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel>
-                  <p className="font-bold">{identityName}</p>
-                  <p className="text-[10px] font-bold tracking-widest text-muted-foreground mt-0.5">{identityRole}</p>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => navigate(profilePath)}>
-                  <User className="h-4 w-4 mr-2" /> Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate(settingsPath)}>
-                  <Settings className="h-4 w-4 mr-2" /> Settings
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate(supportPath)}>
-                  <LifeBuoy className="h-4 w-4 mr-2" /> Support
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    const next = isDark ? "light" : "dark";
-                    setTheme(next);
-                    localStorage.setItem("theme", next);
-                    localStorage.setItem("geflow_theme", next);
-                    if (typeof document !== "undefined") {
-                      document.documentElement.classList.toggle("dark", next === "dark");
-                      document.documentElement.classList.toggle("light", next === "light");
-                    }
-                    window.dispatchEvent(new CustomEvent("geflow:theme-changed", { detail: { theme: next } }));
-                  }}
-                  className="md:hidden"
-                >
-                  {isDark ? <Sun className="h-4 w-4 mr-2 text-amber-400" /> : <Moon className="h-4 w-4 mr-2" />}
-                  {isDark ? "Light Theme" : "Dark Theme"}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleRefresh} className="md:hidden">
-                  <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? "animate-spin" : ""}`} /> Refresh Workspace
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                  <LogOut className="h-4 w-4 mr-2" /> Logout
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {/* User Avatar Dropdown (Desktop >= md only; mobile Profile Avatar lives at bottom of 3-dots menu drawer) */}
+            <div className="hidden md:flex items-center">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    aria-label="Account profile menu"
+                    data-testid="desktop-header-profile-avatar"
+                    className="h-10 w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-sm ml-0.5 transition-opacity hover:opacity-90 shrink-0"
+                  >
+                    {initial}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel>
+                    <p className="font-bold">{identityName}</p>
+                    <p className="text-[10px] font-bold tracking-widest text-muted-foreground mt-0.5">{identityRole}</p>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate(profilePath)}>
+                    <User className="h-4 w-4 mr-2" /> Profile
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate(settingsPath)}>
+                    <Settings className="h-4 w-4 mr-2" /> Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate(supportPath)}>
+                    <LifeBuoy className="h-4 w-4 mr-2" /> Support
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
+                    <LogOut className="h-4 w-4 mr-2" /> Logout
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
 
             {/* Mobile main menu trigger (< md only) */}
             <button
@@ -1513,6 +1541,27 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           onOpenChange={setScannerOpen}
           staffRole={staffRole}
         />
+      )}
+      {!isPathAdmin && aiMobileSettings.enabled_on_mobile !== false && (
+        <button
+          type="button"
+          onClick={() => setAiOpen(true)}
+          aria-label="Open Maryam AI"
+          title={aiMobileSettings.display_name || "Maryam AI"}
+          className={`md:hidden fixed right-3.5 z-40 h-11 w-11 rounded-full flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+            mobileNavConfig.enabled && mobileNavConfig.navigation_position === "bottom"
+              ? "bottom-[calc(4.85rem+env(safe-area-inset-bottom))]"
+              : "bottom-[calc(1rem+env(safe-area-inset-bottom))]"
+          }`}
+        >
+          <AiAssistantAvatarBadge
+            avatarUrl={aiMobileSettings.avatar_url}
+            displayName={aiMobileSettings.display_name || "Maryam AI"}
+            sizeClassName="h-11 w-11"
+            iconClassName="h-5 w-5"
+            className="ring-2 ring-background shadow-xl"
+          />
+        </button>
       )}
       {!isPathAdmin && <AIAssistant open={aiOpen} onOpenChange={setAiOpen} />}
     </div>

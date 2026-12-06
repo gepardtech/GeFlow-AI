@@ -145,6 +145,17 @@ describe("GeFlow AI Mobile Navigation UI & Isolation Tests", () => {
     const userMenuDrawer = screen.getByLabelText("User navigation menu");
     expect(userMenuDrawer.className).toContain("right-0");
     expect(userMenuDrawer.className).not.toContain("left-0");
+
+    // AI Assistant option is removed from the mobile drawer menu
+    const drawerNav = userMenuDrawer.querySelector("nav");
+    expect(drawerNav).not.toHaveTextContent(/AI Assistant/i);
+    // Profile link and Profile Avatar are excluded from mobile header/middle drawer nav and positioned at drawer bottom footer
+    expect(drawerNav).not.toHaveTextContent(/\bProfile\b/);
+    const drawerProfileLink = userMenuDrawer.querySelector('a[href="/dashboard/profile"]');
+    expect(drawerProfileLink).toBeInTheDocument();
+    expect(drawerProfileLink?.querySelector('[data-testid="drawer-profile-avatar"]')).toBeInTheDocument();
+    const headerAvatar = screen.getByTestId("desktop-header-profile-avatar");
+    expect(headerAvatar.parentElement?.className).toContain("hidden md:flex");
   });
 
   it("renders EITHER Top OR Bottom mobile nav bar — never both simultaneously", () => {

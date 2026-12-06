@@ -599,12 +599,12 @@ export const UserAnalytics = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             {/* Date Range Selector */}
             <Select value={dateRange} onValueChange={setDateRange}>
-              <SelectTrigger className="w-40 h-10 rounded-xl bg-card border-border text-xs font-semibold shadow-xs">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+              <SelectTrigger className="w-32 sm:w-40 h-8 sm:h-10 rounded-xl bg-card border-border text-[11px] sm:text-xs font-semibold shadow-xs shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 truncate">
+                  <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                   <SelectValue />
                 </div>
               </SelectTrigger>
@@ -623,9 +623,9 @@ export const UserAnalytics = () => {
             {/* Export Intelligence CTA */}
             <Button
               onClick={handleExportIntelligence}
-              className="cta-btn-outline h-10 px-4 rounded-xl text-xs font-bold bg-card text-foreground border border-border shadow-xs"
+              className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold bg-card text-foreground border border-border shadow-xs whitespace-nowrap shrink-0"
             >
-              <Download className="w-4 h-4 mr-2" /> Export Store Report
+              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2 shrink-0" /> Export Store Report
             </Button>
           </div>
         </div>
@@ -633,82 +633,82 @@ export const UserAnalytics = () => {
         {/* ========================================================================= */}
         {/* TOP 4 KPI CARDS STRIP                                                     */}
         {/* ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <div className="stories-slider-lg lg:grid-cols-4 gap-3 sm:gap-5 min-w-0">
           {/* Card 1: TOTAL REVENUE */}
-          <div className="p-5 glass-card card-glow-sky animate-enter stagger-1 group space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center font-bold text-sm transition-transform duration-300 group-hover:scale-110">
+          <div className="p-3.5 sm:p-5 glass-card card-glow-sky animate-enter stagger-1 group space-y-2.5 sm:space-y-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center font-bold text-sm shrink-0 transition-transform duration-300 group-hover:scale-110">
                 <DollarSign className="w-4 h-4" />
               </div>
-              <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 truncate">
                 {dateRange}
               </span>
             </div>
             <div>
-              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase truncate">
                 TOTAL REVENUE
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 truncate">
                 {fmt(kpis.totalRevenue)}
               </p>
             </div>
           </div>
 
           {/* Card 2: NET PROFIT */}
-          <div className="p-5 glass-card card-glow-emerald animate-enter stagger-2 group space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+          <div className="p-3.5 sm:p-5 glass-card card-glow-emerald animate-enter stagger-2 group space-y-2.5 sm:space-y-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                 <TrendingUp className="w-4 h-4" />
               </div>
-              <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 truncate">
                 Net Profit
               </span>
             </div>
             <div>
-              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase truncate">
                 NET PROFIT
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 truncate">
                 {fmt(kpis.totalProfit)}
               </p>
             </div>
           </div>
 
           {/* Card 3: AVG MARGIN */}
-          <div className="p-5 glass-card card-glow-violet animate-enter stagger-3 group space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+          <div className="p-3.5 sm:p-5 glass-card card-glow-violet animate-enter stagger-3 group space-y-2.5 sm:space-y-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-500/15 text-purple-500 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                 <Target className="w-4 h-4" />
               </div>
-              <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 truncate">
                 Store Margin
               </span>
             </div>
             <div>
-              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase truncate">
                 AVG MARGIN
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 truncate">
                 {kpis.avgMargin.toFixed(1)}%
               </p>
             </div>
           </div>
 
           {/* Card 4: ORDER VOL */}
-          <div className="p-5 glass-card card-glow-amber animate-enter stagger-4 group space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+          <div className="p-3.5 sm:p-5 glass-card card-glow-amber animate-enter stagger-4 group space-y-2.5 sm:space-y-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110">
                 <ShoppingCart className="w-4 h-4" />
               </div>
-              <span className="flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <span className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 truncate">
                 Orders
               </span>
             </div>
             <div>
-              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase truncate">
                 ORDER VOLUME
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5">
+              <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 truncate">
                 {kpis.totalOrders.toLocaleString()}
               </p>
             </div>

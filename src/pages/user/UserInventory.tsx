@@ -907,64 +907,60 @@ const UserInventory = () => {
           </p>
         </div>
 
-        {/* Responsive Toolbar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
-          {/* Secondary tools (2x2 on mobile, flex row on tablet & desktop) */}
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-            <Button
-              variant="outline"
-              onClick={() => setStockLedgerOpen(true)}
-              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold border-sky-500/30 text-sky-600 dark:text-sky-400 bg-sky-500/5 justify-center"
-            >
-              <History className="h-4 w-4 mr-1.5 shrink-0" />
-              <span className="truncate">Stock Ledger</span>
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setExportOpen(true)}
-              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center"
-            >
-              <Download className="h-4 w-4 mr-1.5 shrink-0" />
-              <span className="truncate">Export</span>
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (exceeded) {
-                  toast({
-                    title: "Product limit reached",
-                    description: `Your ${plan.label} plan allows ${productLimit} products. Upgrade to import more products.`,
-                    variant: "destructive",
-                  });
-                  return;
-                }
-                setImportOpen(true);
-              }}
-              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center"
-            >
-              <Upload className="h-4 w-4 mr-1.5 shrink-0" />
-              <span className="truncate">Bulk Import</span>
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setCategoryWizardOpen(true)}
-              className="cta-btn-outline h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold justify-center border-sky-500/30 text-sky-600 dark:text-sky-400"
-            >
-              <Sparkles className="h-4 w-4 mr-1.5 shrink-0 text-sky-500" />
-              <span className="truncate">Category AI</span>
-            </Button>
-          </div>
+        {/* Responsive Single-Line Toolbar */}
+        <div className="mobile-cta-row sm:flex-wrap lg:w-auto shrink-0">
+          <Button
+            variant="outline"
+            onClick={() => setStockLedgerOpen(true)}
+            className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-sm font-semibold border-sky-500/30 text-sky-600 dark:text-sky-400 bg-sky-500/5 justify-center whitespace-nowrap shrink-0"
+          >
+            <History className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0" />
+            <span>Stock Ledger</span>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setExportOpen(true)}
+            className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-sm font-semibold justify-center whitespace-nowrap shrink-0"
+          >
+            <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0" />
+            <span>Export</span>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (exceeded) {
+                toast({
+                  title: "Product limit reached",
+                  description: `Your ${plan.label} plan allows ${productLimit} products. Upgrade to import more products.`,
+                  variant: "destructive",
+                });
+                return;
+              }
+              setImportOpen(true);
+            }}
+            className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-sm font-semibold justify-center whitespace-nowrap shrink-0"
+          >
+            <Upload className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0" />
+            <span>Bulk Import</span>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setCategoryWizardOpen(true)}
+            className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-sm font-semibold justify-center border-sky-500/30 text-sky-600 dark:text-sky-400 whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0 text-sky-500" />
+            <span>Category AI</span>
+          </Button>
 
-          {/* New Product CTA: Full-width on mobile, auto on tablet & desktop */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 disabled={exceeded}
-                className="cta-btn h-9 sm:h-10 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-xs sm:text-sm font-bold disabled:opacity-60 justify-center shadow-sm w-full sm:w-auto shrink-0"
+                className="cta-btn h-8 sm:h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-[11px] sm:text-sm font-bold disabled:opacity-60 justify-center shadow-sm whitespace-nowrap shrink-0"
               >
-                {exceeded ? <Lock className="h-4 w-4 mr-1.5 shrink-0" /> : <Plus className="h-4 w-4 mr-1.5 shrink-0" />}
-                <span className="truncate">New Product</span>
-                <ChevronDown className="h-4 w-4 ml-1.5 shrink-0 opacity-80" />
+                {exceeded ? <Lock className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0" /> : <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-1.5 shrink-0" />}
+                <span>New Product</span>
+                <ChevronDown className="h-3.5 w-3.5 sm:h-4 sm:w-4 ml-1 sm:ml-1.5 shrink-0 opacity-80" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 z-50 shadow-lg border border-border/80">
@@ -1068,13 +1064,13 @@ const UserInventory = () => {
       )}
 
       {/* KPI cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 min-w-0">
+      <div className="stories-slider-lg lg:grid-cols-4 gap-3 sm:gap-4 mb-6 min-w-0">
         {kpis.map((k, idx) => (
-          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group p-4 sm:p-5 min-w-0 overflow-hidden`}>
-            <div className={`h-8 w-8 sm:h-10 sm:w-10 rounded-xl ${k.color} flex items-center justify-center mb-3 shrink-0 transition-transform duration-300 group-hover:scale-110`}>
+          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group p-3.5 sm:p-5 min-w-0 overflow-hidden`}>
+            <div className={`h-8 w-8 sm:h-10 sm:w-10 rounded-xl ${k.color} flex items-center justify-center mb-2.5 sm:mb-3 shrink-0 transition-transform duration-300 group-hover:scale-110`}>
               <k.icon className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <p className="text-xl sm:text-2xl font-bold tracking-tight truncate text-foreground" title={String(k.value)}>{k.value}</p>
+            <p className="text-lg sm:text-2xl font-bold tracking-tight truncate text-foreground" title={String(k.value)}>{k.value}</p>
             <p className="text-[10px] sm:text-xs text-muted-foreground tracking-wider uppercase mt-0.5 truncate">{k.label}</p>
           </div>
         ))}

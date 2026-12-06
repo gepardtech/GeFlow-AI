@@ -11656,6 +11656,34 @@
   "renewalAttempts": [],
   "schedulerRuns": [
     {
+      "id": "sched_1796577620867_85f837",
+      "triggerSource": "interval",
+      "startedAt": "2026-12-06T17:20:20.867Z",
+      "finishedAt": "2026-12-06T17:20:21.650Z",
+      "status": "completed",
+      "evaluatedCount": 11,
+      "remindersSent": 0,
+      "autoRenewedCount": 0,
+      "failedRenewalsCount": 0,
+      "expiredDowngradedCount": 0,
+      "recoveredCount": 0,
+      "errorMessage": null
+    },
+    {
+      "id": "sched_1796577320855_ed8885",
+      "triggerSource": "startup_catchup",
+      "startedAt": "2026-12-06T17:15:20.855Z",
+      "finishedAt": "2026-12-06T17:15:26.894Z",
+      "status": "completed",
+      "evaluatedCount": 11,
+      "remindersSent": 0,
+      "autoRenewedCount": 0,
+      "failedRenewalsCount": 0,
+      "expiredDowngradedCount": 0,
+      "recoveredCount": 0,
+      "errorMessage": null
+    },
+    {
       "id": "sched_1796500959147_3aca1b",
       "triggerSource": "interval",
       "startedAt": "2026-12-05T20:02:39.147Z",

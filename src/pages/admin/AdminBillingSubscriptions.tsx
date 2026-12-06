@@ -127,7 +127,12 @@ const AdminBillingSubscriptions = () => {
         body: JSON.stringify({
           action,
           plan: selectedRow.tier === "standard" ? "standard" : "premium",
-          cycle: selectedRow.cycle === "yearly" ? "yearly" : "monthly",
+          cycle:
+            selectedRow.cycle === "lifetime"
+              ? "lifetime"
+              : selectedRow.cycle === "yearly"
+              ? "yearly"
+              : "monthly",
           reason: reviewReason.trim(),
         }),
       });
@@ -290,17 +295,101 @@ const AdminBillingSubscriptions = () => {
       </div>
 
       <div className="premium-card card-glow-indigo rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        {/* Mobile & Small Screen Non-Scrollable Subscription Cards (< lg) */}
+        <div className="lg:hidden divide-y divide-border" data-testid="admin-subs-mobile-list">
+          {loading ? (
+            <div className="p-8 text-center text-muted-foreground text-xs">Loading subscriptions...</div>
+          ) : filtered.length === 0 ? (
+            <div className="p-10 text-center text-muted-foreground text-sm">No subscriptions yet.</div>
+          ) : (
+            filtered.map((r) => {
+              const isLifetimeRow =
+                String(r.cycle || "").toLowerCase() === "lifetime" ||
+                String(r.tier || "").toLowerCase().includes("lifetime");
+              const daysLeft =
+                !isLifetimeRow && r.next_billing_date && String(r.tier || "").toLowerCase() !== "free"
+                  ? Math.ceil((new Date(r.next_billing_date).getTime() - Date.now()) / 86400000)
+                  : null;
+
+              return (
+                <div key={r.id} className="p-3.5 sm:p-4 space-y-2.5 hover:bg-muted/20 transition-colors min-w-0">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-sm text-foreground truncate">
+                        {r.business?.business_name ?? r.owner?.full_name ?? "—"}
+                      </p>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground truncate mt-0.5">
+                        {r.owner?.full_name ?? "—"} {r.owner?.email ? `• ${r.owner.email}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${tierClass(r.tier)}`}>
+                        {r.tier}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRow(r)}
+                        aria-label={`View lifecycle details for ${r.owner?.full_name ?? r.id}`}
+                        className="h-8 w-8 rounded-lg hover:bg-muted inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border/50 text-left">
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Cycle / Status</p>
+                      <p className="text-xs font-semibold capitalize truncate mt-0.5">{r.cycle}</p>
+                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold ${r.status === "active" || r.status === "lifetime" ? "text-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "text-rose-500" : "text-amber-500"}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${r.status === "active" || r.status === "lifetime" ? "bg-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "bg-rose-500" : "bg-amber-500"}`} />
+                        {r.status[0].toUpperCase() + r.status.slice(1)}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Next Billing</p>
+                      {isLifetimeRow ? (
+                        <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-0.5 leading-snug">
+                          Lifetime — Never Expires
+                        </p>
+                      ) : r.next_billing_date ? (
+                        <div className="mt-0.5">
+                          <p className="text-xs font-semibold text-foreground truncate">
+                            {new Date(r.next_billing_date).toLocaleDateString()}
+                          </p>
+                          {daysLeft !== null && (
+                            <p className={`text-[10px] font-bold ${daysLeft <= 0 ? "text-rose-500" : "text-sky-500"}`}>
+                              {daysLeft <= 0 ? "Due" : `${daysLeft}d left`}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground mt-0.5">N/A</p>
+                      )}
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Amount</p>
+                      <p className="text-xs sm:text-sm font-bold text-foreground mt-0.5">${Number(r.amount).toFixed(2)}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Full-Width Table (>= lg) — Fits cleanly without horizontal scrolling */}
+        <div className="hidden lg:block w-full">
+          <table className="w-full table-fixed text-sm">
             <thead>
               <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
-                <th className="text-left px-6 py-4">BUSINESS</th>
-                <th className="text-center px-4 py-4">TIER</th>
-                <th className="text-left px-4 py-4">CYCLE</th>
-                <th className="text-left px-4 py-4">STATUS</th>
-                <th className="text-left px-4 py-4">NEXT BILLING</th>
-                <th className="text-right px-4 py-4">AMOUNT</th>
-                <th className="text-right px-6 py-4">&nbsp;</th>
+                <th className="text-left px-4 xl:px-6 py-4 w-[24%]">BUSINESS</th>
+                <th className="text-center px-3 xl:px-4 py-4 w-[11%]">TIER</th>
+                <th className="text-left px-3 xl:px-4 py-4 w-[11%]">CYCLE</th>
+                <th className="text-left px-3 xl:px-4 py-4 w-[13%]">STATUS</th>
+                <th className="text-left px-3 xl:px-4 py-4 w-[21%]">NEXT BILLING</th>
+                <th className="text-right px-3 xl:px-4 py-4 w-[12%]">AMOUNT</th>
+                <th className="text-right px-4 xl:px-6 py-4 w-[8%]">&nbsp;</th>
               </tr>
             </thead>
             <tbody>
@@ -308,25 +397,47 @@ const AdminBillingSubscriptions = () => {
                 <TableRowSkeletons rows={5} columns={7} />
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={7} className="p-12 text-center text-muted-foreground">No subscriptions yet.</td></tr>
-              ) : filtered.map((r) => (
+              ) : filtered.map((r) => {
+                const isLifetimeRow =
+                  String(r.cycle || "").toLowerCase() === "lifetime" ||
+                  String(r.tier || "").toLowerCase().includes("lifetime");
+                const daysLeft =
+                  !isLifetimeRow && r.next_billing_date && String(r.tier || "").toLowerCase() !== "free"
+                    ? Math.ceil((new Date(r.next_billing_date).getTime() - Date.now()) / 86400000)
+                    : null;
+
+                return (
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/30">
-                  <td className="px-6 py-4">
-                    <p className="font-bold">{r.business?.business_name ?? r.owner?.full_name ?? "—"}</p>
-                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground mt-0.5">{r.owner?.full_name ?? "—"}</p>
+                  <td className="px-4 xl:px-6 py-4 min-w-0">
+                    <p className="font-bold truncate">{r.business?.business_name ?? r.owner?.full_name ?? "—"}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground mt-0.5 truncate">{r.owner?.full_name ?? "—"}</p>
                   </td>
-                  <td className="px-4 py-4 text-center">
+                  <td className="px-3 xl:px-4 py-4 text-center">
                     <span className={`inline-block px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider uppercase ${tierClass(r.tier)}`}>{r.tier}</span>
                   </td>
-                  <td className="px-4 py-4 capitalize">{r.cycle}</td>
-                  <td className="px-4 py-4">
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${r.status === "active" ? "text-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "text-rose-500" : "text-amber-500"}`}>
-                      <span className={`h-1.5 w-1.5 rounded-full ${r.status === "active" ? "bg-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "bg-rose-500" : "bg-amber-500"}`} />
+                  <td className="px-3 xl:px-4 py-4 capitalize">{r.cycle}</td>
+                  <td className="px-3 xl:px-4 py-4">
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${r.status === "active" || r.status === "lifetime" ? "text-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "text-rose-500" : "text-amber-500"}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${r.status === "active" || r.status === "lifetime" ? "bg-emerald-500" : r.status === "cancelled" || r.status === "expired" ? "bg-rose-500" : "bg-amber-500"}`} />
                       {r.status[0].toUpperCase() + r.status.slice(1)}
                     </span>
                   </td>
-                  <td className="px-4 py-4 text-muted-foreground">{r.next_billing_date ? new Date(r.next_billing_date).toLocaleDateString() : "N/A"}</td>
-                  <td className="px-4 py-4 text-right font-bold">${Number(r.amount).toFixed(2)}</td>
-                  <td className="px-6 py-4 text-right">
+                  <td className="px-3 xl:px-4 py-4 text-muted-foreground">
+                    {isLifetimeRow ? (
+                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400">Lifetime — Perpetual</span>
+                    ) : r.next_billing_date ? (
+                      <span>
+                        {new Date(r.next_billing_date).toLocaleDateString()}
+                        {daysLeft !== null && (
+                          <span className={`ml-1.5 text-[10px] font-bold ${daysLeft <= 0 ? "text-rose-500" : "text-sky-500"}`}>
+                            ({daysLeft <= 0 ? "Due" : `${daysLeft}d left`})
+                          </span>
+                        )}
+                      </span>
+                    ) : "N/A"}
+                  </td>
+                  <td className="px-3 xl:px-4 py-4 text-right font-bold">${Number(r.amount).toFixed(2)}</td>
+                  <td className="px-4 xl:px-6 py-4 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button className="h-8 w-8 rounded-lg hover:bg-muted inline-flex items-center justify-center"><MoreVertical className="h-4 w-4" /></button>
@@ -337,7 +448,7 @@ const AdminBillingSubscriptions = () => {
                     </DropdownMenu>
                   </td>
                 </tr>
-              ))}
+              );})}
             </tbody>
           </table>
         </div>

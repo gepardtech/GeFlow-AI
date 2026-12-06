@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import PanelLayout from "@/components/PanelLayout";
 import { ADMIN_NAV, ADMIN_IDENTITY } from "@/lib/panelNav";
-import { TableRowSkeletons } from "@/components/ui/PageSkeletons";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -229,74 +228,110 @@ const AdminPlanLimits = () => {
       </div>
 
       {loading ? (
-        <div className="bg-card border border-border rounded-2xl overflow-x-auto">
-          <table className="w-full text-sm min-w-[760px]">
-            <thead>
-              <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
-                <th className="text-left px-6 py-4">RESOURCE</th>
-                {PLAN_ORDER.map((p) => (
-                  <th key={p} className="px-4 py-4 text-center">
-                    <span className={`inline-block px-2.5 py-1 rounded-full ${PLAN_META[p].cls}`}>{PLAN_META[p].label}</span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <TableRowSkeletons rows={6} columns={1 + PLAN_ORDER.length} />
-            </tbody>
-          </table>
+        <div className="bg-card border border-border rounded-2xl overflow-hidden">
+          <div className="p-8 text-center text-muted-foreground text-sm">Loading plan limits...</div>
         </div>
       ) : (
-        <div className="premium-card card-glow-indigo overflow-x-auto">
-          <table className="w-full text-sm min-w-[760px]">
-            <thead>
-              <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
-                <th className="text-left px-6 py-4">RESOURCE</th>
-                {PLAN_ORDER.map((p) => (
-                  <th key={p} className="px-4 py-4 text-center">
-                    <span className={`inline-block px-2.5 py-1 rounded-full ${PLAN_META[p].cls}`}>{PLAN_META[p].label}</span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {resources.map((res) => (
-                <tr key={res.key} className="border-b border-border last:border-0">
-                  <td className="px-6 py-4">
-                    <p className="font-bold">{res.label}</p>
-                    <p className="text-[10px] font-mono text-muted-foreground mt-0.5">{res.key}</p>
-                  </td>
+        <div className="premium-card card-glow-indigo overflow-hidden">
+          {/* Mobile & Small Screen Non-Scrollable Resource Quota Cards (< lg) */}
+          <div className="lg:hidden divide-y divide-border" data-testid="admin-plan-limits-mobile">
+            {resources.map((res) => (
+              <div key={res.key} className="p-4 space-y-3 min-w-0">
+                <div>
+                  <p className="font-bold text-sm text-foreground">{res.label}</p>
+                  <p className="text-[10px] font-mono text-muted-foreground">{res.key}</p>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {PLAN_ORDER.map((plan) => {
                     const c = cell(plan, res.key);
-                    if (!c) return <td key={plan} className="px-4 py-4 text-center text-muted-foreground">—</td>;
                     return (
-                      <td key={plan} className="px-4 py-4">
-                        <div className="flex flex-col items-center gap-2">
-                          <div className="relative w-28">
-                            <Input
-                              type="number"
-                              disabled={c.is_locked}
-                              value={c.limit_value ?? ""}
-                              onChange={(e) => stage(c.id, { limit_value: e.target.value === "" ? null : Number(e.target.value) })}
-                              placeholder="∞"
-                              className="h-9 text-center"
-                            />
-                            {c.limit_value === null && !c.is_locked && (
-                              <InfinityIcon className="h-3.5 w-3.5 text-emerald-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <Switch checked={c.is_locked} onCheckedChange={(v) => stage(c.id, { is_locked: v })} />
-                            <span className="text-[9px] font-bold tracking-widest text-muted-foreground">{c.is_locked ? "LOCKED" : "OPEN"}</span>
-                          </div>
-                        </div>
-                      </td>
+                      <div key={plan} className="p-2.5 rounded-xl bg-muted/30 border border-border/60 flex flex-col items-center gap-2 min-w-0">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider ${PLAN_META[plan].cls}`}>
+                          {PLAN_META[plan].label}
+                        </span>
+                        {!c ? (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        ) : (
+                          <>
+                            <div className="relative w-full">
+                              <Input
+                                type="number"
+                                disabled={c.is_locked}
+                                value={c.limit_value ?? ""}
+                                onChange={(e) => stage(c.id, { limit_value: e.target.value === "" ? null : Number(e.target.value) })}
+                                placeholder="∞"
+                                className="h-8 text-center text-xs"
+                              />
+                              {c.limit_value === null && !c.is_locked && (
+                                <InfinityIcon className="h-3 w-3 text-emerald-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Switch checked={c.is_locked} onCheckedChange={(v) => stage(c.id, { is_locked: v })} />
+                              <span className="text-[9px] font-bold tracking-widest text-muted-foreground">{c.is_locked ? "LOCKED" : "OPEN"}</span>
+                            </div>
+                          </>
+                        )}
+                      </div>
                     );
                   })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Full-Width Table (>= lg) — Zero Horizontal Scroll */}
+          <div className="hidden lg:block w-full">
+            <table className="w-full table-fixed text-sm">
+              <thead>
+                <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border bg-muted/20">
+                  <th className="text-left px-4 xl:px-6 py-4 w-[28%]">RESOURCE</th>
+                  {PLAN_ORDER.map((p) => (
+                    <th key={p} className="px-3 xl:px-4 py-4 text-center w-[18%]">
+                      <span className={`inline-block px-2.5 py-1 rounded-full ${PLAN_META[p].cls}`}>{PLAN_META[p].label}</span>
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {resources.map((res) => (
+                  <tr key={res.key} className="border-b border-border last:border-0">
+                    <td className="px-4 xl:px-6 py-4 min-w-0">
+                      <p className="font-bold truncate">{res.label}</p>
+                      <p className="text-[10px] font-mono text-muted-foreground mt-0.5 truncate">{res.key}</p>
+                    </td>
+                    {PLAN_ORDER.map((plan) => {
+                      const c = cell(plan, res.key);
+                      if (!c) return <td key={plan} className="px-3 xl:px-4 py-4 text-center text-muted-foreground">—</td>;
+                      return (
+                        <td key={plan} className="px-3 xl:px-4 py-4">
+                          <div className="flex flex-col items-center gap-2">
+                            <div className="relative w-24 xl:w-28">
+                              <Input
+                                type="number"
+                                disabled={c.is_locked}
+                                value={c.limit_value ?? ""}
+                                onChange={(e) => stage(c.id, { limit_value: e.target.value === "" ? null : Number(e.target.value) })}
+                                placeholder="∞"
+                                className="h-9 text-center"
+                              />
+                              {c.limit_value === null && !c.is_locked && (
+                                <InfinityIcon className="h-3.5 w-3.5 text-emerald-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Switch checked={c.is_locked} onCheckedChange={(v) => stage(c.id, { is_locked: v })} />
+                              <span className="text-[9px] font-bold tracking-widest text-muted-foreground">{c.is_locked ? "LOCKED" : "OPEN"}</span>
+                            </div>
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

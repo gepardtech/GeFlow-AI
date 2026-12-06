@@ -152,18 +152,18 @@ const UserAnnouncements = () => {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-3.5">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="bg-card border border-border/80 rounded-2xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <Skeleton className="h-5 w-48 rounded-md" />
-                <Skeleton className="h-4 w-24 rounded-md" />
+            <div key={i} className="bg-card border border-border/80 rounded-2xl p-3 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-5 w-24 sm:w-40 rounded-md" />
+                <Skeleton className="h-4 w-14 sm:w-20 rounded-md" />
               </div>
               <Skeleton className="h-4 w-full rounded" />
               <Skeleton className="h-4 w-3/4 rounded" />
-              <div className="pt-2 flex items-center justify-between">
-                <Skeleton className="h-6 w-20 rounded-full" />
-                <Skeleton className="h-8 w-24 rounded-lg" />
+              <div className="pt-2 flex items-center justify-between gap-2">
+                <Skeleton className="h-6 w-16 rounded-full" />
+                <Skeleton className="h-8 w-20 rounded-lg" />
               </div>
             </div>
           ))}
@@ -179,49 +179,49 @@ const UserAnnouncements = () => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3.5">
+        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
           {items.map((a, idx) => {
             const style = variantStyles(a.variant);
             const Icon = style.icon;
             return (
               <div
                 key={a.id}
-                className={`premium-card ${style.glow} animate-enter stagger-${(idx % 6) + 1} group rounded-2xl p-4 sm:p-5 ${style.cardBorder} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+                className={`premium-card ${style.glow} animate-enter stagger-${(idx % 6) + 1} group rounded-2xl p-3 sm:p-5 ${style.cardBorder} flex flex-col justify-between gap-2.5 sm:gap-4 min-w-0`}
               >
-                <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                  <div
-                    className={`h-10 w-10 rounded-xl border flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-110 ${style.iconBg}`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${style.badge}`}>
-                        {style.label}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium">
-                        <Calendar className="h-3 w-3 opacity-70" />
-                        {new Date(a.created_at).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </span>
+                <div className="flex flex-col gap-2 min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`h-8 w-8 sm:h-10 sm:w-10 rounded-xl border flex items-center justify-center flex-shrink-0 transition-transform duration-300 group-hover:scale-110 ${style.iconBg}`}
+                    >
+                      <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
-                    <h3 className="font-bold text-base text-foreground leading-snug truncate">
+                    <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border truncate ${style.badge}`}>
+                      {style.label}
+                    </span>
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="font-bold text-xs sm:text-base text-foreground leading-snug line-clamp-2">
                       {a.title}
                     </h3>
+                    <span className="text-[10px] sm:text-[11px] text-muted-foreground flex items-center gap-1 font-medium">
+                      <Calendar className="h-3 w-3 opacity-70 shrink-0" />
+                      {new Date(a.created_at).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })}
+                    </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-center">
+                <div className="flex items-center gap-2 pt-1">
                   <Button
                     type="button"
                     onClick={() => setSelectedItem(a)}
-                    className={`cta-btn h-9 px-4 text-xs font-bold rounded-xl border-0 ${style.btn}`}
+                    className={`cta-btn w-full h-8 sm:h-9 px-2.5 sm:px-4 text-[11px] sm:text-xs font-bold rounded-xl border-0 whitespace-nowrap ${style.btn}`}
                   >
-                    <span>{a.link_label?.trim() || "View Details"}</span>
-                    <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+                    <span className="truncate">{a.link_label?.trim() || "View Details"}</span>
+                    <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5 ml-1 sm:ml-1.5 shrink-0" />
                   </Button>
                 </div>
               </div>

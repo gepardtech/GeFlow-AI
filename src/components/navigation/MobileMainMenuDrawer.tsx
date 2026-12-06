@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ChevronDown, Lock, Sparkles } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { NavItem } from "@/components/PanelLayout";
 import {
@@ -49,7 +49,6 @@ function classifyUserNavSections(navItems: NavItem[]): NavSectionGroup[] {
     "/dashboard/announcements",
     "/dashboard/support",
     "/dashboard/settings",
-    "/dashboard/profile",
   ]);
 
   const overview: NavItem[] = [];
@@ -60,6 +59,7 @@ function classifyUserNavSections(navItems: NavItem[]): NavSectionGroup[] {
 
   for (const item of navItems) {
     const p = normalizeNavPath(item.to);
+    if (p === "/dashboard/profile") continue;
     if (overviewPaths.has(p)) overview.push(item);
     else if (operationsPaths.has(p)) operations.push(item);
     else if (biPaths.has(p)) bi.push(item);
@@ -97,7 +97,7 @@ function classifyAdminNavSections(navItems: NavItem[]): NavSectionGroup[] {
     "/admin/newsletter",
     "/admin/support",
   ]);
-  const configPaths = new Set(["/admin/settings", "/admin/profile"]);
+  const configPaths = new Set(["/admin/settings"]);
 
   const overview: NavItem[] = [];
   const platform: NavItem[] = [];
@@ -109,6 +109,7 @@ function classifyAdminNavSections(navItems: NavItem[]): NavSectionGroup[] {
 
   for (const item of navItems) {
     const p = normalizeNavPath(item.to);
+    if (p === "/admin/profile") continue;
     if (overviewPaths.has(p)) overview.push(item);
     else if (platformPaths.has(p)) platform.push(item);
     else if (aiPaths.has(p)) ai.push(item);
@@ -248,19 +249,6 @@ export default function MobileMainMenuDrawer({
                   );
                 })}
               </ul>
-              {!isPathAdmin && group.title === "BUSINESS INTELLIGENCE" && onOpenAi && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenChange(false);
-                    onOpenAi();
-                  }}
-                  className="mt-1 w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-violet-600 dark:text-violet-400 hover:bg-violet-500/10 transition-colors cursor-pointer"
-                >
-                  <Sparkles className="h-4 w-4 flex-shrink-0" />
-                  <span className="flex-1 text-left">AI Assistant (Maryam AI)</span>
-                </button>
-              )}
             </div>
           ))}
         </nav>

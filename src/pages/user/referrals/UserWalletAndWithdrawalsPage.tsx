@@ -552,7 +552,7 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             {canViewWallet ? (
               <>
                 <Button
@@ -578,7 +578,7 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
                     )
                   }
                   disabled={filteredWithdrawals.length === 0}
-                  className="cta-btn-outline gap-1.5 whitespace-nowrap shrink-0"
+                  className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Download className="h-3.5 w-3.5" /> Export Withdrawals
                 </Button>
@@ -601,7 +601,7 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
                     )
                   }
                   disabled={filteredLedger.length === 0}
-                  className="cta-btn-outline gap-1.5 whitespace-nowrap shrink-0"
+                  className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Download className="h-3.5 w-3.5" /> Export Ledger
                 </Button>
@@ -612,7 +612,7 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
               size="sm"
               onClick={load}
               disabled={loading}
-              className="cta-btn-outline gap-1.5 whitespace-nowrap shrink-0"
+              className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
             </Button>
@@ -765,80 +765,80 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
             ) : null}
 
             {/* 5 Wallet Summary KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-              <div className="group glass-card card-glow-emerald animate-enter stagger-1 rounded-2xl p-4 flex flex-col justify-between gap-2">
+            <div className="stories-slider-lg-2col lg:grid-cols-5 gap-2.5 sm:gap-3.5 min-w-0">
+              <div className="group glass-card card-glow-emerald animate-enter stagger-1 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Available Balance
                   </span>
-                  <span className="h-8 w-8 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
-                    <Wallet className="h-4 w-4" />
+                  <span className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+                    <Wallet className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
-                <span className="text-xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                   {formatCents(wallet?.availableCents, currency)}
                 </span>
-                <span className="text-xs text-muted-foreground">Ready to withdraw</span>
+                <span className="text-[11px] sm:text-xs text-muted-foreground truncate">Ready to withdraw</span>
               </div>
 
-              <div className="group glass-card card-glow-amber animate-enter stagger-2 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="group glass-card card-glow-amber animate-enter stagger-2 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Pending Balance
                   </span>
-                  <span className="h-8 w-8 rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
-                    <Clock className="h-4 w-4" />
+                  <span className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+                    <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
-                <span className="text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
                   {formatCents(wallet?.pendingCents, currency)}
                 </span>
-                <span className="text-xs text-muted-foreground">In holding period</span>
+                <span className="text-[11px] sm:text-xs text-muted-foreground truncate">In holding period</span>
               </div>
 
-              <div className="group glass-card card-glow-indigo animate-enter stagger-3 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="group glass-card card-glow-indigo animate-enter stagger-3 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Reserved Balance
                   </span>
-                  <span className="h-8 w-8 rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
-                    <Lock className="h-4 w-4" />
+                  <span className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+                    <Lock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
-                <span className="text-xl font-bold font-mono tabular-nums text-foreground">
+                <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-foreground">
                   {formatCents(wallet?.reservedCents, currency)}
                 </span>
-                <span className="text-xs text-muted-foreground">Locked in open payouts</span>
+                <span className="text-[11px] sm:text-xs text-muted-foreground truncate">Locked in open payouts</span>
               </div>
 
-              <div className="group glass-card card-glow-sky animate-enter stagger-4 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="group glass-card card-glow-sky animate-enter stagger-4 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Lifetime Earned
                   </span>
-                  <span className="h-8 w-8 rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
-                    <TrendingUp className="h-4 w-4" />
+                  <span className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+                    <TrendingUp className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
-                <span className="text-xl font-bold font-mono tabular-nums text-foreground">
+                <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-foreground">
                   {formatCents(wallet?.totalEarnedCents, currency)}
                 </span>
-                <span className="text-xs text-muted-foreground">Gross released credits</span>
+                <span className="text-[11px] sm:text-xs text-muted-foreground truncate">Gross released credits</span>
               </div>
 
-              <div className="group glass-card card-glow-violet animate-enter stagger-5 rounded-2xl p-4 flex flex-col justify-between gap-2">
+              <div className="group glass-card card-glow-violet animate-enter stagger-5 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">
                     Total Withdrawn
                   </span>
-                  <span className="h-8 w-8 rounded-xl border border-violet-500/20 bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
-                    <CheckCircle2 className="h-4 w-4" />
+                  <span className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl border border-violet-500/20 bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+                    <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                 </div>
-                <span className="text-xl font-bold font-mono tabular-nums text-foreground">
+                <span className="text-lg sm:text-xl font-bold font-mono tabular-nums text-foreground">
                   {formatCents(wallet?.totalWithdrawnCents, currency)}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-[11px] sm:text-xs text-muted-foreground truncate">
                   {withdrawalSummary ? `${withdrawalSummary.paidRequests} settled payouts` : "Completed disbursements"}
                 </span>
               </div>
@@ -847,18 +847,18 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
             {/* Withdrawal Request Form Card */}
             <form
               onSubmit={handleSubmitWithdrawal}
-              className="group premium-card card-glow-emerald animate-enter stagger-2 rounded-2xl p-5 space-y-4"
+              className="group premium-card card-glow-emerald animate-enter stagger-2 rounded-2xl p-3.5 sm:p-5 space-y-3.5 sm:space-y-4"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="h-9 w-9 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+                <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+                  <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
                     <CalendarClock className="h-4 w-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
                       Request Monthly Withdrawal
                     </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 leading-relaxed">
                       Window: {formatCents(minCents, currency)} – {formatCents(maxCents, currency)} · Target SLA:{" "}
                       {limits?.processingTargetWorkingDays ?? 3} working days · Available:{" "}
                       <span className="font-mono font-semibold text-foreground">
@@ -868,7 +868,7 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
                   </div>
                 </div>
                 <span
-                  className={`inline-flex items-center px-2.5 py-1 rounded-md border text-[11px] font-mono font-semibold shrink-0 ${
+                  className={`inline-flex items-center self-start sm:self-auto px-2.5 py-1 rounded-md border text-[10px] sm:text-[11px] font-mono font-semibold shrink-0 ${
                     remainingMonthlyRequests > 0
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                       : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
@@ -1042,7 +1042,7 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
                     <Button
                       type="submit"
                       disabled={!canSubmitWithdrawal}
-                      className="cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 shrink-0"
+                      className="cta-btn w-full sm:w-auto h-9 sm:h-10 px-4 text-xs bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 whitespace-nowrap shrink-0"
                     >
                       {submitting ? "Submitting Request..." : "Submit Withdrawal Request"}
                     </Button>
@@ -1052,23 +1052,23 @@ export const UserWalletAndWithdrawalsPage: React.FC = () => {
             </form>
 
             {/* Saved Payout Methods Section */}
-            <div className="group premium-card card-glow-sky animate-enter stagger-3 rounded-2xl p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-start gap-3">
-                  <div className="h-9 w-9 rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
+            <div className="group premium-card card-glow-sky animate-enter stagger-3 rounded-2xl p-3.5 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+                  <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
                     <Landmark className="h-4 w-4" />
                   </div>
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
                     Payout Methods ({methods.length}) · Region: {getCountryDisplayName(registeredCountryCode)} ({registeredCountryCode})
                   </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                  <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 leading-relaxed">
                     Showing payout methods supported in your business country ({getCountryDisplayName(registeredCountryCode)}). Sensitive destination credentials are masked and protected at rest.
                   </p>
                 </div>
                 </div>
                 {isApprovedActive ? (
-                  <Button size="sm" variant="outline" onClick={openAddPm} className="cta-btn-outline gap-1.5 shrink-0">
+                  <Button size="sm" variant="outline" onClick={openAddPm} className="cta-btn-outline h-8 sm:h-9 px-2.5 sm:px-3 text-[11px] sm:text-xs gap-1.5 self-start sm:self-auto whitespace-nowrap shrink-0">
                     <Plus className="h-3.5 w-3.5" /> Add Payout Method
                   </Button>
                 ) : null}

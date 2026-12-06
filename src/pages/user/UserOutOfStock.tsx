@@ -119,30 +119,30 @@ const UserOutOfStock = () => {
   return (
     <UserPanelGate pageTitle="Out of Stock" module="inventory">
       {/* Header */}
-      <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl md:text-4xl font-extrabold">Deficit Ledger</h1>
-            <span className="text-[10px] font-bold tracking-widest px-2.5 py-1 rounded-full bg-rose-500 text-white">{rows.length} CRITICAL STOCKOUTS</span>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 min-w-0">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight truncate text-foreground">Deficit Ledger</h1>
+            <span className="text-[10px] font-bold tracking-widest px-2.5 py-1 rounded-full bg-rose-500 text-white shrink-0">{rows.length} CRITICAL STOCKOUTS</span>
           </div>
-          <p className="text-sm italic text-muted-foreground mt-1">"Every second an item is out of stock is a revenue leak."</p>
+          <p className="text-xs sm:text-sm italic text-muted-foreground mt-1 truncate">"Every second an item is out of stock is a revenue leak."</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" onClick={() => load(false)} className="cta-btn-outline h-11 rounded-xl font-bold"><RefreshCw className="h-4 w-4 mr-2" /> Refresh</Button>
-          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="cta-btn h-11 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold border-0"><Layers className="h-4 w-4 mr-2" /> Bulk Update Stock</Button>
+        <div className="mobile-cta-row sm:flex-wrap shrink-0">
+          <Button variant="outline" onClick={() => load(false)} className="cta-btn-outline h-8 sm:h-11 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap shrink-0"><RefreshCw className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2 shrink-0" /> Refresh</Button>
+          <Button onClick={() => setBulkOpen(true)} disabled={rows.length === 0} className="cta-btn h-8 sm:h-11 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-[11px] sm:text-sm font-bold border-0 whitespace-nowrap shrink-0"><Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2 shrink-0" /> Bulk Update Stock</Button>
         </div>
       </div>
 
       {/* Search + filter */}
-      <div className="flex items-center gap-3 mb-6">
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter deficit by name, barcode or SKU..." className="w-full h-12 pl-11 pr-4 bg-card border border-border rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
+      <div className="flex items-center gap-2 sm:gap-3 mb-6 min-w-0">
+        <div className="relative flex-1 min-w-0">
+          <Search className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter deficit by name, barcode or SKU..." className="w-full h-10 sm:h-12 pl-9 sm:pl-11 pr-3 sm:pr-4 bg-card border border-border rounded-2xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/30" />
         </div>
-        <button className="cta-btn-outline h-12 px-5 rounded-2xl bg-card border border-border text-sm font-bold inline-flex items-center gap-2 hover:bg-muted"><Filter className="h-4 w-4" /> Refine Registry</button>
+        <button className="cta-btn-outline h-10 sm:h-12 px-3 sm:px-5 rounded-2xl bg-card border border-border text-[11px] sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 sm:gap-2 hover:bg-muted whitespace-nowrap shrink-0"><Filter className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> <span className="hidden xs:inline sm:inline">Refine Registry</span><span className="xs:hidden sm:hidden">Filter</span></button>
       </div>
 
-      {/* Table */}
+      {/* Table / Non-Scrollable Responsive Ledger */}
       <div className="premium-card card-glow-rose animate-enter rounded-2xl overflow-hidden">
         {bizLoading || loading ? (
           <div className="p-12 text-center text-muted-foreground">Loading deficit ledger...</div>
@@ -153,62 +153,123 @@ const UserOutOfStock = () => {
             <p className="text-sm text-muted-foreground mt-1">{search ? "Try a different search." : "Every SKU currently has stock on hand."}</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border">
-                  <th className="text-left px-6 py-4">PRODUCT BLUEPRINT</th>
-                  <th className="text-left px-6 py-4">INDUSTRY / GROUP</th>
-                  <th className="text-left px-6 py-4">IDENTITY (BARCODE)</th>
-                  <th className="text-right px-6 py-4">COST BASE</th>
-                  <th className="text-center px-6 py-4">STATUS</th>
-                  <th className="text-right px-6 py-4">ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p) => (
-                  <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/30">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-11 w-11 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center flex-shrink-0"><Package className="h-5 w-5" /></div>
-                        <div>
-                          <p className="font-bold text-sm">{p.name}</p>
-                          <p className="text-[10px] text-muted-foreground tracking-wider">SKU: {p.internal_sku || "—"} <span className="mx-1">•</span> {p.subcategory_id ? catName(p.subcategory_id) : catName(p.category_id)}</p>
-                        </div>
+          <>
+            {/* Mobile & Small Screen Non-Scrollable Cards (< lg) */}
+            <div className="lg:hidden divide-y divide-border" data-testid="out-of-stock-mobile-list">
+              {filtered.map((p) => (
+                <div key={p.id} className="p-3.5 sm:p-4 space-y-2.5 hover:bg-muted/20 transition-colors min-w-0">
+                  <div className="flex items-start justify-between gap-2.5 min-w-0">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                        <Package className="h-4 w-4 sm:h-5 sm:w-5" />
                       </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-md bg-muted text-muted-foreground uppercase">{catName(p.category_id)}</span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <p className="text-sm font-mono font-semibold">{p.barcode || "—"}</p>
-                      <div className="h-1 w-20 rounded-full bg-sky-400/40 mt-1" />
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <p className="font-bold text-sm">{fmt(Number(p.purchase_cost))}</p>
-                      <p className="text-[10px] text-muted-foreground tracking-wider">RETAIL: {fmt(Number(p.retail_price))}</p>
-                    </td>
-                    <td className="px-6 py-4 text-center">
-                      <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-500">
-                        <AlertCircle className="h-3 w-3" /> ZERO STOCK
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-bold text-xs sm:text-sm text-foreground break-words leading-snug">{p.name}</p>
+                          <span className="inline-flex items-center gap-1 text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-500 shrink-0 whitespace-nowrap">
+                            <AlertCircle className="h-2.5 w-2.5" /> ZERO STOCK
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground tracking-wider truncate mt-0.5">
+                          SKU: {p.internal_sku || "—"} • {p.subcategory_id ? catName(p.subcategory_id) : catName(p.category_id)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={`Actions for ${p.name}`}>
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem onClick={() => setStockTarget(p as unknown as ProductRecord)}><Boxes className="h-4 w-4 mr-2" /> Update Stock</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setBulkOpen(true)}><PackagePlus className="h-4 w-4 mr-2" /> Bulk Replenish</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border/50 text-left">
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Group</p>
+                      <span className="inline-block max-w-full truncate text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase mt-0.5">
+                        {catName(p.category_id)}
                       </span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8"><MoreVertical className="h-4 w-4" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48">
-                          <DropdownMenuItem onClick={() => setStockTarget(p as unknown as ProductRecord)}><Boxes className="h-4 w-4 mr-2" /> Update Stock</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setBulkOpen(true)}><PackagePlus className="h-4 w-4 mr-2" /> Bulk Replenish</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Barcode</p>
+                      <p className="text-xs font-mono font-semibold text-foreground truncate mt-0.5">
+                        {p.barcode || "—"}
+                      </p>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Cost / Retail</p>
+                      <p className="text-xs font-bold text-foreground truncate mt-0.5">{fmt(Number(p.purchase_cost))}</p>
+                      <p className="text-[9px] text-muted-foreground truncate">Retail: {fmt(Number(p.retail_price))}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Full-Width Table (>= lg) — Fits cleanly without horizontal scrolling */}
+            <div className="hidden lg:block w-full">
+              <table className="w-full table-fixed">
+                <thead>
+                  <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border">
+                    <th className="text-left px-4 xl:px-6 py-4 w-[28%]">PRODUCT BLUEPRINT</th>
+                    <th className="text-left px-4 xl:px-6 py-4 w-[16%]">INDUSTRY / GROUP</th>
+                    <th className="text-left px-4 xl:px-6 py-4 w-[18%]">IDENTITY (BARCODE)</th>
+                    <th className="text-right px-4 xl:px-6 py-4 w-[15%]">COST BASE</th>
+                    <th className="text-center px-4 xl:px-6 py-4 w-[14%]">STATUS</th>
+                    <th className="text-right px-4 xl:px-6 py-4 w-[9%]">ACTIONS</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {filtered.map((p) => (
+                    <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/30">
+                      <td className="px-4 xl:px-6 py-4 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-10 w-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center flex-shrink-0"><Package className="h-5 w-5" /></div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm truncate">{p.name}</p>
+                            <p className="text-[10px] text-muted-foreground tracking-wider truncate">SKU: {p.internal_sku || "—"} <span className="mx-1">•</span> {p.subcategory_id ? catName(p.subcategory_id) : catName(p.category_id)}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 xl:px-6 py-4 min-w-0">
+                        <span className="inline-block max-w-full truncate text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-md bg-muted text-muted-foreground uppercase">{catName(p.category_id)}</span>
+                      </td>
+                      <td className="px-4 xl:px-6 py-4 min-w-0">
+                        <p className="text-sm font-mono font-semibold truncate">{p.barcode || "—"}</p>
+                        <div className="h-1 w-20 rounded-full bg-sky-400/40 mt-1" />
+                      </td>
+                      <td className="px-4 xl:px-6 py-4 text-right">
+                        <p className="font-bold text-sm">{fmt(Number(p.purchase_cost))}</p>
+                        <p className="text-[10px] text-muted-foreground tracking-wider truncate">RETAIL: {fmt(Number(p.retail_price))}</p>
+                      </td>
+                      <td className="px-4 xl:px-6 py-4 text-center">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-500 whitespace-nowrap">
+                          <AlertCircle className="h-3 w-3" /> ZERO STOCK
+                        </span>
+                      </td>
+                      <td className="px-4 xl:px-6 py-4 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8"><MoreVertical className="h-4 w-4" /></Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuItem onClick={() => setStockTarget(p as unknown as ProductRecord)}><Boxes className="h-4 w-4 mr-2" /> Update Stock</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setBulkOpen(true)}><PackagePlus className="h-4 w-4 mr-2" /> Bulk Replenish</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

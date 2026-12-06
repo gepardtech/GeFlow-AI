@@ -1191,80 +1191,80 @@ export const UserReports = () => {
           </div>
 
           {/* Right: Export & AI CTAs */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             <Button
               variant="outline"
               onClick={handleExportCSV}
-              className="cta-btn-outline h-10 px-4 rounded-xl text-xs font-bold border-border bg-card hover:bg-muted text-foreground"
+              className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold border-border bg-card hover:bg-muted text-foreground whitespace-nowrap shrink-0"
             >
-              <Download className="w-4 h-4 mr-2" /> Export CSV
+              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2 shrink-0" /> Export CSV
             </Button>
             <Button
               onClick={() => setPdfDialogOpen(true)}
-              className="cta-btn h-10 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+              className="cta-btn h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 whitespace-nowrap shrink-0"
             >
-              <FileText className="w-4 h-4 mr-2" /> Generate PDF
+              <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2 shrink-0" /> Generate PDF
             </Button>
           </div>
         </div>
 
         {/* 3 Top KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+        <div className="stories-slider md:grid-cols-3 gap-3 sm:gap-5 min-w-0">
           {/* Card 1 */}
-          <div className="glass-card card-glow-emerald animate-enter stagger-1 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg transition-transform duration-300 group-hover:scale-110 ${kpis.kpi1IconClass || "bg-emerald-500/10 text-emerald-500"}`}>
-                {kpis.kpi1Icon ? <kpis.kpi1Icon className="w-5 h-5" /> : <DollarSign className="w-5 h-5" />}
+          <div className="glass-card card-glow-emerald animate-enter stagger-1 group p-3.5 sm:p-5 rounded-2xl space-y-2.5 sm:space-y-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center font-bold text-base sm:text-lg shrink-0 transition-transform duration-300 group-hover:scale-110 ${kpis.kpi1IconClass || "bg-emerald-500/10 text-emerald-500"}`}>
+                {kpis.kpi1Icon ? <kpis.kpi1Icon className="w-4 h-4 sm:w-5 sm:h-5" /> : <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />}
               </div>
-              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${kpis.kpi1BadgeClass || "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"}`}>
+              <span className={`text-[10px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full truncate ${kpis.kpi1BadgeClass || "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"}`}>
                 {kpis.kpi1Badge || "Live Data"}
               </span>
             </div>
             <div>
-              <p className="text-[10px] sm:text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+              <p className="text-[10px] sm:text-[11px] font-bold tracking-wider text-muted-foreground uppercase truncate">
                 {kpis.kpi1Title || `TOTAL REVENUE (${getDateRangeLabel(dateRange)})`}
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 font-mono">
+              <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 font-mono truncate">
                 {kpis.kpi1Value || fmt(kpis.totalRevenue)}
               </p>
             </div>
           </div>
 
           {/* Card 2 */}
-          <div className="glass-card card-glow-sky animate-enter stagger-2 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${kpis.kpi2IconClass || "bg-sky-500/10 text-sky-500"}`}>
-                {kpis.kpi2Icon ? <kpis.kpi2Icon className="w-5 h-5" /> : <ShoppingCart className="w-5 h-5" />}
+          <div className="glass-card card-glow-sky animate-enter stagger-2 group p-3.5 sm:p-5 rounded-2xl space-y-2.5 sm:space-y-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${kpis.kpi2IconClass || "bg-sky-500/10 text-sky-500"}`}>
+                {kpis.kpi2Icon ? <kpis.kpi2Icon className="w-4 h-4 sm:w-5 sm:h-5" /> : <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5" />}
               </div>
-              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${kpis.kpi2BadgeClass || "bg-sky-500/15 text-sky-600 dark:text-sky-400"}`}>
+              <span className={`text-[10px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full truncate ${kpis.kpi2BadgeClass || "bg-sky-500/15 text-sky-600 dark:text-sky-400"}`}>
                 {kpis.kpi2Badge || `${kpis.totalOrders} Transactions`}
               </span>
             </div>
             <div>
-              <p className="text-[10px] sm:text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+              <p className="text-[10px] sm:text-[11px] font-bold tracking-wider text-muted-foreground uppercase truncate">
                 {kpis.kpi2Title || "TOTAL ORDERS"}
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 font-mono">
+              <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 font-mono truncate">
                 {kpis.kpi2Value || `${kpis.totalOrders}`}
               </p>
             </div>
           </div>
 
           {/* Card 3 */}
-          <div className="glass-card card-glow-amber animate-enter stagger-3 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${kpis.kpi3IconClass || "bg-amber-500/10 text-amber-500"}`}>
-                {kpis.kpi3Icon ? <kpis.kpi3Icon className="w-5 h-5" /> : <Zap className="w-5 h-5" />}
+          <div className="glass-card card-glow-amber animate-enter stagger-3 group p-3.5 sm:p-5 rounded-2xl space-y-2.5 sm:space-y-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${kpis.kpi3IconClass || "bg-amber-500/10 text-amber-500"}`}>
+                {kpis.kpi3Icon ? <kpis.kpi3Icon className="w-4 h-4 sm:w-5 sm:h-5" /> : <Zap className="w-4 h-4 sm:w-5 sm:h-5" />}
               </div>
-              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${kpis.kpi3BadgeClass || "bg-amber-500/15 text-amber-600 dark:text-amber-400"}`}>
+              <span className={`text-[10px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full truncate ${kpis.kpi3BadgeClass || "bg-amber-500/15 text-amber-600 dark:text-amber-400"}`}>
                 {kpis.kpi3Badge || "Avg Yield"}
               </span>
             </div>
             <div>
-              <p className="text-[10px] sm:text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
+              <p className="text-[10px] sm:text-[11px] font-bold tracking-wider text-muted-foreground uppercase truncate">
                 {kpis.kpi3Title || "AVG ORDER VALUE"}
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 font-mono">
+              <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight mt-0.5 font-mono truncate">
                 {kpis.kpi3Value || fmt(kpis.avgOrderValue)}
               </p>
             </div>

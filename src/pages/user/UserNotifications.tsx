@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { getStoredAIReports, getStoredRestockReports } from "@/lib/aiReportSchedulerService";
 import { getPendingInvitationsForUser, acceptInvitation, declineInvitation, PendingInvitation } from "@/lib/teamInviteService";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
@@ -47,6 +48,7 @@ const UserNotifications = () => {
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | Kind>("all");
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
 
   const load = useCallback(async () => {
     const seenAt = Number(localStorage.getItem(SEEN_KEY) || 0);
@@ -315,41 +317,41 @@ const UserNotifications = () => {
 
   return (
     <UserPanelGate pageTitle="Notifications">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-bold mb-1">Notifications</h1>
-          <p className="text-sm text-muted-foreground">Announcements, support replies, AI reports and inventory alerts for your workspace.</p>
+      <div className="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-1">Notifications</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">Announcements, support replies, AI reports and inventory alerts for your workspace.</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Link to="/dashboard/announcements" className="cta-btn-outline h-10 px-4 rounded-xl border border-border text-xs font-bold inline-flex items-center gap-2 hover:bg-muted">
-            <Megaphone className="h-4 w-4" /> Announcements
+        <div className="mobile-cta-row sm:flex-wrap shrink-0">
+          <Link to="/dashboard/announcements" className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl border border-border text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 sm:gap-2 hover:bg-muted whitespace-nowrap shrink-0">
+            <Megaphone className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Announcements
           </Link>
           {items.length > 0 && (
             <>
-              <button onClick={markAllRead} className="cta-btn-outline h-10 px-4 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/30 text-xs font-bold inline-flex items-center gap-1.5">
-                <CheckCheck className="w-4 h-4" /> Mark all read
+              <button onClick={markAllRead} className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 dark:text-sky-400 border border-sky-500/30 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                <CheckCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Mark all read
               </button>
-              <button onClick={clearAllNotifications} className="cta-btn-outline h-10 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-bold inline-flex items-center gap-1.5">
-                <Trash2 className="w-4 h-4" /> Clear all
+              <button onClick={clearAllNotifications} className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Clear all
               </button>
             </>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-5 sm:mb-6">
         {[
           { label: "TOTAL", value: items.length, cls: "text-foreground", glow: "card-glow-indigo", icon: Bell, iconCls: "bg-indigo-500/15 text-indigo-500" },
           { label: "UNREAD", value: unread, cls: "text-sky-500", glow: "card-glow-sky", icon: Sparkles, iconCls: "bg-sky-500/15 text-sky-500" },
           { label: "SUPPORT", value: items.filter((i) => i.kind === "ticket").length, cls: "text-amber-500", glow: "card-glow-amber", icon: LifeBuoy, iconCls: "bg-amber-500/15 text-amber-500" },
           { label: "STOCK ALERTS", value: items.filter((i) => i.kind === "stock").length, cls: "text-rose-500", glow: "card-glow-rose", icon: PackageX, iconCls: "bg-rose-500/15 text-rose-500" },
         ].map((k, idx) => (
-          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group rounded-2xl p-4 flex items-center justify-between gap-3`}>
-            <div>
-              <p className="text-[10px] font-bold tracking-widest text-muted-foreground">{k.label}</p>
-              <p className={`text-2xl font-bold mt-1 ${k.cls}`}>{k.value}</p>
+          <div key={k.label} className={`glass-card ${k.glow} animate-enter stagger-${idx + 1} group rounded-2xl p-3 sm:p-4 flex items-center justify-between gap-2 sm:gap-3 min-w-0`}>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold tracking-widest text-muted-foreground truncate">{k.label}</p>
+              <p className={`text-xl sm:text-2xl font-bold mt-1 ${k.cls}`}>{k.value}</p>
             </div>
-            <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${k.iconCls}`}>
+            <div className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 ${k.iconCls}`}>
               <k.icon className="h-4 w-4" />
             </div>
           </div>
@@ -357,21 +359,27 @@ const UserNotifications = () => {
       </div>
 
       <div className="premium-card card-glow-sky animate-enter rounded-2xl overflow-hidden">
-        <div className="p-4 border-b border-border flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[200px]">
+        <div className="p-3 sm:p-4 border-b border-border flex items-center gap-2 sm:gap-3">
+          <div className="relative flex-1 min-w-0">
             <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search notifications..."
-              className="w-full h-10 pl-10 pr-4 bg-muted/40 border-0 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30" />
+              className="w-full h-9 sm:h-10 pl-9 sm:pl-10 pr-3 sm:pr-4 bg-muted/40 border-0 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30" />
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Filter className="h-4 w-4 text-muted-foreground" />
-            {(["all", "team_invite", "announcement", "ticket", "stock", "ai_report", "ai_restock"] as const).map((f) => (
-              <button key={f} onClick={() => setFilter(f)}
-                className={`h-9 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all ${filter === f ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm" : "bg-muted/50 text-muted-foreground hover:text-foreground"}`}>
-                {f === "all" ? "All" : kindMeta[f]?.label || f}
-              </button>
-            ))}
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setFilterModalOpen(true)}
+            aria-label="Filter notifications"
+            className={`cta-btn-outline h-9 sm:h-10 px-3 rounded-xl gap-1.5 text-xs font-semibold shrink-0 whitespace-nowrap ${
+              filter !== "all" ? "border-sky-500/50 bg-sky-500/10 text-sky-600 dark:text-sky-400" : ""
+            }`}
+          >
+            <Filter className="h-4 w-4 shrink-0" />
+            <span>{filter === "all" ? "Filter" : kindMeta[filter]?.label || "Filter"}</span>
+            {filter !== "all" && (
+              <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
+            )}
+          </Button>
         </div>
 
         {loading ? (
@@ -459,6 +467,67 @@ const UserNotifications = () => {
           </ul>
         )}
       </div>
+
+      {/* Category Filter Popup */}
+      <Dialog open={filterModalOpen} onOpenChange={setFilterModalOpen}>
+        <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[90dvh] p-0 gap-0 overflow-hidden rounded-2xl border border-border flex flex-col min-w-0">
+          <DialogHeader className="p-4 sm:p-5 pr-10 border-b border-border shrink-0">
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Filter className="h-4 w-4 text-sky-500" />
+              Filter Notifications
+            </DialogTitle>
+          </DialogHeader>
+          <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto">
+            <div className="grid grid-cols-2 gap-2">
+              {(["all", "team_invite", "announcement", "ticket", "stock", "ai_report", "ai_restock"] as const).map((f) => {
+                const activeOption = filter === f;
+                const meta = f === "all" ? null : kindMeta[f];
+                const Icon = meta ? meta.icon : Bell;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => {
+                      setFilter(f);
+                      setFilterModalOpen(false);
+                    }}
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-left text-xs font-semibold transition-all ${
+                      activeOption
+                        ? "bg-gradient-to-r from-sky-500 to-blue-600 text-white border-sky-500 shadow-xs"
+                        : "bg-muted/40 border-border text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{f === "all" ? "All Categories" : meta?.label || f}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <DialogFooter className="p-4 border-t border-border bg-muted/20 shrink-0 flex flex-row items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setFilter("all");
+                setFilterModalOpen(false);
+              }}
+              className="cta-btn-outline text-xs"
+            >
+              Reset Filter
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setFilterModalOpen(false)}
+              className="cta-btn bg-gradient-to-r from-sky-500 to-blue-600 text-white border-0 text-xs"
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </UserPanelGate>
   );
 };

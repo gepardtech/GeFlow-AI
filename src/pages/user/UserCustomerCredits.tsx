@@ -926,37 +926,37 @@ export default function UserCustomerCredits() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             <Button
               onClick={handleOpenAddBuyer}
-              className="h-10 px-4 rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+              className="h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 whitespace-nowrap shrink-0"
             >
-              <UserPlus className="w-4 h-4 mr-2" />
+              <UserPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2 shrink-0" />
               Add Buyer
             </Button>
             <Button
               onClick={() => handleOpenDeposit()}
-              className="h-10 px-4 rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0"
+              className="h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 whitespace-nowrap shrink-0"
             >
-              <ArrowDownLeft className="w-4 h-4 mr-2" />
+              <ArrowDownLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2 shrink-0" />
               Add Deposit
             </Button>
             <Button
               onClick={() => handleOpenRepayment()}
               variant="outline"
-              className="h-10 px-4 rounded-xl text-xs font-bold cta-btn-outline border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+              className="h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl text-[11px] sm:text-xs font-bold cta-btn-outline border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap shrink-0"
             >
-              <ArrowUpRight className="w-4 h-4 mr-2" />
+              <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1 sm:mr-2 shrink-0" />
               Receive Payment
             </Button>
             <Button
               variant="outline"
               size="icon"
               onClick={loadCredits}
-              className="h-10 w-10 rounded-xl cta-btn-outline border-border"
+              className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl cta-btn-outline border-border shrink-0"
               title="Refresh Records"
             >
-              <RefreshCw className={`w-4 h-4 text-muted-foreground ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground ${loading ? "animate-spin" : ""}`} />
             </Button>
           </div>
         </div>
@@ -964,9 +964,9 @@ export default function UserCustomerCredits() {
         {/* ========================================================================= */}
         {/* TOP METRIC CARDS STRIP                                                    */}
         {/* ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="stories-slider-lg lg:grid-cols-4 gap-3 sm:gap-4 min-w-0">
           {/* Card 1: Total Outstanding Udhar */}
-          <div className="glass-card card-glow-rose animate-enter stagger-1 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
+          <div className="glass-card card-glow-rose animate-enter stagger-1 group p-3.5 sm:p-5 rounded-2xl space-y-2.5 sm:space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
               <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold transition-transform duration-300 group-hover:scale-110">
                 <ArrowUpRight className="w-5 h-5" />
@@ -989,7 +989,7 @@ export default function UserCustomerCredits() {
           </div>
 
           {/* Card 2: Available Advance Deposits */}
-          <div className="glass-card card-glow-emerald animate-enter stagger-2 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
+          <div className="glass-card card-glow-emerald animate-enter stagger-2 group p-3.5 sm:p-5 rounded-2xl space-y-2.5 sm:space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
               <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold transition-transform duration-300 group-hover:scale-110">
                 <ArrowDownLeft className="w-5 h-5" />
@@ -1002,7 +1002,7 @@ export default function UserCustomerCredits() {
               <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
                 AVAILABLE ADVANCE DEPOSITS
               </p>
-              <p className="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight mt-0.5 font-mono">
+              <p className="text-xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight mt-0.5 font-mono truncate">
                 {fmt(stats.totalDeposits)}
               </p>
               <p className="text-[11px] text-muted-foreground mt-1">
@@ -1012,7 +1012,7 @@ export default function UserCustomerCredits() {
           </div>
 
           {/* Card 3: Buyers with Udhar vs Deposits */}
-          <div className="glass-card card-glow-sky animate-enter stagger-3 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
+          <div className="glass-card card-glow-sky animate-enter stagger-3 group p-3.5 sm:p-5 rounded-2xl space-y-2.5 sm:space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
               <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center font-bold transition-transform duration-300 group-hover:scale-110">
                 <User className="w-5 h-5" />
@@ -1025,15 +1025,15 @@ export default function UserCustomerCredits() {
               <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
                 BUYER BALANCE ROSTER
               </p>
-              <div className="flex items-baseline gap-3 mt-0.5">
-                <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
+              <div className="flex items-baseline gap-2 sm:gap-3 mt-0.5 flex-wrap">
+                <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight">
                   {stats.buyersWithUdhar}
                 </p>
-                <span className="text-xs text-muted-foreground">with Udhar /</span>
-                <p className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
+                <span className="text-[11px] sm:text-xs text-muted-foreground">Udhar /</span>
+                <p className="text-xl sm:text-3xl font-extrabold text-foreground tracking-tight">
                   {stats.buyersWithDeposits}
                 </p>
-                <span className="text-xs text-muted-foreground">with Deposit</span>
+                <span className="text-[11px] sm:text-xs text-muted-foreground">Deposit</span>
               </div>
               <p className="text-[11px] text-muted-foreground mt-1">
                 {stats.buyersOverLimit > 0 ? (
@@ -1046,7 +1046,7 @@ export default function UserCustomerCredits() {
           </div>
 
           {/* Card 4: Net Exposure / Liquidity */}
-          <div className="glass-card card-glow-indigo animate-enter stagger-4 group p-5 rounded-2xl space-y-3 relative overflow-hidden">
+          <div className="glass-card card-glow-indigo animate-enter stagger-4 group p-3.5 sm:p-5 rounded-2xl space-y-2.5 sm:space-y-3 relative overflow-hidden">
             <div className="flex items-center justify-between">
               <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold transition-transform duration-300 group-hover:scale-110">
                 <Building className="w-5 h-5" />
@@ -1084,60 +1084,60 @@ export default function UserCustomerCredits() {
         {/* ========================================================================= */}
         {/* 5-TAB NAVIGATION BAR                                                      */}
         {/* ========================================================================= */}
-        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-muted/60 border border-border overflow-x-auto text-xs font-semibold">
+        <div className="flex items-center gap-1 sm:gap-1.5 p-1 rounded-xl sm:rounded-2xl bg-muted/60 border border-border overflow-x-auto no-scrollbar text-[11px] sm:text-xs font-semibold">
           <button
             onClick={() => setActiveTab("overview")}
-            className={`px-4 py-2 rounded-xl transition-all shrink-0 flex items-center gap-2 ${
+            className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl transition-all shrink-0 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${
               activeTab === "overview"
                 ? "bg-card text-foreground shadow-xs font-bold border border-border"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Building className="w-3.5 h-3.5" />
+            <Building className="w-3.5 h-3.5 shrink-0" />
             Overview
           </button>
           <button
             onClick={() => setActiveTab("buyers")}
-            className={`px-4 py-2 rounded-xl transition-all shrink-0 flex items-center gap-2 ${
+            className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl transition-all shrink-0 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${
               activeTab === "buyers"
                 ? "bg-card text-foreground shadow-xs font-bold border border-border"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <User className="w-3.5 h-3.5" />
+            <User className="w-3.5 h-3.5 shrink-0" />
             Buyer Accounts ({credits.length})
           </button>
           <button
             onClick={() => setActiveTab("deposits")}
-            className={`px-4 py-2 rounded-xl transition-all shrink-0 flex items-center gap-2 ${
+            className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl transition-all shrink-0 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${
               activeTab === "deposits"
                 ? "bg-card text-foreground shadow-xs font-bold border border-border"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-500" />
+            <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             Store Credit Deposits ({stats.buyersWithDeposits})
           </button>
           <button
             onClick={() => setActiveTab("udhar")}
-            className={`px-4 py-2 rounded-xl transition-all shrink-0 flex items-center gap-2 ${
+            className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl transition-all shrink-0 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${
               activeTab === "udhar"
                 ? "bg-card text-foreground shadow-xs font-bold border border-border"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <ArrowUpRight className="w-3.5 h-3.5 text-rose-500" />
+            <ArrowUpRight className="w-3.5 h-3.5 text-rose-500 shrink-0" />
             Udhar & Repayments ({stats.buyersWithUdhar})
           </button>
           <button
             onClick={() => setActiveTab("ledger")}
-            className={`px-4 py-2 rounded-xl transition-all shrink-0 flex items-center gap-2 ${
+            className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl transition-all shrink-0 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap ${
               activeTab === "ledger"
                 ? "bg-card text-foreground shadow-xs font-bold border border-border"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <History className="w-3.5 h-3.5 text-sky-500" />
+            <History className="w-3.5 h-3.5 text-sky-500 shrink-0" />
             Transaction Ledger ({allTransactions.length})
           </button>
         </div>
@@ -1171,30 +1171,30 @@ export default function UserCustomerCredits() {
                   .
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="mobile-cta-row sm:flex-wrap shrink-0">
                 <Button
                   onClick={handleOpenAddBuyer}
                   size="sm"
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+                  className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-bold cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 whitespace-nowrap shrink-0"
                 >
-                  <UserPlus className="w-3.5 h-3.5 mr-1.5" />
+                  <UserPlus className="w-3.5 h-3.5 mr-1 sm:mr-1.5 shrink-0" />
                   Register Buyer
                 </Button>
                 <Button
                   onClick={() => handleOpenDeposit()}
                   size="sm"
-                  className="rounded-xl text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0"
+                  className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-bold cta-btn bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white border-0 whitespace-nowrap shrink-0"
                 >
-                  <ArrowDownLeft className="w-3.5 h-3.5 mr-1.5" />
+                  <ArrowDownLeft className="w-3.5 h-3.5 mr-1 sm:mr-1.5 shrink-0" />
                   Deposit Advance
                 </Button>
                 <Button
                   onClick={() => handleOpenRepayment()}
                   size="sm"
                   variant="outline"
-                  className="rounded-xl text-xs font-bold cta-btn-outline border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+                  className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-bold cta-btn-outline border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap shrink-0"
                 >
-                  <ArrowUpRight className="w-3.5 h-3.5 mr-1.5" />
+                  <ArrowUpRight className="w-3.5 h-3.5 mr-1 sm:mr-1.5 shrink-0" />
                   Collect Payment
                 </Button>
               </div>

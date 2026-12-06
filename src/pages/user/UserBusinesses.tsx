@@ -328,26 +328,28 @@ const UserBusinesses = () => {
             </p>
           </div>
 
-          <Button
-            onClick={() => {
-              if (isBranchLimitReached) {
-                setLimitDialogOpen(true);
-              } else {
-                setWizardOpen(true);
-              }
-            }}
-            className="cta-btn h-11 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white shadow-md shadow-sky-500/25 border-0 shrink-0 gap-2"
-          >
-            {isBranchLimitReached ? (
-              <>
-                <Lock className="w-4 h-4 stroke-[2.5]" /> Branch Limit Reached
-              </>
-            ) : (
-              <>
-                <Plus className="w-4 h-4 stroke-[2.5]" /> Create New Business
-              </>
-            )}
-          </Button>
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
+            <Button
+              onClick={() => {
+                if (isBranchLimitReached) {
+                  setLimitDialogOpen(true);
+                } else {
+                  setWizardOpen(true);
+                }
+              }}
+              className="cta-btn h-8 sm:h-11 px-3 sm:px-5 rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white shadow-md shadow-sky-500/25 border-0 shrink-0 gap-1.5 sm:gap-2 whitespace-nowrap"
+            >
+              {isBranchLimitReached ? (
+                <>
+                  <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] shrink-0" /> Branch Limit Reached
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] shrink-0" /> Create New Business
+                </>
+              )}
+            </Button>
+          </div>
         </div>
 
         {/* ========================================================================= */}
@@ -655,58 +657,58 @@ const UserBusinesses = () => {
         )}
 
         {/* ========================================================================= */}
-        {/* BOTTOM NETWORK STATS STRIP (3 Cards)                                      */}
+        {/* BOTTOM NETWORK STATS STRIP (3 Cards — FB-Stories Slider on Mobile)         */}
         {/* ========================================================================= */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-4">
-          <div className="glass-card card-glow-emerald animate-enter stagger-1 p-5 rounded-2xl flex items-center justify-between group">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <RefreshCw className="w-5 h-5" />
+        <div className="stories-slider md:grid-cols-3 gap-3 sm:gap-5 pt-4 min-w-0">
+          <div className="glass-card card-glow-emerald animate-enter stagger-1 p-3.5 sm:p-5 rounded-2xl flex items-center justify-between gap-2 group min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-[9px] font-extrabold tracking-widest text-muted-foreground uppercase">
+              <div className="min-w-0">
+                <p className="text-[9px] font-extrabold tracking-widest text-muted-foreground uppercase truncate">
                   NETWORK UPTIME
                 </p>
-                <p className="text-xl font-extrabold text-foreground tracking-tight mt-0.5">
+                <p className="text-lg sm:text-xl font-extrabold text-foreground tracking-tight mt-0.5 truncate">
                   99.9%
                 </p>
               </div>
             </div>
-            <Sparkles className="w-4 h-4 text-emerald-500/60" />
+            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500/60 shrink-0" />
           </div>
 
-          <div className="glass-card card-glow-sky animate-enter stagger-2 p-5 rounded-2xl flex items-center justify-between group">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <ShieldCheck className="w-5 h-5" />
+          <div className="glass-card card-glow-sky animate-enter stagger-2 p-3.5 sm:p-5 rounded-2xl flex items-center justify-between gap-2 group min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-[9px] font-extrabold tracking-widest text-muted-foreground uppercase">
+              <div className="min-w-0">
+                <p className="text-[9px] font-extrabold tracking-widest text-muted-foreground uppercase truncate">
                   INFRASTRUCTURE
                 </p>
-                <p className="text-xl font-extrabold text-foreground tracking-tight mt-0.5">
+                <p className="text-lg sm:text-xl font-extrabold text-foreground tracking-tight mt-0.5 truncate">
                   Enterprise
                 </p>
               </div>
             </div>
-            <Sparkles className="w-4 h-4 text-sky-500/60" />
+            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-500/60 shrink-0" />
           </div>
 
-          <div className="glass-card card-glow-violet animate-enter stagger-3 p-5 rounded-2xl flex items-center justify-between group">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Zap className="w-5 h-5" />
+          <div className="glass-card card-glow-violet animate-enter stagger-3 p-3.5 sm:p-5 rounded-2xl flex items-center justify-between gap-2 group min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-[9px] font-extrabold tracking-widest text-muted-foreground uppercase">
+              <div className="min-w-0">
+                <p className="text-[9px] font-extrabold tracking-widest text-muted-foreground uppercase truncate">
                   NODES SYNC
                 </p>
-                <p className="text-xl font-extrabold text-foreground tracking-tight mt-0.5">
+                <p className="text-lg sm:text-xl font-extrabold text-foreground tracking-tight mt-0.5 truncate">
                   Real-time
                 </p>
               </div>
             </div>
-            <Sparkles className="w-4 h-4 text-violet-500/60" />
+            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-500/60 shrink-0" />
           </div>
         </div>
       </div>

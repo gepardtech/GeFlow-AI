@@ -92,6 +92,7 @@ import {
 } from "./src/server/subscriptions/subscriptionLifecycleService";
 import { detectConversationalLanguage } from "./src/server/ai/languageDetector";
 import { mobileNavigationService } from "./src/server/navigation/mobileNavigationService";
+import { aiAssistantMobileSettingsService } from "./src/server/ai/aiAssistantMobileSettingsService";
 import { passwordSecurityService } from "./src/server/auth/passwordSecurityService";
 import { errorMonitoringService } from "./src/server/monitoring/errorMonitoringService";
 import { databaseBackupService } from "./src/server/backup/backupService";
@@ -10480,6 +10481,70 @@ app.post("/api/admin/mobile-navigation/:scope/reset", async (req: Request, res: 
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || "Failed to reset mobile navigation configuration." });
+  }
+});
+
+// ============================================================================
+// AI Assistant Mobile Avatar & Display Settings API Routes
+// ============================================================================
+app.get("/api/ai-assistant/mobile-settings", async (_req: Request, res: Response) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    const settings = await aiAssistantMobileSettingsService.getSettings();
+    return res.json({ success: true, settings });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to load AI Assistant mobile settings.",
+    });
+  }
+});
+
+app.put("/api/admin/ai-assistant/mobile-settings", async (req: Request, res: Response) => {
+  try {
+    const actor = await mobileNavigationService.requireAdmin(req, res, "write");
+    if (!actor) return;
+
+    const result = await aiAssistantMobileSettingsService.saveSettings({
+      payload: req.body,
+      actor,
+    });
+
+    if (!result.success) {
+      return res.status(result.status).json({
+        success: false,
+        error: result.error,
+        errors: result.errors,
+      });
+    }
+
+    return res.json({
+      success: true,
+      settings: result.settings,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to save AI Assistant mobile settings.",
+    });
+  }
+});
+
+app.post("/api/admin/ai-assistant/mobile-settings/reset", async (req: Request, res: Response) => {
+  try {
+    const actor = await mobileNavigationService.requireAdmin(req, res, "write");
+    if (!actor) return;
+
+    const result = await aiAssistantMobileSettingsService.resetSettings(actor);
+    return res.json({
+      success: true,
+      settings: result.settings,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to reset AI Assistant mobile settings.",
+    });
   }
 });
 

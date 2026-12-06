@@ -330,86 +330,86 @@ const UserSupport = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="mobile-cta-row sm:flex-wrap shrink-0">
             <Button
               data-ai-demo="true"
               onClick={() => setSupportAiOpen(true)}
-              className="h-11 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs gap-2 border-0"
+              className="h-9 sm:h-11 px-3 sm:px-4 rounded-xl sm:rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] sm:text-xs shadow-xs gap-1.5 sm:gap-2 border-0 whitespace-nowrap shrink-0"
             >
-              <LifeBuoy className="w-4 h-4" /> Ask Support AI
+              <LifeBuoy className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> Ask Support AI
             </Button>
             <Button
               onClick={() => setOpen(true)}
-              className="cta-btn h-11 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-xs gap-1.5 border-0"
+              className="cta-btn h-9 sm:h-11 px-3 sm:px-4 rounded-xl sm:rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold text-[11px] sm:text-xs gap-1.5 border-0 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" /> New Ticket
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> New Ticket
             </Button>
           </div>
         </div>
 
         {/* Stats Metrics (3 Cards) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="glass-card card-glow-sky animate-enter stagger-1 p-4 rounded-2xl flex items-center justify-between group">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <AlertCircle className="w-5 h-5" />
+        <div className="stories-slider-2col md:grid-cols-3 gap-2.5 sm:gap-4 min-w-0">
+          <div className="glass-card card-glow-sky animate-enter stagger-1 p-3 sm:p-4 rounded-2xl flex items-center justify-between gap-2 group min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
+              <div className="min-w-0">
+                <p className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground truncate">
                   OPEN TICKETS
                 </p>
-                <p className="text-xl font-black text-foreground mt-0.5">{stats.openCount}</p>
+                <p className="text-lg sm:text-xl font-black text-foreground mt-0.5">{stats.openCount}</p>
               </div>
             </div>
-            <span className="text-[11px] font-bold text-muted-foreground">{stats.total} Total</span>
+            <span className="text-[10px] sm:text-[11px] font-bold text-muted-foreground shrink-0">{stats.total} Total</span>
           </div>
 
-          <div className="glass-card card-glow-amber animate-enter stagger-2 p-4 rounded-2xl flex items-center justify-between group">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Clock className="w-5 h-5" />
+          <div className="glass-card card-glow-amber animate-enter stagger-2 p-3 sm:p-4 rounded-2xl flex items-center justify-between gap-2 group min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
+              <div className="min-w-0">
+                <p className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground truncate">
                   PENDING REVIEW
                 </p>
-                <p className="text-xl font-black text-foreground mt-0.5">{stats.pendingCount}</p>
+                <p className="text-lg sm:text-xl font-black text-foreground mt-0.5">{stats.pendingCount}</p>
               </div>
             </div>
-            <span className="text-[11px] font-bold text-amber-500">In Progress</span>
+            <span className="text-[10px] sm:text-[11px] font-bold text-amber-500 shrink-0">In Progress</span>
           </div>
 
-          <div className="glass-card card-glow-emerald animate-enter stagger-3 p-4 rounded-2xl flex items-center justify-between group">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <CheckCircle className="w-5 h-5" />
+          <div className="glass-card card-glow-emerald animate-enter stagger-3 p-3 sm:p-4 rounded-2xl flex items-center justify-between gap-2 group min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
+              <div className="min-w-0">
+                <p className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground truncate">
                   RESOLVED
                 </p>
-                <p className="text-xl font-black text-foreground mt-0.5">{stats.resolvedCount}</p>
+                <p className="text-lg sm:text-xl font-black text-foreground mt-0.5">{stats.resolvedCount}</p>
               </div>
             </div>
-            <span className="text-[11px] font-bold text-emerald-500">Completed</span>
+            <span className="text-[10px] sm:text-[11px] font-bold text-emerald-500 shrink-0">Completed</span>
           </div>
         </div>
 
         {/* Support AI Instant Self-Service Hub */}
-        <div data-ai-demo="true" className="p-5 rounded-3xl bg-card border border-border shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 shadow-xs">
-                <LifeBuoy className="w-5 h-5" />
+        <div data-ai-demo="true" className="p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl bg-card border border-border shadow-xs space-y-3.5 sm:space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 shadow-xs shrink-0">
+                <LifeBuoy className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-extrabold text-base text-foreground">GeFlow Support AI — Technical Helpdesk</h3>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-extrabold text-sm sm:text-base text-foreground">GeFlow Support AI — Technical Helpdesk</h3>
                   <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                     Hardware & Setup
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 leading-relaxed">
                   Instant guidance for thermal printing (ESC/POS), barcode scanners, POS returns, inventory restock & multi-tenant access.
                 </p>
               </div>
@@ -418,13 +418,13 @@ const UserSupport = () => {
             <Button
               variant="outline"
               onClick={() => setSupportAiOpen(true)}
-              className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
+              className="h-8 sm:h-9 px-3 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-bold gap-1.5 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 self-start sm:self-auto whitespace-nowrap shrink-0"
             >
               <LifeBuoy className="w-3.5 h-3.5" /> Launch Support AI Assistant
             </Button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 pt-1">
             {LIVE_TROUBLESHOOT_TOPICS.map((item, idx) => {
               const Icon = item.icon;
               return (
@@ -441,19 +441,19 @@ const UserSupport = () => {
                     setAiSolution(item.quickFix);
                     setOpen(true);
                   }}
-                  className="p-3.5 rounded-2xl bg-muted/30 hover:bg-muted/60 border border-border text-left transition flex flex-col justify-between group"
+                  className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-muted/30 hover:bg-muted/60 border border-border text-left transition flex flex-col justify-between group min-w-0"
                 >
                   <div>
-                    <div className="w-8 h-8 rounded-xl bg-background border border-border flex items-center justify-center text-foreground group-hover:text-sky-500 transition-colors mb-2.5">
-                      <Icon className="w-4 h-4" />
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-background border border-border flex items-center justify-center text-foreground group-hover:text-sky-500 transition-colors mb-2">
+                      <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
-                    <p className="font-bold text-xs text-foreground leading-snug">{item.title}</p>
-                    <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
+                    <p className="font-bold text-[11px] sm:text-xs text-foreground leading-snug line-clamp-2">{item.title}</p>
+                    <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
                       {item.desc}
                     </p>
                   </div>
-                  <span className="text-[10px] font-bold text-sky-500 mt-2 flex items-center gap-1 group-hover:underline">
-                    Quick solution & ticket →
+                  <span className="text-[9px] sm:text-[10px] font-bold text-sky-500 mt-2 flex items-center gap-1 group-hover:underline">
+                    Quick fix →
                   </span>
                 </button>
               );
@@ -463,20 +463,20 @@ const UserSupport = () => {
 
         {/* Tickets Section: Controls & Search */}
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="flex flex-row items-center justify-between gap-2 sm:gap-3">
+            <div className="relative flex-1 min-w-0 max-w-md">
+              <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
-                placeholder="Search tickets by subject or number..."
+                placeholder="Search tickets..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-11 pl-10 rounded-2xl bg-card border-border text-xs sm:text-sm"
+                className="h-9 sm:h-11 pl-9 rounded-xl sm:rounded-2xl bg-card border-border text-xs sm:text-sm"
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="h-11 w-40 rounded-2xl bg-card border-border text-xs font-semibold">
+                <SelectTrigger className="h-9 sm:h-11 w-28 sm:w-40 rounded-xl sm:rounded-2xl bg-card border-border text-[11px] sm:text-xs font-semibold">
                   <SelectValue placeholder="All Statuses" />
                 </SelectTrigger>
                 <SelectContent className="text-xs">
@@ -784,8 +784,8 @@ const UserSupport = () => {
           </DialogContent>
         </Dialog>
 
-        {/* Persistent Floating Support AI Assistant Quick-Launch Button */}
-        <div data-ai-demo="true" className="fixed bottom-6 right-6 z-40">
+        {/* Persistent Floating Support AI Assistant Quick-Launch Button (desktop only; mobile uses header/hub buttons & global AI avatar) */}
+        <div data-ai-demo="true" className="hidden md:block fixed bottom-6 right-6 z-40">
           <Button
             data-ai-demo="true"
             onClick={() => setSupportAiOpen(true)}

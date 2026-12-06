@@ -7,6 +7,7 @@ import { app } from "../../../server.impl";
 import { mobileNavigationService } from "./mobileNavigationService";
 import { adminAgentManagementService } from "../agents/adminAgentManagementService";
 import { buildDefaultMobileNavConfig } from "../../shared/mobileNavigationRegistry";
+import { aiAssistantMobileSettingsService } from "../ai/aiAssistantMobileSettingsService";
 
 const SUPER_ADMIN_HDR = {
   "x-user-id": "adm_super_nav_01",
@@ -57,12 +58,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   mobileNavigationService.resetCacheForTests();
+  aiAssistantMobileSettingsService.resetCacheForTests();
   adminAgentManagementService.clearAdminPermissionOverrides();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
 beforeEach(() => {
   mobileNavigationService.resetCacheForTests();
+  aiAssistantMobileSettingsService.resetCacheForTests();
   adminAgentManagementService.clearAdminPermissionOverrides();
   adminAgentManagementService.setAdminRoleForUser("adm_readonly_nav_01", "read_only_admin");
 });
@@ -242,6 +245,66 @@ describe("Mobile Navigation Backend & RBAC API Tests", () => {
       code: "123456",
     });
     expect(unauth.status).toBe(401);
+  });
+
+  it("manages DB-synced AI Assistant Mobile Avatar settings with RBAC, URL/XSS validation, and reset", async () => {
+    const initialGet = await apiReq("GET", "/api/ai-assistant/mobile-settings", NORMAL_USER_HDR);
+    expect(initialGet.status).toBe(200);
+    expect(initialGet.json.settings.display_name).toBe("Maryam AI");
+    expect(initialGet.json.settings.avatar_url).toBeNull();
+    expect(initialGet.json.settings.enabled_on_mobile).toBe(true);
+
+    // Reject normal user and read_only_admin writes
+    const userPut = await apiReq("PUT", "/api/admin/ai-assistant/mobile-settings", NORMAL_USER_HDR, {
+      avatar_url: "https://cdn.example.com/maryam.png",
+      display_name: "Maryam Pro",
+      enabled_on_mobile: true,
+    });
+    expect(userPut.status).toBe(403);
+
+    const roPut = await apiReq("PUT", "/api/admin/ai-assistant/mobile-settings", READONLY_ADMIN_HDR, {
+      avatar_url: "https://cdn.example.com/maryam.png",
+      display_name: "Maryam Pro",
+      enabled_on_mobile: true,
+    });
+    expect(roPut.status).toBe(403);
+
+    // Reject javascript: XSS image scheme or script display name
+    const badScheme = await apiReq("PUT", "/api/admin/ai-assistant/mobile-settings", SUPER_ADMIN_HDR, {
+      avatar_url: "javascript:alert(1)",
+      display_name: "Maryam AI",
+      enabled_on_mobile: true,
+    });
+    expect(badScheme.status).toBe(400);
+
+    const badName = await apiReq("PUT", "/api/admin/ai-assistant/mobile-settings", SUPER_ADMIN_HDR, {
+      avatar_url: null,
+      display_name: "<script>alert(1)</script>",
+      enabled_on_mobile: true,
+    });
+    expect(badName.status).toBe(400);
+
+    // Valid super admin update persists across subsequent GET
+    const validDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const saved = await apiReq("PUT", "/api/admin/ai-assistant/mobile-settings", SUPER_ADMIN_HDR, {
+      avatar_url: validDataUri,
+      display_name: "Maryam Concierge",
+      enabled_on_mobile: true,
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.json.settings.avatar_url).toBe(validDataUri);
+    expect(saved.json.settings.display_name).toBe("Maryam Concierge");
+
+    const verifyGet = await apiReq("GET", "/api/ai-assistant/mobile-settings", NORMAL_USER_HDR);
+    expect(verifyGet.status).toBe(200);
+    expect(verifyGet.json.settings.avatar_url).toBe(validDataUri);
+    expect(verifyGet.json.settings.display_name).toBe("Maryam Concierge");
+
+    // Reset restores defaults
+    const resetRes = await apiReq("POST", "/api/admin/ai-assistant/mobile-settings/reset", SUPER_ADMIN_HDR);
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.json.settings.avatar_url).toBeNull();
+    expect(resetRes.json.settings.display_name).toBe("Maryam AI");
   });
 });
 
