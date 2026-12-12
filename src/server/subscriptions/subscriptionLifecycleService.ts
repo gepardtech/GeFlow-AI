@@ -7,10 +7,12 @@ import { referralStorage } from "../referrals/referralStorage";
 
 export type CanonicalPlanId = "free" | "standard" | "premium" | "lifetime";
 export type PaidTierKey = "standard" | "premium";
-export type BillingCycle = "monthly" | "yearly" | "lifetime";
+export type BillingCycle = "monthly" | "yearly" | "lifetime" | "custom";
+export type CustomDurationUnit = "days" | "months" | "years";
 
 export type LifecycleStatus =
   | "active"
+  | "trialing"
   | "renewal_due"
   | "renewal_processing"
   | "payment_failed"
@@ -141,6 +143,10 @@ export interface UserSubscriptionLifecycleRecord {
   lastLifecycleError: string | null;
   lastLifecycleProcessedAt: string | null;
   remindersSentByPeriod: Record<string, Record<string, string>>;
+  isTrial?: boolean;
+  customDurationValue?: number | null;
+  customDurationUnit?: CustomDurationUnit | null;
+  customDurationLabel?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -293,6 +299,14 @@ function writeStore(store: LifecycleStoreShape): void {
 }
 
 /**
+ * Deterministic UTC calendar-day arithmetic preserving exact time-of-day.
+ */
+export function addCalendarDaysUTC(baseInput: Date | string, days: number): Date {
+  const base = typeof baseInput === "string" ? new Date(baseInput) : new Date(baseInput.getTime());
+  return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+/**
  * Deterministic UTC calendar-month arithmetic clamping month-end days
  * (e.g., Jan 31 + 1 month -> Feb 28 in non-leap year, Feb 29 in leap year).
  */
@@ -322,8 +336,40 @@ export function addCalendarYearsUTC(baseInput: Date | string, years: number): Da
   return addCalendarMonthsUTC(baseInput, years * 12);
 }
 
-export function computePeriodEndUTC(startInput: Date | string, cycle: BillingCycle): string | null {
+export function computeCustomPeriodEndUTC(
+  startInput: Date | string,
+  value: number,
+  unit: CustomDurationUnit
+): string {
+  const cleanVal = Math.max(1, Math.floor(Number(value) || 1));
+  if (unit === "days") {
+    return addCalendarDaysUTC(startInput, cleanVal).toISOString();
+  }
+  if (unit === "years") {
+    return addCalendarYearsUTC(startInput, cleanVal).toISOString();
+  }
+  return addCalendarMonthsUTC(startInput, cleanVal).toISOString();
+}
+
+export function formatCustomDurationLabel(value: number, unit: CustomDurationUnit): string {
+  const cleanVal = Math.max(1, Math.floor(Number(value) || 1));
+  const singular = unit === "days" ? "Day" : unit === "years" ? "Year" : "Month";
+  const plural = unit === "days" ? "Days" : unit === "years" ? "Years" : "Months";
+  return `${cleanVal} ${cleanVal === 1 ? singular : plural}`;
+}
+
+export function computePeriodEndUTC(
+  startInput: Date | string,
+  cycle: BillingCycle,
+  customDuration?: { value: number; unit: CustomDurationUnit } | null
+): string | null {
   if (cycle === "lifetime") return null;
+  if (cycle === "custom") {
+    if (customDuration && customDuration.value >= 1) {
+      return computeCustomPeriodEndUTC(startInput, customDuration.value, customDuration.unit);
+    }
+    return addCalendarMonthsUTC(startInput, 1).toISOString();
+  }
   const dt = cycle === "yearly" ? addCalendarYearsUTC(startInput, 1) : addCalendarMonthsUTC(startInput, 1);
   return dt.toISOString();
 }
@@ -349,6 +395,9 @@ export function normalizeBillingCycle(rawPlan?: string | null, rawCycle?: string
   if (c === "yearly" || c === "annual" || p.includes("yearly")) {
     return "yearly";
   }
+  if (c === "custom" || p.includes("custom") || p.includes("trial")) {
+    return "custom";
+  }
   return "monthly";
 }
 
@@ -360,6 +409,9 @@ export function formatCanonicalPlanSlug(
   if (plan === "free") return "free";
   if (plan === "lifetime" || cycle === "lifetime") {
     return paidTier === "standard" ? "standard_lifetime" : "premium_lifetime";
+  }
+  if (cycle === "custom") {
+    return `${plan}_custom`;
   }
   return `${plan}_${cycle === "yearly" ? "yearly" : "monthly"}`;
 }
@@ -526,6 +578,69 @@ function dispatchLifecycleNotification(
   return notif;
 }
 
+const SAFE_SUBSCRIPTION_USER_ID_RE = /^[a-zA-Z0-9_-]{4,128}$/;
+
+function isMissingColumnError(err: any): boolean {
+  const msg = String(err?.message || err?.details || err?.hint || "").toLowerCase();
+  const code = String(err?.code || "");
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    (msg.includes("column") && (msg.includes("does not exist") || msg.includes("schema cache") || msg.includes("could not find")))
+  );
+}
+
+async function insertSubscriptionSafe(dbClient: any, row: Record<string, any>): Promise<{ error: any }> {
+  const first = await dbClient.from("subscriptions").insert(row);
+  if (!first?.error) return { error: null };
+  if (isMissingColumnError(first.error)) {
+    const coreRow: Record<string, any> = {
+      owner_user_id: row.owner_user_id,
+      tier: row.tier,
+      cycle: row.cycle,
+      status: row.status,
+      amount: row.amount ?? 0,
+      next_billing_date: row.next_billing_date ?? null,
+      created_at: row.created_at || new Date().toISOString(),
+      updated_at: row.updated_at || new Date().toISOString(),
+    };
+    const retry = await dbClient.from("subscriptions").insert(coreRow);
+    return { error: retry?.error || null };
+  }
+  return { error: first.error };
+}
+
+async function updateSubscriptionsSafe(
+  dbClient: any,
+  ownerUserId: string,
+  fromStatuses: string[],
+  patch: Record<string, any>
+): Promise<{ error: any }> {
+  const first = await dbClient
+    .from("subscriptions")
+    .update(patch)
+    .eq("owner_user_id", ownerUserId)
+    .in("status", fromStatuses);
+  if (!first?.error) return { error: null };
+  if (isMissingColumnError(first.error)) {
+    const corePatch: Record<string, any> = {
+      status: patch.status,
+      updated_at: patch.updated_at || new Date().toISOString(),
+    };
+    if (patch.next_billing_date !== undefined) corePatch.next_billing_date = patch.next_billing_date;
+    if (patch.cycle !== undefined) corePatch.cycle = patch.cycle;
+    if (patch.tier !== undefined) corePatch.tier = patch.tier;
+    if (patch.amount !== undefined) corePatch.amount = patch.amount;
+    const retry = await dbClient
+      .from("subscriptions")
+      .update(corePatch)
+      .eq("owner_user_id", ownerUserId)
+      .in("status", fromStatuses);
+    return { error: retry?.error || null };
+  }
+  return { error: first.error };
+}
+
 async function syncUserPlanAndSubscriptionToDatabases(params: {
   userId: string;
   profilePlanSlug: string;
@@ -536,23 +651,24 @@ async function syncUserPlanAndSubscriptionToDatabases(params: {
     cycle?: BillingCycle;
     tier?: string;
     amount?: number;
+    expiredAt?: string | null;
+    downgradedAt?: string | null;
   };
   updateAuthMetadata?: boolean;
 }): Promise<void> {
   const nowIso = getLifecycleNow().toISOString();
+  const safeIdFilter = SAFE_SUBSCRIPTION_USER_ID_RE.test(params.userId)
+    ? `user_id.eq.${params.userId},id.eq.${params.userId}`
+    : null;
+
+  const updateProfile = (dbClient: any) => {
+    const q = dbClient.from("profiles").update({ plan: params.profilePlanSlug, updated_at: nowIso });
+    return safeIdFilter ? q.or(safeIdFilter) : q.eq("user_id", params.userId);
+  };
+
   const tasks: Promise<any>[] = [
-    Promise.resolve(
-      serverSupabase
-        .from("profiles")
-        .update({ plan: params.profilePlanSlug, updated_at: nowIso })
-        .eq("user_id", params.userId)
-    ),
-    Promise.resolve(
-      bgSupabase
-        .from("profiles")
-        .update({ plan: params.profilePlanSlug, updated_at: nowIso })
-        .eq("user_id", params.userId)
-    ),
+    Promise.resolve(updateProfile(serverSupabase)),
+    Promise.resolve(updateProfile(bgSupabase)),
   ];
 
   if (params.updateAuthMetadata !== false) {
@@ -588,23 +704,16 @@ async function syncUserPlanAndSubscriptionToDatabases(params: {
     if (upd.cycle) patch.cycle = upd.cycle;
     if (upd.tier) patch.tier = upd.tier;
     if (upd.amount !== undefined) patch.amount = upd.amount;
+    if (upd.expiredAt !== undefined) patch.expired_at = upd.expiredAt;
+    if (upd.downgradedAt !== undefined) patch.downgrade_processed_at = upd.downgradedAt;
 
-    const statuses = upd.fromStatuses && upd.fromStatuses.length > 0 ? upd.fromStatuses : ["active", "trialing"];
+    const statuses =
+      upd.fromStatuses && upd.fromStatuses.length > 0
+        ? upd.fromStatuses
+        : ["active", "trialing", "past_due", "renewal_due", "requires_action"];
     tasks.push(
-      Promise.resolve(
-        serverSupabase
-          .from("subscriptions")
-          .update(patch)
-          .eq("owner_user_id", params.userId)
-          .in("status", statuses)
-      ),
-      Promise.resolve(
-        bgSupabase
-          .from("subscriptions")
-          .update(patch)
-          .eq("owner_user_id", params.userId)
-          .in("status", statuses)
-      )
+      updateSubscriptionsSafe(serverSupabase, params.userId, statuses, patch),
+      updateSubscriptionsSafe(bgSupabase, params.userId, statuses, patch)
     );
   }
 
@@ -703,10 +812,15 @@ async function hydrateRecordFromSupabaseIfNeeded(
     }
 
     const toArr = (v: any) => (Array.isArray(v) ? v : v ? [v] : []);
-    const allSubs = [...toArr(subRes.data), ...toArr(bgSubRes.data)];
-    // Prefer active/trialing subscription first; otherwise latest row
+    const allSubs = [...toArr(subRes.data), ...toArr(bgSubRes.data)].sort((a, b) => {
+      const aMs = new Date(a?.updated_at || a?.created_at || 0).getTime() || 0;
+      const bMs = new Date(b?.updated_at || b?.created_at || 0).getTime() || 0;
+      return bMs - aMs;
+    });
+    // Prefer newest active/trialing subscription first; otherwise newest past-due/expired row
     liveSubRow =
       allSubs.find((s) => s.status === "active" || s.status === "trialing") ||
+      allSubs.find((s) => s.status === "past_due" || s.status === "renewal_due" || s.status === "requires_action") ||
       allSubs[0] ||
       null;
   } catch {
@@ -792,6 +906,10 @@ function buildRecordFromSupabaseRow(userId: string, subRow: any, existing?: User
     lastLifecycleError: subRow.last_lifecycle_error || existing?.lastLifecycleError || null,
     lastLifecycleProcessedAt: existing?.lastLifecycleProcessedAt || null,
     remindersSentByPeriod: existing?.remindersSentByPeriod || {},
+    isTrial: rawStatus === "trialing" || Boolean(existing?.isTrial),
+    customDurationValue: existing?.customDurationValue ?? null,
+    customDurationUnit: existing?.customDurationUnit ?? null,
+    customDurationLabel: existing?.customDurationLabel ?? null,
     createdAt: subRow.created_at || existing?.createdAt || nowIso,
     updatedAt: subRow.updated_at || nowIso,
   };
@@ -994,11 +1112,18 @@ export async function recordAdminSubscriptionAssignment(params: {
   userId: string;
   plan: CanonicalPlanId;
   cycle: BillingCycle;
-  status: "active" | "suspended";
+  status: "active" | "trialing" | "suspended";
   nextBillingDate: string | null;
   paidTier?: PaidTierKey | null;
   adminUserId?: string;
   reason?: string;
+  isTrial?: boolean;
+  customDuration?: { value: number; unit: CustomDurationUnit } | null;
+  customDurationLabel?: string | null;
+  startDateOverride?: string | null;
+  paymentMethodLabel?: string | null;
+  notifyUser?: boolean;
+  isExtension?: boolean;
 }): Promise<UserSubscriptionLifecycleRecord> {
   return withUserLifecycleLock(params.userId, async () => {
     const store = readStore();
@@ -1016,6 +1141,21 @@ export async function recordAdminSubscriptionAssignment(params: {
         ? "standard"
         : "premium";
 
+    const computedStatus: LifecycleStatus =
+      params.plan === "free"
+        ? "free"
+        : params.plan === "lifetime"
+        ? "lifetime"
+        : params.status === "suspended"
+        ? "past_due"
+        : params.status === "trialing" || params.isTrial
+        ? "trialing"
+        : "active";
+
+    const customLabel =
+      params.customDurationLabel ||
+      (params.customDuration ? formatCustomDurationLabel(params.customDuration.value, params.customDuration.unit) : null);
+
     const record: UserSubscriptionLifecycleRecord = {
       subscriptionId: `sub_admin_${Date.now()}`,
       userId: params.userId,
@@ -1023,14 +1163,14 @@ export async function recordAdminSubscriptionAssignment(params: {
       paidTier,
       rawPlan: formatCanonicalPlanSlug(params.plan, params.cycle, paidTier),
       cycle: params.cycle,
-      status: params.plan === "free" ? "free" : params.plan === "lifetime" ? "lifetime" : params.status === "suspended" ? "past_due" : "active",
+      status: computedStatus,
       source: "admin_manual",
-      startDate: nowIso,
+      startDate: params.startDateOverride || nowIso,
       currentPeriodStart: nowIso,
       currentPeriodEnd: params.nextBillingDate,
       expiryDate: params.nextBillingDate,
       nextRenewalDate: params.plan === "free" || params.plan === "lifetime" ? null : params.nextBillingDate,
-      lastRenewalAt: null,
+      lastRenewalAt: params.isExtension ? nowIso : existing?.lastRenewalAt || null,
       lastPaymentAt: null,
       lastPaymentOrderId: null,
       amount: 0,
@@ -1042,11 +1182,17 @@ export async function recordAdminSubscriptionAssignment(params: {
       provider: "admin_manual",
       providerCustomerId: null,
       providerPaymentMethodId: null,
-      paymentMethodLabel: "Admin Manual Assignment",
+      paymentMethodLabel:
+        params.paymentMethodLabel ||
+        (computedStatus === "trialing"
+          ? `Admin Manual Trial${customLabel ? ` (${customLabel})` : ""}`
+          : customLabel
+          ? `Admin Manual (${customLabel})`
+          : "Admin Manual Assignment"),
       cancelAtPeriodEnd: false,
       cancellationRequestedAt: null,
       cancellationEffectiveAt: null,
-      upcomingCycle: params.cycle === "lifetime" || params.plan === "free" ? null : params.cycle,
+      upcomingCycle: params.cycle === "lifetime" || params.plan === "free" || params.cycle === "custom" ? null : params.cycle,
       expiredAt: null,
       downgradedAt: params.plan === "free" ? nowIso : null,
       previousPaidPlan: params.plan === "free" ? existing?.plan || null : null,
@@ -1057,6 +1203,10 @@ export async function recordAdminSubscriptionAssignment(params: {
       lastLifecycleError: null,
       lastLifecycleProcessedAt: nowIso,
       remindersSentByPeriod: {},
+      isTrial: computedStatus === "trialing",
+      customDurationValue: params.customDuration?.value ?? null,
+      customDurationUnit: params.customDuration?.unit ?? null,
+      customDurationLabel: customLabel,
       createdAt: existing?.createdAt || nowIso,
       updatedAt: nowIso,
     };
@@ -1072,8 +1222,50 @@ export async function recordAdminSubscriptionAssignment(params: {
       statusBefore: existing?.status || "free",
       statusAfter: record.status,
       reason: params.reason || "Admin assigned subscription tier",
-      metadata: { adminUserId: params.adminUserId || null, source: "admin_manual" },
+      metadata: {
+        adminUserId: params.adminUserId || null,
+        source: "admin_manual",
+        isTrial: Boolean(record.isTrial),
+        isExtension: Boolean(params.isExtension),
+        customDurationValue: record.customDurationValue,
+        customDurationUnit: record.customDurationUnit,
+        customDurationLabel: record.customDurationLabel,
+        expiryDate: record.expiryDate,
+      },
     });
+
+    if (params.notifyUser) {
+      const tierLabel = paidTier === "standard" ? "Standard" : "Premium";
+      const expiryFormatted = params.nextBillingDate
+        ? new Date(params.nextBillingDate).toUTCString().slice(0, 16)
+        : null;
+      const title =
+        params.plan === "free"
+          ? "Workspace Plan Changed to Free"
+          : params.isExtension
+          ? `Subscription Extended: ${tierLabel}`
+          : computedStatus === "trialing"
+          ? `Trial Access Granted: ${tierLabel}${customLabel ? ` (${customLabel})` : ""}`
+          : `Plan Updated: ${params.plan === "lifetime" ? `${tierLabel} Lifetime` : tierLabel}`;
+      const description =
+        params.plan === "free"
+          ? "An administrator updated your workspace subscription to the Free tier. Your existing business records remain preserved."
+          : params.plan === "lifetime"
+          ? `An administrator assigned permanent ${tierLabel} Lifetime access to your workspace.`
+          : params.isExtension
+          ? `Your ${tierLabel} access has been manually extended${customLabel ? ` by ${customLabel}` : ""}. New period ends on ${expiryFormatted || "N/A"}.`
+          : computedStatus === "trialing"
+          ? `You have been granted ${customLabel || "custom"} trial access to ${tierLabel} features through ${expiryFormatted || "N/A"}.`
+          : `An administrator updated your workspace to ${tierLabel}${customLabel ? ` (${customLabel})` : ""} through ${expiryFormatted || "N/A"}.`;
+
+      dispatchLifecycleNotification(store, {
+        userId: params.userId,
+        subscriptionId: record.subscriptionId,
+        eventType: "subscription_activated",
+        title,
+        description,
+      });
+    }
 
     writeStore(store);
     return record;
@@ -1256,8 +1448,10 @@ async function performExpiryAndDowngradeToFree(
     userId: record.userId,
     profilePlanSlug: "free",
     subStatusUpdate: {
-      fromStatuses: ["active", "trialing"],
+      fromStatuses: ["active", "trialing", "past_due", "renewal_due", "requires_action"],
       newStatus: targetDbStatus,
+      expiredAt: nowIso,
+      downgradedAt: nowIso,
     },
   });
 
@@ -1399,7 +1593,10 @@ export async function evaluateUserSubscriptionLifecycle(
         (record.paidTier !== rebuilt.paidTier ||
           record.rawPlan !== rebuilt.rawPlan ||
           record.plan !== rebuilt.plan ||
-          record.cycle !== rebuilt.cycle);
+          record.cycle !== rebuilt.cycle ||
+          (rebuilt.source === "admin_manual" &&
+            dbUpdatedMs > storeUpdatedMs &&
+            (record.expiryDate !== rebuilt.expiryDate || record.status !== rebuilt.status)));
       const newerDbRowThanDowngrade =
         Boolean(record) &&
         (liveStatus === "active" || liveStatus === "trialing") &&
@@ -1439,6 +1636,33 @@ export async function evaluateUserSubscriptionLifecycle(
         };
         store.recordsByUserId[userId] = record;
         writeStore(store);
+      } else if (
+        processTransitions &&
+        (liveStatus === "active" ||
+          liveStatus === "trialing" ||
+          liveStatus === "past_due" ||
+          liveStatus === "renewal_due" ||
+          liveStatus === "requires_action") &&
+        (record.plan === "free" || record.status === "expired" || record.status === "cancelled" || record.status === "refunded") &&
+        rebuilt.plan !== "free" &&
+        rebuilt.plan !== "lifetime" &&
+        rebuilt.cycle !== "lifetime"
+      ) {
+        // Store already recorded expiry/downgrade, but a DB row remained active/trialing past expiry -> repair DB state!
+        const dbExpIso = rebuilt.expiryDate || rebuilt.currentPeriodEnd;
+        const dbExpMs = dbExpIso ? new Date(dbExpIso).getTime() : 0;
+        if (!Number.isFinite(dbExpMs) || dbExpMs <= nowMs) {
+          await syncUserPlanAndSubscriptionToDatabases({
+            userId,
+            profilePlanSlug: "free",
+            subStatusUpdate: {
+              fromStatuses: ["active", "trialing", "past_due", "renewal_due", "requires_action"],
+              newStatus: record.status === "cancelled" ? "cancelled" : "expired",
+              expiredAt: record.expiredAt || nowIso,
+              downgradedAt: record.downgradedAt || nowIso,
+            },
+          });
+        }
       }
     } else if (!record) {
       // STRICT SECURITY RULE: No active subscription row exists!
@@ -1497,6 +1721,17 @@ export async function evaluateUserSubscriptionLifecycle(
           profilePlanSlug: "free",
         });
       }
+    } else if (
+      processTransitions &&
+      record.plan === "free" &&
+      profileRow?.plan &&
+      String(profileRow.plan).toLowerCase() !== "free"
+    ) {
+      // Store already reflects free/expired, repair lingering paid slug on profiles
+      await syncUserPlanAndSubscriptionToDatabases({
+        userId,
+        profilePlanSlug: "free",
+      });
     }
 
     // Lifetime plan check: exempt from recurring expiry and reminders
@@ -2054,21 +2289,32 @@ export async function runSubscriptionLifecycleScheduler(
     const store = readStore();
     const userIds = new Set<string>(Object.keys(store.recordsByUserId || {}));
 
-    // Also pull all active/trialing/past-due recurring subscriptions from Supabase so offline users & downtime gaps are caught
+    // Also pull all active/trialing/past-due recurring subscriptions & paid profiles from Supabase so offline users & downtime gaps are caught
     try {
-      const [{ data: srvSubs }, { data: bgSubs }] = await Promise.all([
+      const [{ data: srvSubs }, { data: bgSubs }, { data: srvPaidProfs }, { data: bgPaidProfs }] = await Promise.all([
         serverSupabase
           .from("subscriptions")
           .select("owner_user_id, status, tier, cycle, next_billing_date")
-          .in("status", ["active", "trialing", "past_due", "requires_action"]),
+          .in("status", ["active", "trialing", "past_due", "renewal_due", "requires_action"]),
         bgSupabase
           .from("subscriptions")
           .select("owner_user_id, status, tier, cycle, next_billing_date")
-          .in("status", ["active", "trialing", "past_due", "requires_action"]),
+          .in("status", ["active", "trialing", "past_due", "renewal_due", "requires_action"]),
+        serverSupabase
+          .from("profiles")
+          .select("user_id, plan")
+          .neq("plan", "free"),
+        bgSupabase
+          .from("profiles")
+          .select("user_id, plan")
+          .neq("plan", "free"),
       ]);
       const toArr = (v: any) => (Array.isArray(v) ? v : v ? [v] : []);
       for (const s of [...toArr(srvSubs), ...toArr(bgSubs)]) {
         if (s?.owner_user_id) userIds.add(String(s.owner_user_id));
+      }
+      for (const p of [...toArr(srvPaidProfs), ...toArr(bgPaidProfs)]) {
+        if (p?.user_id) userIds.add(String(p.user_id));
       }
     } catch {
       /* continue with known store userIds */
@@ -2664,19 +2910,352 @@ export async function adminReviewSubscriptionLifecycle(params: {
     profilePlanSlug: rec.rawPlan,
   });
 
-  await serverSupabase.from("subscriptions").update({ status: "superseded" }).eq("owner_user_id", params.targetUserId).in("status", ["active", "trialing"]);
-  await serverSupabase.from("subscriptions").insert({
+  const nowIso = getLifecycleNow().toISOString();
+  const supersedeStatuses = ["active", "trialing", "suspended", "past_due", "renewal_due", "requires_action"];
+  await Promise.allSettled([
+    updateSubscriptionsSafe(serverSupabase, params.targetUserId, supersedeStatuses, { status: "superseded", updated_at: nowIso }),
+    updateSubscriptionsSafe(bgSupabase, params.targetUserId, supersedeStatuses, { status: "superseded", updated_at: nowIso }),
+  ]);
+  const compRow = {
     owner_user_id: params.targetUserId,
     tier: requestedTier,
     cycle: targetCycle,
     status: "active",
     amount: 0,
+    start_date: nowIso,
+    current_period_start: nowIso,
+    current_period_end: nextDate,
     next_billing_date: nextDate,
-    created_at: getLifecycleNow().toISOString(),
-    updated_at: getLifecycleNow().toISOString(),
-  });
+    source: "admin_manual",
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  await Promise.allSettled([
+    insertSubscriptionSafe(serverSupabase, compRow),
+    insertSubscriptionSafe(bgSupabase, compRow),
+  ]);
 
   return { success: true, action: params.action, result: rec };
+}
+
+/**
+ * Admin Manual Plan, Trial Access & Extension Manager:
+ * Allows admins from Admin -> Users to upgrade/downgrade to Free/Standard/Premium,
+ * appoint trial or manual paid access for custom days/months/years (or Monthly/Yearly/Lifetime),
+ * and extend active plans before expiry while preserving remaining paid time.
+ */
+export async function adminManageUserManualPlan(params: {
+  targetUserId: string;
+  adminUserId: string;
+  operation: "set" | "extend";
+  tier: "free" | "standard" | "premium";
+  durationMode: "monthly" | "yearly" | "lifetime" | "custom";
+  customValue?: number;
+  customUnit?: CustomDurationUnit;
+  isTrial?: boolean;
+  reason?: string;
+  accountStatus?: "active" | "suspended";
+}) {
+  const now = getLifecycleNow();
+  const nowMs = now.getTime();
+  const nowIso = now.toISOString();
+
+  if (params.tier === "free") {
+    if (params.operation === "extend") {
+      throw new Error("Free plan cannot be extended. Select Standard or Premium to extend access.");
+    }
+    const rec = await recordAdminSubscriptionAssignment({
+      userId: params.targetUserId,
+      plan: "free",
+      cycle: "monthly",
+      paidTier: null,
+      status: params.accountStatus === "suspended" ? "suspended" : "active",
+      nextBillingDate: null,
+      adminUserId: params.adminUserId,
+      reason: params.reason?.trim() || "Admin manually changed plan to Free",
+      paymentMethodLabel: "Admin Manual Assignment (Free)",
+      notifyUser: true,
+    });
+
+    await syncUserPlanAndSubscriptionToDatabases({
+      userId: params.targetUserId,
+      profilePlanSlug: "free",
+      subStatusUpdate: {
+        fromStatuses: ["active", "trialing", "suspended", "past_due", "renewal_due", "requires_action"],
+        newStatus: "superseded",
+      },
+    });
+
+    try {
+      const freeSubRow = {
+        owner_user_id: params.targetUserId,
+        tier: "free",
+        cycle: "monthly",
+        status: params.accountStatus === "suspended" ? "suspended" : "active",
+        amount: 0,
+        next_billing_date: null,
+        source: "admin_manual",
+        payment_method: "Admin Manual Assignment (Free)",
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      await Promise.allSettled([
+        insertSubscriptionSafe(serverSupabase, freeSubRow),
+        insertSubscriptionSafe(bgSupabase, freeSubRow),
+      ]);
+    } catch {
+      /* best effort DB mirror */
+    }
+
+    try {
+      await referralStorage.ensureHydrated();
+      referralService.syncUserEligibilityOnSubscriptionChange({
+        userId: params.targetUserId,
+        newPlan: "free",
+        newStatus: "free",
+        reason: params.reason?.trim() || "Admin manually downgraded to Free",
+      });
+      await referralStorage.flushSupabaseSync();
+    } catch {
+      /* ignore referral sync error */
+    }
+
+    return {
+      success: true,
+      canonicalPlan: "free",
+      subscription: rec,
+    };
+  }
+
+  const paidTier: PaidTierKey = params.tier === "standard" ? "standard" : "premium";
+
+  if (params.durationMode === "lifetime") {
+    const rec = await recordAdminSubscriptionAssignment({
+      userId: params.targetUserId,
+      plan: "lifetime",
+      cycle: "lifetime",
+      paidTier,
+      status: params.accountStatus === "suspended" ? "suspended" : "active",
+      nextBillingDate: null,
+      adminUserId: params.adminUserId,
+      reason: params.reason?.trim() || `Admin manually assigned ${paidTier} lifetime plan`,
+      paymentMethodLabel: "Admin Manual Lifetime",
+      notifyUser: true,
+    });
+
+    await syncUserPlanAndSubscriptionToDatabases({
+      userId: params.targetUserId,
+      profilePlanSlug: rec.rawPlan,
+      subStatusUpdate: {
+        fromStatuses: ["active", "trialing", "suspended", "past_due", "renewal_due", "requires_action"],
+        newStatus: "superseded",
+      },
+    });
+
+    const ltRow = {
+      owner_user_id: params.targetUserId,
+      tier: paidTier,
+      cycle: "lifetime",
+      status: params.accountStatus === "suspended" ? "suspended" : "active",
+      amount: 0,
+      start_date: nowIso,
+      current_period_start: nowIso,
+      current_period_end: null,
+      next_billing_date: null,
+      source: "admin_manual",
+      payment_method: "Admin Manual Lifetime",
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    await Promise.allSettled([
+      insertSubscriptionSafe(serverSupabase, ltRow),
+      insertSubscriptionSafe(bgSupabase, ltRow),
+    ]);
+
+    try {
+      await referralStorage.ensureHydrated();
+      referralService.syncUserEligibilityOnSubscriptionChange({
+        userId: params.targetUserId,
+        newPlan: normalizePlanTier(rec.rawPlan, "lifetime"),
+        newStatus: "active",
+        reason: params.reason?.trim() || `Admin assigned ${rec.rawPlan}`,
+      });
+      await referralStorage.flushSupabaseSync();
+    } catch {
+      /* ignore referral sync error */
+    }
+
+    return {
+      success: true,
+      canonicalPlan: rec.rawPlan,
+      subscription: rec,
+    };
+  }
+
+  // Monthly / Yearly / Custom Duration (Trial or Paid Manual Access)
+  let durationValue = 1;
+  let durationUnit: CustomDurationUnit = "months";
+  let targetCycle: BillingCycle = "monthly";
+
+  if (params.durationMode === "yearly") {
+    durationValue = 1;
+    durationUnit = "years";
+    targetCycle = "yearly";
+  } else if (params.durationMode === "monthly") {
+    durationValue = 1;
+    durationUnit = "months";
+    targetCycle = "monthly";
+  } else {
+    const rawVal = Math.floor(Number(params.customValue) || 0);
+    const unit: CustomDurationUnit =
+      params.customUnit === "days" || params.customUnit === "years" ? params.customUnit : "months";
+    const maxAllowed = unit === "days" ? 3650 : unit === "months" ? 120 : 50;
+    if (!Number.isFinite(rawVal) || rawVal < 1 || rawVal > maxAllowed) {
+      throw new Error(`Custom duration must be between 1 and ${maxAllowed} ${unit}.`);
+    }
+    durationValue = rawVal;
+    durationUnit = unit;
+    targetCycle = "custom";
+  }
+
+  // Resolve current active/trialing expiry if extending so remaining days are preserved
+  const { liveSubRow } = await hydrateRecordFromSupabaseIfNeeded(params.targetUserId);
+  const store = readStore();
+  const existingStoreRec = store.recordsByUserId[params.targetUserId];
+
+  let anchorDate = now;
+  let preservedStartDate: string | null = null;
+  let preservedCycle: BillingCycle = targetCycle;
+
+  if (params.operation === "extend") {
+    const candidates: Array<{ expiry: string | null; start: string | null; status: string | null; cycle: string | null }> = [];
+    if (existingStoreRec) {
+      candidates.push({
+        expiry: existingStoreRec.expiryDate,
+        start: existingStoreRec.startDate,
+        status: existingStoreRec.status,
+        cycle: existingStoreRec.cycle,
+      });
+    }
+    if (liveSubRow) {
+      candidates.push({
+        expiry: liveSubRow.next_billing_date || liveSubRow.current_period_end || null,
+        start: liveSubRow.start_date || liveSubRow.created_at || null,
+        status: liveSubRow.status || null,
+        cycle: liveSubRow.cycle || null,
+      });
+    }
+
+    let bestFutureExpiryMs = 0;
+    for (const c of candidates) {
+      const st = String(c.status || "").toLowerCase();
+      if (st !== "active" && st !== "trialing" && st !== "renewal_due") continue;
+      if (String(c.cycle || "").toLowerCase() === "lifetime") continue;
+      if (!c.expiry) continue;
+      const ms = new Date(c.expiry).getTime();
+      if (Number.isFinite(ms) && ms > nowMs && ms > bestFutureExpiryMs) {
+        bestFutureExpiryMs = ms;
+        preservedStartDate = c.start;
+        if (c.cycle === "yearly" || c.cycle === "monthly" || c.cycle === "custom") {
+          preservedCycle = c.cycle;
+        }
+      }
+    }
+
+    if (bestFutureExpiryMs > nowMs) {
+      anchorDate = new Date(bestFutureExpiryMs);
+      // If user was already on monthly/yearly and admin extends, keep custom if custom duration requested, or keep monthly/yearly
+      if (params.durationMode === "monthly" && preservedCycle === "monthly") targetCycle = "monthly";
+      else if (params.durationMode === "yearly" && preservedCycle === "yearly") targetCycle = "yearly";
+    }
+  }
+
+  const nextBillingDate = computeCustomPeriodEndUTC(anchorDate, durationValue, durationUnit);
+  const durationLabel = formatCustomDurationLabel(durationValue, durationUnit);
+  const isTrial = Boolean(params.isTrial);
+  const subStatus: "active" | "trialing" | "suspended" =
+    params.accountStatus === "suspended" ? "suspended" : isTrial ? "trialing" : "active";
+
+  const methodLabel = isTrial
+    ? `Admin Manual Trial (${durationLabel})`
+    : params.operation === "extend"
+    ? `Admin Manual Extension (+${durationLabel})`
+    : targetCycle === "custom"
+    ? `Admin Manual (${durationLabel})`
+    : `Admin Manual (${targetCycle === "yearly" ? "Yearly" : "Monthly"})`;
+
+  const rec = await recordAdminSubscriptionAssignment({
+    userId: params.targetUserId,
+    plan: paidTier,
+    cycle: targetCycle,
+    paidTier,
+    status: subStatus,
+    nextBillingDate,
+    adminUserId: params.adminUserId,
+    reason:
+      params.reason?.trim() ||
+      (params.operation === "extend"
+        ? `Admin extended ${paidTier} plan by ${durationLabel}`
+        : isTrial
+        ? `Admin granted ${durationLabel} ${paidTier} trial access`
+        : `Admin assigned ${paidTier} (${durationLabel})`),
+    isTrial,
+    customDuration: { value: durationValue, unit: durationUnit },
+    customDurationLabel: durationLabel,
+    startDateOverride: preservedStartDate,
+    paymentMethodLabel: methodLabel,
+    notifyUser: true,
+    isExtension: params.operation === "extend",
+  });
+
+  await syncUserPlanAndSubscriptionToDatabases({
+    userId: params.targetUserId,
+    profilePlanSlug: rec.rawPlan,
+    subStatusUpdate: {
+      fromStatuses: ["active", "trialing", "suspended", "past_due", "renewal_due", "requires_action"],
+      newStatus: "superseded",
+    },
+  });
+
+  const subRowInsert = {
+    owner_user_id: params.targetUserId,
+    tier: paidTier,
+    cycle: targetCycle,
+    status: subStatus,
+    amount: 0,
+    start_date: preservedStartDate || nowIso,
+    current_period_start: nowIso,
+    current_period_end: nextBillingDate,
+    next_billing_date: nextBillingDate,
+    source: "admin_manual",
+    payment_method: methodLabel,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  await Promise.allSettled([
+    insertSubscriptionSafe(serverSupabase, subRowInsert),
+    insertSubscriptionSafe(bgSupabase, subRowInsert),
+  ]);
+
+  try {
+    await referralStorage.ensureHydrated();
+    referralService.syncUserEligibilityOnSubscriptionChange({
+      userId: params.targetUserId,
+      newPlan: normalizePlanTier(rec.rawPlan, targetCycle === "custom" ? "monthly" : targetCycle),
+      newStatus: subStatus === "suspended" ? "suspended" : subStatus,
+      reason: params.reason?.trim() || methodLabel,
+    });
+    await referralStorage.flushSupabaseSync();
+  } catch {
+    /* ignore referral sync error */
+  }
+
+  return {
+    success: true,
+    canonicalPlan: rec.rawPlan,
+    subscription: rec,
+  };
 }
 
 export function getLifecycleRecordForTests(userId: string): UserSubscriptionLifecycleRecord | null {

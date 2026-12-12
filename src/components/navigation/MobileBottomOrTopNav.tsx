@@ -69,15 +69,15 @@ export function resolveVisibleMobileNavItems(params: {
         if (item.type === "route" && item.route && !isPathAllowedForRole(effectiveRole, item.route)) {
           return false;
         }
+        if (isFeatureEnabled && regEntry.module && !isFeatureEnabled(regEntry.module)) {
+          return false;
+        }
         if (regEntry.module && !isCoreModule(regEntry.module)) {
           if (categoryModules && categoryModules.length > 0) {
             const hasCatMod = categoryModules.some(
               (m) => m.toLowerCase() === regEntry.module!.toLowerCase()
             );
             if (!hasCatMod) return false;
-          }
-          if (isFeatureEnabled && !isFeatureEnabled(regEntry.module)) {
-            return false;
           }
         }
         if (item.allowed_categories && item.allowed_categories.length > 0 && activeBusinessCategory) {

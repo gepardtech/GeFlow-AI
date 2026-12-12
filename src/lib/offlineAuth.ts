@@ -23,7 +23,7 @@ export interface CachedPlanSnapshot {
   planId: "free" | "standard" | "premium" | "lifetime";
   rawPlan: string;
   paidTier: string | null;
-  planCycle: "monthly" | "yearly" | "lifetime";
+  planCycle: "monthly" | "yearly" | "lifetime" | "custom";
   subscriptionStatus: string | null;
   expiryDate: string | null;
   nextRenewalDate: string | null;

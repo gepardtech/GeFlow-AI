@@ -165,6 +165,7 @@ const UserNotifications = lazyWithRetry(() => import("./pages/user/UserNotificat
 const UserSupport = lazyWithRetry(() => import("./pages/user/UserSupport"));
 const UserProfile = lazyWithRetry(() => import("./pages/user/UserProfile"));
 const UserCustomerCredits = lazyWithRetry(() => import("./pages/user/UserCustomerCredits"));
+const UserActiveFeatures = lazyWithRetry(() => import("./pages/user/UserActiveFeatures"));
 
 function BusinessSyncObserver() {
   useBusinessRealtimeSync();
@@ -399,6 +400,7 @@ const App = () => (
                       <Route path="/dashboard/announcements/notifications" element={<AuthGuard><UserNotifications /></AuthGuard>} />
                       <Route path="/dashboard/support" element={<AuthGuard><UserSupport /></AuthGuard>} />
                       <Route path="/dashboard/settings" element={<AuthGuard><UserSettings /></AuthGuard>} />
+                      <Route path="/dashboard/features" element={<AuthGuard><UserActiveFeatures /></AuthGuard>} />
                       <Route path="/dashboard/workspace" element={<AuthGuard><UserSettings /></AuthGuard>} />
                       <Route path="/dashboard/profile" element={<AuthGuard><UserProfile /></AuthGuard>} />
                       <Route path="/profile" element={<AuthGuard><UserProfile /></AuthGuard>} />

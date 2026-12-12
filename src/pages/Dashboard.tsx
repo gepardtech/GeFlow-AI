@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import UserPanelGate from "@/components/UserPanelGate";
 import { usePlan } from "@/hooks/usePlan";
+import { usePlatformFeatures } from "@/hooks/usePlatformFeatures";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { useMoney } from "@/lib/currency";
 import { useStaffRole } from "@/hooks/useStaffRole";
@@ -26,6 +27,8 @@ import {
   Clock,
   TrendingUp,
   Info,
+  ArrowRight,
+  CheckCircle2,
 } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import DashboardCardModal, { DashboardModalType } from "@/components/dashboard/DashboardCardModal";
@@ -95,6 +98,7 @@ const Stat = ({
 const Dashboard = () => {
   const navigate = useNavigate();
   const { plan, planId, fullName, email, userId, isPaid, isExpired, loading: planLoading } = usePlan();
+  const { isEnabled: isFeatureEnabled, expansionModules } = usePlatformFeatures(planId);
   const { active, businesses, staffBusinesses, hasLoaded, loading: bizLoading, mode, reload: reloadBiz } = useActiveBusiness();
   const { isCashier, isInventoryClerk, isManager, isOwner } = useStaffRole();
 
@@ -528,13 +532,15 @@ const Dashboard = () => {
                 </p>
               </div>
               <div className="mobile-cta-row sm:flex-wrap shrink-0">
-                <button
-                  onClick={() => navigate("/dashboard/pos")}
-                  className="cta-btn h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 shadow-md shadow-sky-500/25 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> New Sale (POS)
-                </button>
-                {!isCashier && (
+                {isFeatureEnabled("pos") && (
+                  <button
+                    onClick={() => navigate("/dashboard/pos")}
+                    className="cta-btn h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 shadow-md shadow-sky-500/25 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> New Sale (POS)
+                  </button>
+                )}
+                {!isCashier && isFeatureEnabled("inventory") && (
                   <button
                     onClick={() => navigate("/dashboard/inventory")}
                     className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
@@ -542,14 +548,57 @@ const Dashboard = () => {
                     <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> Add Product
                   </button>
                 )}
-                <button
-                  onClick={() => navigate("/dashboard/reports")}
-                  className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> Reports
-                </button>
+                {isFeatureEnabled("reports") && (
+                  <button
+                    onClick={() => navigate("/dashboard/reports")}
+                    className="cta-btn-outline h-8 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-card border border-border/80 text-foreground text-[11px] sm:text-sm font-bold inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> Reports
+                  </button>
+                )}
               </div>
             </div>
+
+            {expansionModules.length > 0 && (
+              <div
+                data-testid="dashboard-expansion-capabilities"
+                className="rounded-2xl border border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-sky-500/10 to-emerald-500/10 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start sm:items-center gap-3 min-w-0">
+                  <div className="h-9 w-9 rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-foreground truncate">
+                      {expansionModules.length} Unlocked Capabilities Active
+                    </p>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                      {expansionModules.slice(0, 4).map((m) => (
+                        <span
+                          key={m.module_code}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-card border border-border text-foreground"
+                        >
+                          <CheckCircle2 className="h-2.5 w-2.5 text-emerald-500 shrink-0" />
+                          <span className="truncate max-w-[160px]">{m.name}</span>
+                        </span>
+                      ))}
+                      {expansionModules.length > 4 && (
+                        <span className="text-[10px] font-bold text-muted-foreground">
+                          +{expansionModules.length - 4} more
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/dashboard/features")}
+                  className="cta-btn-outline h-8 sm:h-9 px-3 rounded-xl bg-card border border-border text-xs font-bold text-foreground inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+                >
+                  View Capabilities <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
         {/* ========================================================================= */}
         {/* 5 KPI METRICS CARDS (FB-Stories Horizontal Slider on Mobile, Grid on Desktop) */}

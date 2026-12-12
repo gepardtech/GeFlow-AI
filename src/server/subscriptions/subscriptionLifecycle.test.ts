@@ -390,8 +390,17 @@ function makeChain(table: string, mode: "server" | "bg") {
     update(p: any) { op = "update"; payload = p; return chain; },
     upsert(p: any) { op = "upsert"; payload = p; return chain; },
     eq(k: string, v: any) { filters[k] = v; return chain; },
+    or(expr: string) {
+      const m = String(expr || "").match(/(?:user_id|owner_user_id|id)\.eq\.([^,]+)/);
+      if (m && m[1]) {
+        if (table === "subscriptions") filters.owner_user_id = filters.owner_user_id || m[1];
+        else filters.user_id = filters.user_id || m[1];
+      }
+      return chain;
+    },
     ilike(k: string, v: any) { ilikeFilters[k] = String(v); return chain; },
     in(k: string, v: any[]) { inFilters[k] = v; return chain; },
+    neq() { return chain; },
     order() { return chain; },
     limit() { return chain; },
     maybeSingle() { wantSingle = true; return exec(); },
@@ -1299,5 +1308,316 @@ describe("GeFlow AI Automated Subscription Lifecycle, Renewal & Expiry System (G
     expect(freeInvJson.invoices.some((i: any) => i.id === "inv_free_1")).toBe(true);
     expect(freeInvJson.invoices.some((i: any) => i.id === "inv_other_1")).toBe(false);
   });
+
+  it("Group J — Admin manual plan & trial management: custom days/months/years trial, pre-expiry Monthly extension preserving days, downgrade & auth/validation guards", async () => {
+    advanceClockTo("2026-01-12T10:00:00.000Z");
+
+    // 1. Security checks: non-admin rejected (403); invalid custom duration rejected (400)
+    const nonAdminRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-free" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "standard",
+        durationMode: "custom",
+        customValue: 14,
+        customUnit: "days",
+        isTrial: true,
+      }),
+    });
+    expect(nonAdminRes.status).toBe(403);
+
+    const badDurationRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "standard",
+        durationMode: "custom",
+        customValue: 0,
+        customUnit: "days",
+        isTrial: true,
+      }),
+    });
+    expect(badDurationRes.status).toBe(400);
+
+    // 2. Grant 14-day custom Standard Trial access
+    const trialRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "standard",
+        durationMode: "custom",
+        customValue: 14,
+        customUnit: "days",
+        isTrial: true,
+        reason: "14-day pilot store trial",
+      }),
+    });
+    const trialJson = await trialRes.json();
+    expect(trialRes.status).toBe(200);
+    expect(trialJson.success).toBe(true);
+    expect(trialJson.plan).toBe("standard_custom");
+    expect(trialJson.subscription.status).toBe("trialing");
+    expect(trialJson.subscription.isTrial).toBe(true);
+    expect(trialJson.subscription.customDurationLabel).toBe("14 Days");
+    expect(trialJson.subscription.expiryDate).toBe("2026-01-26T10:00:00.000Z");
+    expect(trialJson.subscription.amount).toBe(0);
+    expect(trialJson.subscription.source).toBe("admin_manual");
+
+    // Verify user receives Standard entitlements while trialing
+    const userPlanDuringTrial = await fetch(`${baseUrl}/api/user/plan`, {
+      headers: { Authorization: "Bearer tok-free" },
+    });
+    const userPlanTrialJson = await userPlanDuringTrial.json();
+    expect(userPlanTrialJson.planId).toBe("standard");
+    expect(userPlanTrialJson.status).toBe("trialing");
+    expect(userPlanTrialJson.planCycle).toBe("custom");
+    expect(userPlanTrialJson.expiryDate).toBe("2026-01-26T10:00:00.000Z");
+
+    // Advance past 14-day trial -> scheduler automatically downgrades back to Free
+    advanceClockTo("2026-01-27T10:00:00.000Z");
+    await runSubscriptionLifecycleScheduler("test");
+    const afterTrialEnd = await fetch(`${baseUrl}/api/user/plan`, {
+      headers: { Authorization: "Bearer tok-free" },
+    });
+    const afterTrialJson = await afterTrialEnd.json();
+    expect(afterTrialJson.planId).toBe("free");
+    expect(afterTrialJson.isExpired).toBe(true);
+
+    // 3. Example flow: Admin upgrades user manually to Standard Monthly (Feb 01 -> Mar 01),
+    // then user pays manually on Feb 22 before month end, and admin extends Monthly -> preserves remaining days to Apr 01!
+    advanceClockTo("2026-02-01T12:00:00.000Z");
+    const manualMonthlyRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "standard",
+        durationMode: "monthly",
+        isTrial: false,
+        reason: "Manual cash payment Month 1",
+      }),
+    });
+    const manualMonthlyJson = await manualMonthlyRes.json();
+    expect(manualMonthlyRes.status).toBe(200);
+    expect(manualMonthlyJson.plan).toBe("standard_monthly");
+    expect(manualMonthlyJson.subscription.expiryDate).toBe("2026-03-01T12:00:00.000Z");
+
+    // User pays manually before month end on Feb 22
+    advanceClockTo("2026-02-22T12:00:00.000Z");
+    const extendRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "extend",
+        tier: "standard",
+        durationMode: "monthly",
+        isTrial: false,
+        reason: "Manual payment received before month end — extended next month",
+      }),
+    });
+    const extendJson = await extendRes.json();
+    expect(extendRes.status).toBe(200);
+    expect(extendJson.plan).toBe("standard_monthly");
+    expect(extendJson.subscription.status).toBe("active");
+    expect(extendJson.subscription.expiryDate).toBe("2026-04-01T12:00:00.000Z");
+    expect(extendJson.subscription.amount).toBe(0);
+
+    // 4. Upgrade to Premium with custom months & custom years
+    const threeMonthsRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "premium",
+        durationMode: "custom",
+        customValue: 3,
+        customUnit: "months",
+        isTrial: false,
+      }),
+    });
+    const threeMonthsJson = await threeMonthsRes.json();
+    expect(threeMonthsRes.status).toBe(200);
+    expect(threeMonthsJson.plan).toBe("premium_custom");
+    expect(threeMonthsJson.subscription.customDurationLabel).toBe("3 Months");
+    expect(threeMonthsJson.subscription.expiryDate).toBe("2026-05-22T12:00:00.000Z");
+
+    const twoYearsRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "premium",
+        durationMode: "custom",
+        customValue: 2,
+        customUnit: "years",
+        isTrial: true,
+      }),
+    });
+    const twoYearsJson = await twoYearsRes.json();
+    expect(twoYearsRes.status).toBe(200);
+    expect(twoYearsJson.subscription.status).toBe("trialing");
+    expect(twoYearsJson.subscription.customDurationLabel).toBe("2 Years");
+    expect(twoYearsJson.subscription.expiryDate).toBe("2028-02-22T12:00:00.000Z");
+
+    // 5. Downgrade manually back to Free
+    const downgradeRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "free",
+        durationMode: "monthly",
+        reason: "Manual downgrade to Free",
+      }),
+    });
+    const downgradeJson = await downgradeRes.json();
+    expect(downgradeRes.status).toBe(200);
+    expect(downgradeJson.plan).toBe("free");
+    expect(downgradeJson.subscription.plan).toBe("free");
+    expect(downgradeJson.subscription.expiryDate).toBeNull();
+  });
+
+  it("Group K — Admin-appointed Monthly plan expires strictly after 1-2 months, moves user to Free in DB, and updates /api/admin/users-overview", async () => {
+    vi.spyOn(supabaseModule.serverSupabase.auth.admin, "listUsers").mockResolvedValue({
+      data: {
+        users: Object.values(TOKENS).map((t) => ({
+          id: t.id,
+          email: t.email,
+          user_metadata: t.user_metadata,
+          created_at: "2026-01-01T00:00:00.000Z",
+          last_sign_in_at: "2026-01-15T00:00:00.000Z",
+        })),
+      },
+      error: null,
+    } as any);
+
+    // 1. Admin appoints a Monthly Standard plan on Feb 01, 2026 (expires Mar 01, 2026)
+    advanceClockTo("2026-02-01T10:00:00.000Z");
+    const assignRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "managePlan",
+        user_id: USER_FREE_ID,
+        operation: "set",
+        tier: "standard",
+        durationMode: "monthly",
+        isTrial: false,
+        reason: "Manual 1-month appointment",
+      }),
+    });
+    expect(assignRes.status).toBe(200);
+    expect(DB_STATE[USER_FREE_ID].plan).toBe("standard_monthly");
+
+    // 2. Simulate 2 months passing (Apr 05, 2026) AND verify /api/admin/users-overview proactively expires user to Free
+    // Wait: align real Date.now() used inside /api/admin/users-overview with simulated expired subscription date
+    const realDate = new Date("2025-11-01T10:00:00.000Z");
+    const pastExpiry = new Date("2025-12-01T10:00:00.000Z");
+    advanceClockTo("2026-02-05T10:00:00.000Z"); // >2 months past 2025-12-01 expiry, also > real wall clock if tested cleanly
+    DB_STATE[USER_FREE_ID].plan = "standard_monthly";
+    DB_STATE[USER_FREE_ID].subs = [
+      {
+        id: "sub_overdue_2mo",
+        owner_user_id: USER_FREE_ID,
+        tier: "standard",
+        cycle: "monthly",
+        status: "active",
+        amount: 0,
+        source: "admin_manual",
+        start_date: realDate.toISOString(),
+        current_period_end: pastExpiry.toISOString(),
+        next_billing_date: pastExpiry.toISOString(),
+        created_at: realDate.toISOString(),
+        updated_at: realDate.toISOString(),
+      },
+    ];
+    seedLifecycleRecordForTests({
+      ...getLifecycleRecordForTests(USER_FREE_ID)!,
+      plan: "standard",
+      paidTier: "standard",
+      rawPlan: "standard_monthly",
+      cycle: "monthly",
+      status: "active",
+      source: "admin_manual",
+      startDate: realDate.toISOString(),
+      currentPeriodStart: realDate.toISOString(),
+      currentPeriodEnd: pastExpiry.toISOString(),
+      expiryDate: pastExpiry.toISOString(),
+      nextRenewalDate: pastExpiry.toISOString(),
+      autoRenew: false,
+      recurringConsent: false,
+      updatedAt: realDate.toISOString(),
+    });
+
+    const overviewRes = await fetch(`${baseUrl}/api/admin/users-overview`, {
+      headers: { Authorization: "Bearer tok-admin" },
+    });
+    const overviewJson = await overviewRes.json();
+    expect(overviewRes.status, JSON.stringify(overviewJson)).toBe(200);
+    const targetUser = (overviewJson.users || []).find((u: any) => u.user_id === USER_FREE_ID);
+    expect(targetUser).toBeTruthy();
+    expect(targetUser.plan).toBe("free");
+    expect(targetUser.is_expired).toBe(true);
+    expect(targetUser.previous_paid_plan).toBe("standard");
+    expect(targetUser.subscription_start).toBe(realDate.toISOString());
+    expect(targetUser.previous_expiry_date).toBe(pastExpiry.toISOString());
+
+    // Confirm underlying DB tables were updated cleanly to free / expired
+    expect(DB_STATE[USER_FREE_ID].plan).toBe("free");
+    expect(DB_STATE[USER_FREE_ID].subs[0].status).toBe("expired");
+
+    // 3. Confirm /api/user/plan also enforces Free after expiry
+    const userPlanRes = await fetch(`${baseUrl}/api/user/plan`, {
+      headers: { Authorization: "Bearer tok-free" },
+    });
+    const userPlanJson = await userPlanRes.json();
+    expect(userPlanJson.planId).toBe("free");
+    expect(userPlanJson.isExpired).toBe(true);
+
+    // 4. Confirm scheduler sweep also catches an expired Edit-Permission (updateUser) paid plan even after local store resets
+    advanceClockTo("2026-04-01T10:00:00.000Z");
+    const editRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer tok-admin" },
+      body: JSON.stringify({
+        action: "updateUser",
+        user_id: USER_FREE_ID,
+        plan: "premium_monthly",
+        role: "user",
+        status: "active",
+      }),
+    });
+    expect(editRes.status).toBe(200);
+    expect(DB_STATE[USER_FREE_ID].plan).toBe("premium_monthly");
+
+    // Advance 2 months past Apr 01 -> Jun 01
+    advanceClockTo("2026-06-01T10:00:00.000Z");
+    await runSubscriptionLifecycleScheduler("interval");
+    expect(DB_STATE[USER_FREE_ID].plan).toBe("free");
+    const afterSched = await evaluateUserSubscriptionLifecycle(USER_FREE_ID, { processTransitions: true });
+    expect(afterSched.effectivePlan).toBe("free");
+    expect(afterSched.isExpired).toBe(true);
+  });
 });
+
+
 

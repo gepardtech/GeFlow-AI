@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import { usePlan } from "@/hooks/usePlan";
+import { usePlatformFeatures } from "@/hooks/usePlatformFeatures";
 import { useToast } from "@/hooks/use-toast";
 import { useAiAssistantMobileSettings } from "@/hooks/useAiAssistantMobileSettings";
 import { AiAssistantAvatarBadge } from "@/components/ai/AiAssistantAvatarBadge";
@@ -107,33 +108,55 @@ const SUPPORTED_LANGUAGES: LanguageOption[] = [
 
 interface ModeMeta {
   id: AIMode;
+  moduleCode: string;
   label: string;
   icon: typeof BarChart3;
   desc: string;
   color: string;
   versionBadge: string;
-  isV1Active: boolean;
-  roadmapStage?: string;
+  isDefaultV1: boolean;
 }
 
 const MODES: ModeMeta[] = [
   {
     id: "analyst",
+    moduleCode: "F-AI-ANALYST",
     label: "Analyst",
     icon: BarChart3,
     desc: "Sales velocity, profits & stock analytics",
     color: "text-sky-500 bg-sky-500/10",
     versionBadge: "Live",
-    isV1Active: true,
+    isDefaultV1: true,
   },
   {
     id: "knowledge",
+    moduleCode: "F-AI-KNOWLEDGE",
     label: "Knowledge",
     icon: BookOpen,
     desc: "System policies, POS rules & workflows",
     color: "text-emerald-500 bg-emerald-500/10",
     versionBadge: "Live",
-    isV1Active: true,
+    isDefaultV1: true,
+  },
+  {
+    id: "operator",
+    moduleCode: "F-AI-OPERATOR",
+    label: "Operator",
+    icon: Sparkles,
+    desc: "Automated PO drafting & stock reorder actions",
+    color: "text-violet-500 bg-violet-500/10",
+    versionBadge: "V3",
+    isDefaultV1: false,
+  },
+  {
+    id: "advisor",
+    moduleCode: "F-AI-ADVISOR",
+    label: "Advisor",
+    icon: Crown,
+    desc: "Strategic margin & elasticity advisor",
+    color: "text-amber-500 bg-amber-500/10",
+    versionBadge: "V3",
+    isDefaultV1: false,
   },
 ];
 
@@ -215,6 +238,7 @@ interface Props {
 const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
   const { activeId, businesses, workspaceMode } = useActiveBusiness();
   const { plan, planId } = usePlan();
+  const { rows: featureRows, isCodeEnabled, versionStamp } = usePlatformFeatures(planId);
   const { toast } = useToast();
   const { settings: aiMobileSettings } = useAiAssistantMobileSettings();
   const navigate = useNavigate();
@@ -285,12 +309,25 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
     });
   };
 
-  // Auto-reset mode if currently selected mode is not allowed for the plan
+  const visibleModes = useMemo(() => {
+    const hasRow = (code: string) =>
+      featureRows.some((r) => String(r.module_code || "").toUpperCase() === code);
+    const filtered = MODES.filter((m) => {
+      if (hasRow(m.moduleCode)) {
+        return isCodeEnabled(m.moduleCode);
+      }
+      return m.isDefaultV1;
+    });
+    return filtered.length > 0 ? filtered : MODES.filter((m) => m.isDefaultV1);
+  }, [featureRows, isCodeEnabled, versionStamp]);
+
+  // Auto-reset mode if currently selected mode is not allowed or disabled by Feature Control
   useEffect(() => {
-    if (!isModeAllowedForPlan(mode, planId)) {
-      setMode("analyst");
+    const modeStillVisible = visibleModes.some((m) => m.id === mode);
+    if (!modeStillVisible || !isModeAllowedForPlan(mode, planId)) {
+      setMode(visibleModes[0]?.id || "analyst");
     }
-  }, [planId, mode]);
+  }, [planId, mode, visibleModes]);
 
   // Load user & sessions strictly isolated to active business
   useEffect(() => {
@@ -492,10 +529,10 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
 
   const handleSelectMode = (selectedMode: AIMode) => {
     const meta = MODES.find((m) => m.id === selectedMode);
-    if (meta && !meta.isV1Active) {
+    if (meta && !isCodeEnabled(meta.moduleCode)) {
       toast({
-        title: `${meta.label} Model (${meta.versionBadge})`,
-        description: meta.roadmapStage || `This feature is part of the ${meta.versionBadge} roadmap.`,
+        title: `${meta.label} Model Disabled`,
+        description: "This AI capability is currently turned off in Admin Feature Control.",
       });
       return;
     }
@@ -950,10 +987,14 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
 
           {/* Right Area: Messages + Role Switcher + Composer */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-background overflow-hidden relative">
-            {/* Clean Segmented Assistant Role Switcher (Analyst | Knowledge) */}
+            {/* Clean Segmented Assistant Role Switcher */}
             <div className="px-3 py-2 border-b border-border/70 bg-card/60 shrink-0 min-w-0">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-muted/60 border border-border/60 max-w-sm mx-auto w-full">
-                {MODES.map((m) => {
+              <div
+                className={`grid gap-1 p-1 rounded-xl bg-muted/60 border border-border/60 mx-auto w-full ${
+                  visibleModes.length > 2 ? "max-w-lg grid-cols-2 sm:grid-cols-4" : "max-w-sm grid-cols-2"
+                }`}
+              >
+                {visibleModes.map((m) => {
                   const Icon = m.icon;
                   const on = m.id === mode;
 
@@ -966,7 +1007,7 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                         e.stopPropagation();
                         handleSelectMode(m.id);
                       }}
-                      className={`flex items-center justify-center gap-2 rounded-lg py-1.5 px-3 text-xs font-semibold transition-all min-w-0 cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2.5 text-xs font-semibold transition-all min-w-0 cursor-pointer ${
                         on
                           ? "bg-card text-foreground shadow-xs border border-border/70"
                           : "text-muted-foreground hover:text-foreground border border-transparent"
@@ -974,6 +1015,11 @@ const AIAssistant: React.FC<Props> = ({ open, onOpenChange }) => {
                     >
                       <Icon className={`h-3.5 w-3.5 shrink-0 ${on ? "text-sky-500" : "text-muted-foreground"}`} />
                       <span className="truncate">{m.label}</span>
+                      {!m.isDefaultV1 && (
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-violet-500/15 text-violet-600 dark:text-violet-400 font-bold shrink-0">
+                          {m.versionBadge}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

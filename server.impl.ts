@@ -58,6 +58,7 @@ import { referralStorage } from "./src/server/referrals/referralStorage";
 import { parseDecimalToCents } from "./src/server/referrals/moneyMath";
 import { adminAgentManagementService } from "./src/server/agents/adminAgentManagementService";
 import { AdminAgentPermission } from "./src/server/agents/adminAgentManagementTypes";
+import { featureMetadataService } from "./src/server/features/featureMetadataService";
 import {
   CheckoutValidationError,
   createCheckoutOrder,
@@ -74,11 +75,14 @@ import {
   verifyAndActivateCheckoutOrder,
 } from "./src/server/subscriptions/checkoutVerificationService";
 import {
+  adminManageUserManualPlan,
   adminReviewSubscriptionLifecycle,
   checkServerResourceEntitlement,
   computePeriodEndUTC,
+  CustomDurationUnit,
   evaluateUserSubscriptionLifecycle,
   getAdminSubscriptionMonitoringOverview,
+  getLifecycleNow,
   getNotificationChannelCapabilities,
   getUserSubscriptionLifecycleSummary,
   getUserSubscriptionNotifications,
@@ -2038,7 +2042,10 @@ app.get("/api/admin/notifications", requirePlatformAdmin, async (_req: Request, 
     // 5. Pending referral partner applications & withdrawal requests
     try {
       await referralStorage.ensureHydrated();
-      const pendingRefApps = referralStorage.getAllApplications({ status: "pending" }).slice(0, 8);
+      const pendingRefApps = referralStorage
+        .getAllApplications()
+        .filter((a) => a.status === "pending")
+        .slice(0, 8);
       pendingRefApps.forEach((a) => {
         const rid = `refapp-${a.id}`;
         if (!notifs.some((n) => n.id === rid)) {
@@ -2064,7 +2071,7 @@ app.get("/api/admin/notifications", requirePlatformAdmin, async (_req: Request, 
           notifs.push({
             id: wid,
             title: `Withdrawal Request: $${(Number(w.amountCents || 0) / 100).toFixed(2)}`,
-            description: `Partner requested ${w.methodTypeSnapshot || "payout"} (${w.status}).`,
+            description: `Partner requested ${w.payoutMethodSnapshot || "payout"} (${w.status}).`,
             createdAt: w.createdAt,
             unread: !isNotifMarkedRead(wid, w.createdAt, readState),
             type: "withdrawal_requested",
@@ -3325,8 +3332,8 @@ app.post("/api/user/products/:id/stock", async (req: Request, res: Response) => 
         if (moveQty !== 0) {
           try {
             await serverSupabase.from("stock_movements").insert({
-              business_id: dbProd.business_id || businessId,
-              owner_user_id: targetOwnerId || dbProd.owner_user_id,
+              business_id: currentProd.business_id || businessId,
+              owner_user_id: targetOwnerId || currentProd.owner_user_id,
               product_id: id,
               quantity: moveQty,
               type: moveQty > 0 ? "restock" : "adjustment",
@@ -5609,6 +5616,12 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
 
     const { action, user_id, plan, role, status, email, password, full_name } = req.body || {};
 
+    const safeIdPattern = /^[a-zA-Z0-9_-]{4,128}$/;
+    if (user_id !== undefined && user_id !== null && !safeIdPattern.test(String(user_id).trim())) {
+      return res.status(400).json({ success: false, error: "Invalid user_id format." });
+    }
+    const cleanUserId = user_id ? String(user_id).trim() : "";
+
     const normalizeAdminPlanSelection = (raw: string) => {
       const clean = String(raw || "free").toLowerCase().trim();
       if (clean === "free") {
@@ -5616,18 +5629,86 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
       }
       const isLifetime = clean === "lifetime" || clean === "unlimited" || clean.includes("lifetime");
       const isYearly = !isLifetime && (clean.includes("yearly") || clean.includes("annual"));
+      const isCustom = !isLifetime && !isYearly && (clean.includes("custom") || clean.includes("trial"));
       const subTier = clean.includes("standard") ? "standard" : "premium";
-      const subCycle: "monthly" | "yearly" | "lifetime" = isLifetime ? "lifetime" : isYearly ? "yearly" : "monthly";
+      const subCycle: "monthly" | "yearly" | "lifetime" | "custom" = isLifetime
+        ? "lifetime"
+        : isYearly
+        ? "yearly"
+        : isCustom
+        ? "custom"
+        : "monthly";
       const canonicalPlan = `${subTier}_${subCycle}`;
-      const nextBillingDate = isLifetime ? null : computePeriodEndUTC(new Date(), subCycle);
+      const nextBillingDate = isLifetime ? null : computePeriodEndUTC(getLifecycleNow(), subCycle);
       return { canonicalPlan, subTier, subCycle, nextBillingDate };
     };
 
-    if (action === "updateUser") {
-      if (!user_id) {
+    if (action === "managePlan") {
+      if (!cleanUserId) {
         return res.status(400).json({ success: false, error: "user_id is required" });
       }
-      const nowIso = new Date().toISOString();
+      const { operation, tier, durationMode, customValue, customUnit, isTrial, reason } = req.body || {};
+      const cleanOp = operation === "extend" ? "extend" : "set";
+      const cleanTier = String(tier || "").toLowerCase().trim();
+      if (!["free", "standard", "premium"].includes(cleanTier)) {
+        return res.status(400).json({ success: false, error: "Invalid plan tier. Choose free, standard, or premium." });
+      }
+      const cleanMode = String(durationMode || "monthly").toLowerCase().trim();
+      if (!["monthly", "yearly", "lifetime", "custom"].includes(cleanMode)) {
+        return res.status(400).json({ success: false, error: "Invalid durationMode." });
+      }
+      const cleanUnit: CustomDurationUnit =
+        customUnit === "days" || customUnit === "years" ? customUnit : "months";
+
+      let authUserId = cleanUserId;
+      let existingAccountStatus: "active" | "suspended" = "active";
+      const { data: matchedProf } = await serverSupabase
+        .from("profiles")
+        .select("id, user_id, status")
+        .or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`)
+        .maybeSingle();
+      if (matchedProf?.user_id) {
+        authUserId = matchedProf.user_id;
+      }
+      if (matchedProf?.status === "suspended") {
+        existingAccountStatus = "suspended";
+      }
+
+      try {
+        const result = await adminManageUserManualPlan({
+          targetUserId: authUserId,
+          adminUserId: user.id,
+          operation: cleanOp,
+          tier: cleanTier as "free" | "standard" | "premium",
+          durationMode: cleanMode as "monthly" | "yearly" | "lifetime" | "custom",
+          customValue: customValue !== undefined ? Number(customValue) : undefined,
+          customUnit: cleanUnit,
+          isTrial: Boolean(isTrial),
+          reason: reason ? String(reason).slice(0, 300) : undefined,
+          accountStatus: existingAccountStatus,
+        });
+
+        await clearUserPaymentMethodOnAdminManualUpdate(authUserId).catch(() => {});
+
+        return res.json({
+          success: true,
+          user_id: authUserId,
+          plan: result.canonicalPlan,
+          subscription: result.subscription,
+        });
+      } catch (planErr: any) {
+        return res.status(400).json({
+          success: false,
+          error: planErr?.message || "Could not update user plan.",
+        });
+      }
+    }
+
+    if (action === "updateUser") {
+      if (!cleanUserId) {
+        return res.status(400).json({ success: false, error: "user_id is required" });
+      }
+      const nowIso = getLifecycleNow().toISOString();
       const profileUpdates: Record<string, any> = { updated_at: nowIso };
       const metadataUpdates: Record<string, any> = {};
 
@@ -5648,12 +5729,12 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         metadataUpdates.role = String(role).toLowerCase();
       }
 
-      // Resolve the actual Auth UUID if user_id passed might be the profiles.id
-      let authUserId = user_id;
+      // Resolve the actual Auth UUID if cleanUserId passed might be the profiles.id
+      let authUserId = cleanUserId;
       const { data: matchedProf } = await serverSupabase
         .from("profiles")
         .select("id, user_id")
-        .or(`user_id.eq.${user_id},id.eq.${user_id}`)
+        .or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`)
         .maybeSingle();
       if (matchedProf?.user_id) {
         authUserId = matchedProf.user_id;
@@ -5662,7 +5743,7 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
       const { error: profErr } = await serverSupabase
         .from("profiles")
         .update(profileUpdates)
-        .or(`user_id.eq.${user_id},id.eq.${user_id}`);
+        .or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`);
       if (profErr) {
         return res.status(500).json({ success: false, error: `Failed to update user profile: ${profErr.message}` });
       }
@@ -5670,7 +5751,7 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
       const bgTasks: Promise<any>[] = [
         (async () => {
           try {
-            await bgSupabase.from("profiles").update(profileUpdates).or(`user_id.eq.${user_id},id.eq.${user_id}`);
+            await bgSupabase.from("profiles").update(profileUpdates).or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`);
           } catch {
             /* ignore secondary db update error */
           }
@@ -5693,9 +5774,9 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         const cleanRole = String(role).toLowerCase();
         bgTasks.push(
           (async () => {
-            try { await serverSupabase.from("user_roles").delete().or(`user_id.eq.${authUserId},user_id.eq.${user_id}`); } catch { /* ignore */ }
+            try { await serverSupabase.from("user_roles").delete().or(`user_id.eq.${authUserId},user_id.eq.${cleanUserId}`); } catch { /* ignore */ }
             try { await serverSupabase.from("user_roles").insert({ user_id: authUserId, role: cleanRole }); } catch { /* ignore */ }
-            try { await bgSupabase.from("user_roles").delete().or(`user_id.eq.${authUserId},user_id.eq.${user_id}`); } catch { /* ignore */ }
+            try { await bgSupabase.from("user_roles").delete().or(`user_id.eq.${authUserId},user_id.eq.${cleanUserId}`); } catch { /* ignore */ }
             try { await bgSupabase.from("user_roles").insert({ user_id: authUserId, role: cleanRole }); } catch { /* ignore */ }
           })()
         );
@@ -5704,15 +5785,24 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
       let subInsertErr: string | null = null;
       if (planParsed && authUserId) {
         const targetSubStatus = status === "suspended" ? "suspended" : "active";
+        const supersedeStatuses = ["active", "trialing", "suspended", "past_due", "renewal_due", "requires_action"];
         const { error: supErr } = await serverSupabase
           .from("subscriptions")
           .update({ status: "superseded", updated_at: nowIso })
           .eq("owner_user_id", authUserId)
-          .in("status", ["active", "trialing", "suspended"]);
+          .in("status", supersedeStatuses);
         if (supErr) {
           console.warn("Notice superseding subscriptions:", supErr.message);
         }
-        const { error: insErr } = await serverSupabase.from("subscriptions").insert({
+        await Promise.resolve(
+          bgSupabase
+            .from("subscriptions")
+            .update({ status: "superseded", updated_at: nowIso })
+            .eq("owner_user_id", authUserId)
+            .in("status", supersedeStatuses)
+        ).catch(() => {});
+
+        const newSubRow = {
           owner_user_id: authUserId,
           tier: planParsed.subTier,
           cycle: planParsed.subCycle,
@@ -5721,11 +5811,13 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
           next_billing_date: planParsed.nextBillingDate,
           created_at: nowIso,
           updated_at: nowIso,
-        });
+        };
+        const { error: insErr } = await serverSupabase.from("subscriptions").insert(newSubRow);
         if (insErr) {
           subInsertErr = insErr.message;
           console.error("Failed inserting subscription on admin updateUser:", insErr.message);
         }
+        await Promise.resolve(bgSupabase.from("subscriptions").insert(newSubRow)).catch(() => {});
         await Promise.allSettled([
           clearUserPaymentMethodOnAdminManualUpdate(authUserId),
           recordAdminSubscriptionAssignment({
@@ -5778,16 +5870,16 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
     }
 
     if (action === "updatePlan") {
-      if (!user_id || !plan) {
+      if (!cleanUserId || !plan) {
         return res.status(400).json({ success: false, error: "user_id and plan required" });
       }
-      const nowIso = new Date().toISOString();
+      const nowIso = getLifecycleNow().toISOString();
       const planParsed = normalizeAdminPlanSelection(String(plan));
-      let authUserId = user_id;
+      let authUserId = cleanUserId;
       const { data: matchedProf } = await serverSupabase
         .from("profiles")
         .select("id, user_id")
-        .or(`user_id.eq.${user_id},id.eq.${user_id}`)
+        .or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`)
         .maybeSingle();
       if (matchedProf?.user_id) {
         authUserId = matchedProf.user_id;
@@ -5796,18 +5888,26 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
       const { error: profErr } = await serverSupabase
         .from("profiles")
         .update({ plan: planParsed.canonicalPlan, updated_at: nowIso })
-        .or(`user_id.eq.${user_id},id.eq.${user_id}`);
+        .or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`);
       if (profErr) {
         return res.status(500).json({ success: false, error: `Failed to update profile plan: ${profErr.message}` });
       }
 
-      await serverSupabase
-        .from("subscriptions")
-        .update({ status: "superseded", updated_at: nowIso })
-        .eq("owner_user_id", authUserId)
-        .in("status", ["active", "trialing", "suspended"]);
+      const supersedeStatuses = ["active", "trialing", "suspended", "past_due", "renewal_due", "requires_action"];
+      await Promise.allSettled([
+        serverSupabase
+          .from("subscriptions")
+          .update({ status: "superseded", updated_at: nowIso })
+          .eq("owner_user_id", authUserId)
+          .in("status", supersedeStatuses),
+        bgSupabase
+          .from("subscriptions")
+          .update({ status: "superseded", updated_at: nowIso })
+          .eq("owner_user_id", authUserId)
+          .in("status", supersedeStatuses),
+      ]);
 
-      const { error: subErr } = await serverSupabase.from("subscriptions").insert({
+      const newPlanRow = {
         owner_user_id: authUserId,
         tier: planParsed.subTier,
         cycle: planParsed.subCycle,
@@ -5816,13 +5916,15 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         next_billing_date: planParsed.nextBillingDate,
         created_at: nowIso,
         updated_at: nowIso,
-      });
+      };
+      const { error: subErr } = await serverSupabase.from("subscriptions").insert(newPlanRow);
       if (subErr) {
         return res.status(500).json({ success: false, error: `Failed to update subscription: ${subErr.message}` });
       }
+      await Promise.resolve(bgSupabase.from("subscriptions").insert(newPlanRow)).catch(() => {});
 
       await Promise.allSettled([
-        bgSupabase.from("profiles").update({ plan: planParsed.canonicalPlan, updated_at: nowIso }).or(`user_id.eq.${user_id},id.eq.${user_id}`),
+        bgSupabase.from("profiles").update({ plan: planParsed.canonicalPlan, updated_at: nowIso }).or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`),
         serverSupabase.auth.admin.getUserById(authUserId).then(({ data: existingUser }) =>
           serverSupabase.auth.admin.updateUserById(authUserId, {
             user_metadata: {
@@ -5861,46 +5963,47 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
         });
         await referralStorage.flushSupabaseSync();
       }
-      return res.json({ success: true, user_id, plan: planParsed.canonicalPlan });
+      return res.json({ success: true, user_id: cleanUserId, plan: planParsed.canonicalPlan });
     }
 
     if (action === "setRole") {
-      if (!user_id || !role) {
+      if (!cleanUserId || !role) {
         return res.status(400).json({ success: false, error: "user_id and role required" });
       }
       const cleanRole = String(role).toLowerCase();
       await Promise.allSettled([
         (async () => {
-          await serverSupabase.from("user_roles").delete().eq("user_id", user_id);
-          await serverSupabase.from("user_roles").insert({ user_id, role: cleanRole });
-          try { await bgSupabase.from("user_roles").delete().eq("user_id", user_id); } catch { /* ignore */ }
-          try { await bgSupabase.from("user_roles").insert({ user_id, role: cleanRole }); } catch { /* ignore */ }
+          await serverSupabase.from("user_roles").delete().eq("user_id", cleanUserId);
+          await serverSupabase.from("user_roles").insert({ user_id: cleanUserId, role: cleanRole });
+          try { await bgSupabase.from("user_roles").delete().eq("user_id", cleanUserId); } catch { /* ignore */ }
+          try { await bgSupabase.from("user_roles").insert({ user_id: cleanUserId, role: cleanRole }); } catch { /* ignore */ }
         })(),
-        serverSupabase.auth.admin.updateUserById(user_id, {
+        serverSupabase.auth.admin.updateUserById(cleanUserId, {
           user_metadata: { role: cleanRole }
         })
       ]);
-      return res.json({ success: true, user_id, role: cleanRole });
+      return res.json({ success: true, user_id: cleanUserId, role: cleanRole });
     }
 
     if (action === "suspend" || action === "updateStatus") {
+      if (!cleanUserId) {
+        return res.status(400).json({ success: false, error: "user_id is required" });
+      }
       const targetStatus = status || "suspended";
       await Promise.allSettled([
-        serverSupabase.from("profiles").update({ status: targetStatus, updated_at: new Date().toISOString() }).eq("user_id", user_id),
-        bgSupabase.from("profiles").update({ status: targetStatus, updated_at: new Date().toISOString() }).eq("user_id", user_id)
+        serverSupabase.from("profiles").update({ status: targetStatus, updated_at: new Date().toISOString() }).eq("user_id", cleanUserId),
+        bgSupabase.from("profiles").update({ status: targetStatus, updated_at: new Date().toISOString() }).eq("user_id", cleanUserId)
       ]);
-      if (user_id) {
-        await referralStorage.ensureHydrated();
-        const sub = await referralService.resolveUserSubscription(user_id);
-        referralService.syncUserEligibilityOnSubscriptionChange({
-          userId: user_id,
-          newPlan: sub.plan,
-          newStatus: String(targetStatus).toLowerCase(),
-          reason: `Admin status update to ${targetStatus}`,
-        });
-        await referralStorage.flushSupabaseSync();
-      }
-      return res.json({ success: true, user_id, status: targetStatus });
+      await referralStorage.ensureHydrated();
+      const sub = await referralService.resolveUserSubscription(cleanUserId);
+      referralService.syncUserEligibilityOnSubscriptionChange({
+        userId: cleanUserId,
+        newPlan: sub.plan,
+        newStatus: String(targetStatus).toLowerCase(),
+        reason: `Admin status update to ${targetStatus}`,
+      });
+      await referralStorage.flushSupabaseSync();
+      return res.json({ success: true, user_id: cleanUserId, status: targetStatus });
     }
 
     if (action === "create") {
@@ -5924,36 +6027,52 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
 
       const newUserId = createData.user?.id;
       if (newUserId) {
+        const planParsed = normalizeAdminPlanSelection(targetPlan);
+        const nowCreateIso = getLifecycleNow().toISOString();
         const pRow = {
           user_id: newUserId,
           id: newUserId,
           email: cleanEmail,
           full_name: cleanName,
-          plan: targetPlan,
+          plan: planParsed.canonicalPlan,
           status: "active",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
+          created_at: nowCreateIso,
+          updated_at: nowCreateIso,
         };
         await Promise.allSettled([
           serverSupabase.from("profiles").upsert(pRow, { onConflict: "user_id" }),
-          bgSupabase.from("profiles").upsert(pRow, { onConflict: "user_id" })
+          bgSupabase.from("profiles").upsert(pRow, { onConflict: "user_id" }),
         ]);
+        if (planParsed.canonicalPlan !== "free") {
+          await adminManageUserManualPlan({
+            targetUserId: newUserId,
+            adminUserId: user.id,
+            operation: "set",
+            tier: planParsed.subTier === "standard" ? "standard" : "premium",
+            durationMode: planParsed.subCycle,
+            customValue: planParsed.subCycle === "custom" ? 1 : undefined,
+            customUnit: "months",
+            isTrial: false,
+            reason: `Admin created user with ${planParsed.canonicalPlan}`,
+            accountStatus: "active",
+          }).catch(() => {});
+        }
       }
 
       return res.json({ success: true, user: createData.user });
     }
 
     if (action === "delete") {
-      if (!user_id) return res.status(400).json({ success: false, error: "user_id required" });
+      if (!cleanUserId) return res.status(400).json({ success: false, error: "user_id required" });
       try {
         // Resolve profile to find the actual Auth UUID and email
         const { data: prof } = await serverSupabase
           .from("profiles")
           .select("id, user_id, email")
-          .or(`user_id.eq.${user_id},id.eq.${user_id}`)
+          .or(`user_id.eq.${cleanUserId},id.eq.${cleanUserId}`)
           .maybeSingle();
 
-        const targetAuthId = prof?.user_id || user_id;
+        const targetAuthId = prof?.user_id || cleanUserId;
         const targetEmail = prof?.email?.toLowerCase();
 
         // Find matching Auth User in Gotrue
@@ -5972,23 +6091,23 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
 
         // Cascade delete all child / foreign key records referencing this user
         await Promise.allSettled([
-          serverSupabase.from("user_roles").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${user_id}`),
-          bgSupabase.from("user_roles").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${user_id}`),
-          serverSupabase.from("support_team_members").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${user_id}`),
-          serverSupabase.from("business_staff").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${user_id}`),
-          serverSupabase.from("subscriptions").delete().or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${user_id}`),
-          serverSupabase.from("notifications").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${user_id}`),
-          serverSupabase.from("invoices").delete().or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${user_id}`),
-          serverSupabase.from("refund_requests").delete().or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${user_id}`),
-          serverSupabase.from("payment_transactions").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${user_id}`),
-          serverSupabase.from("support_tickets").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${user_id}`),
+          serverSupabase.from("user_roles").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${cleanUserId}`),
+          bgSupabase.from("user_roles").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${cleanUserId}`),
+          serverSupabase.from("support_team_members").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${cleanUserId}`),
+          serverSupabase.from("business_staff").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${cleanUserId}`),
+          serverSupabase.from("subscriptions").delete().or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${cleanUserId}`),
+          serverSupabase.from("notifications").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${cleanUserId}`),
+          serverSupabase.from("invoices").delete().or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${cleanUserId}`),
+          serverSupabase.from("refund_requests").delete().or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${cleanUserId}`),
+          serverSupabase.from("payment_transactions").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${cleanUserId}`),
+          serverSupabase.from("support_tickets").delete().or(`user_id.eq.${targetAuthId},user_id.eq.${cleanUserId}`),
         ]);
 
         // If user owns businesses, delete all associated setup, inventory, sales, and held orders
         const { data: userBizs } = await serverSupabase
           .from("businesses")
           .select("id")
-          .or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${user_id}`);
+          .or(`owner_user_id.eq.${targetAuthId},owner_user_id.eq.${cleanUserId}`);
         if (userBizs && userBizs.length > 0) {
           const bIds = userBizs.map((b: any) => b.id);
           await Promise.allSettled([
@@ -6009,8 +6128,8 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
 
         // Delete profile from both databases
         await Promise.allSettled([
-          serverSupabase.from("profiles").delete().or(`user_id.eq.${targetAuthId},id.eq.${targetAuthId},user_id.eq.${user_id},id.eq.${user_id}`),
-          bgSupabase.from("profiles").delete().or(`user_id.eq.${targetAuthId},id.eq.${targetAuthId},user_id.eq.${user_id},id.eq.${user_id}`),
+          serverSupabase.from("profiles").delete().or(`user_id.eq.${targetAuthId},id.eq.${targetAuthId},user_id.eq.${cleanUserId},id.eq.${cleanUserId}`),
+          bgSupabase.from("profiles").delete().or(`user_id.eq.${targetAuthId},id.eq.${targetAuthId},user_id.eq.${cleanUserId},id.eq.${cleanUserId}`),
         ]);
 
         // Delete user account permanently from Supabase Auth
@@ -6027,7 +6146,7 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
           }
         }
 
-        return res.json({ success: true, user_id, auth_user_id: authUuidToDelete });
+        return res.json({ success: true, user_id: cleanUserId, auth_user_id: authUuidToDelete });
       } catch (delErr: any) {
         return res.status(500).json({ success: false, error: delErr.message });
       }
@@ -6038,6 +6157,40 @@ app.post("/api/admin/users", async (req: Request, res: Response) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+function resolveCanonicalSubscriptionPlanKey(params: {
+  subscriptionTier?: string | null;
+  subscriptionCycle?: string | null;
+  profilePlan?: string | null;
+  metadataPlan?: string | null;
+}): string {
+  const tierRaw = String(params.subscriptionTier || "").toLowerCase().trim();
+  const cycleRaw = String(params.subscriptionCycle || "").toLowerCase().trim();
+  const profRaw = String(params.profilePlan || "").toLowerCase().trim();
+  const metaRaw = String(params.metadataPlan || "").toLowerCase().trim();
+
+  if (tierRaw) {
+    if (tierRaw === "free") return "free";
+    const isStd = tierRaw.includes("standard");
+    const prefix = isStd ? "standard" : "premium";
+    if (cycleRaw === "lifetime" || tierRaw.includes("lifetime") || tierRaw === "unlimited") {
+      return `${prefix}_lifetime`;
+    }
+    if (cycleRaw === "yearly" || cycleRaw === "annual" || tierRaw.includes("yearly")) {
+      return `${prefix}_yearly`;
+    }
+    if (cycleRaw === "custom" || tierRaw.includes("custom") || tierRaw.includes("trial")) {
+      return `${prefix}_custom`;
+    }
+    return `${prefix}_monthly`;
+  }
+
+  const fallback = profRaw || metaRaw || "free";
+  if (fallback === "standard") return "standard_monthly";
+  if (fallback === "premium" || fallback === "pro") return "premium_monthly";
+  if (fallback === "lifetime" || fallback === "unlimited") return "premium_lifetime";
+  return fallback;
+}
 
 // Admin Users Overview (bypasses RLS recursion using service role and syncs with Supabase Auth)
 app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
@@ -6064,30 +6217,158 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
       subRes,
       roleRes,
       bizRes,
-      prodRes
+      prodRes,
+      lifecycleOverview
     ] = await Promise.all([
-      serverSupabase.auth.admin.listUsers({ page: 1, perPage: 1000 }).catch((e) => {
+      Promise.resolve(serverSupabase.auth.admin.listUsers({ page: 1, perPage: 1000 })).catch((e) => {
         console.warn("auth.admin.listUsers notice:", e?.message);
         return { data: { users: [] } };
       }),
-      serverSupabase.from("profiles").select("*").order("created_at", { ascending: false }).catch(() => ({ data: [] })),
-      serverSupabase.from("subscriptions").select("id, owner_user_id, tier, cycle, status, created_at").order("created_at", { ascending: false }).catch(() => ({ data: [] })),
-      serverSupabase.from("user_roles").select("id, user_id, role").catch(() => ({ data: [] })),
-      serverSupabase.from("businesses").select("id, owner_user_id, business_name, currency, status, created_at, category_id").catch(() => ({ data: [] })),
-      serverSupabase.from("products").select("id, business_id, owner_user_id, name, retail_price, stock_units, category_id, sku").catch(() => ({ data: [] }))
+      Promise.resolve(serverSupabase.from("profiles").select("*").order("created_at", { ascending: false })).catch(() => ({ data: [] })),
+      Promise.resolve(
+        serverSupabase
+          .from("subscriptions")
+          .select("id, owner_user_id, tier, cycle, status, next_billing_date, current_period_end, start_date, source, payment_method, created_at, updated_at")
+          .order("created_at", { ascending: false })
+      ).catch(() => ({ data: [] })),
+      Promise.resolve(serverSupabase.from("user_roles").select("id, user_id, role")).catch(() => ({ data: [] })),
+      Promise.resolve(serverSupabase.from("businesses").select("id, owner_user_id, business_name, currency, status, created_at, category_id")).catch(() => ({ data: [] })),
+      Promise.resolve(serverSupabase.from("products").select("id, business_id, owner_user_id, name, retail_price, stock_units, category_id, sku")).catch(() => ({ data: [] })),
+      Promise.resolve(getAdminSubscriptionMonitoringOverview()).catch(() => null),
     ]);
 
     const authUsers = (authRes as any)?.data?.users || (authRes as any)?.users || [];
     const profs = (profRes as any)?.data || [];
-    const subRows = (subRes as any)?.data || [];
+    let subRows = (subRes as any)?.data || [];
+    if ((!Array.isArray(subRows) || subRows.length === 0) && (subRes as any)?.error) {
+      const { data: fallbackSubRows } = await Promise.resolve(
+        serverSupabase
+          .from("subscriptions")
+          .select("id, owner_user_id, tier, cycle, status, next_billing_date, created_at, updated_at")
+          .order("created_at", { ascending: false })
+      ).catch(() => ({ data: [] }));
+      if (Array.isArray(fallbackSubRows)) {
+        subRows = fallbackSubRows;
+      }
+    }
     const roleRows = (roleRes as any)?.data || [];
     const bizRows = (bizRes as any)?.data || [];
     const prodRows = (prodRes as any)?.data || [];
 
+    const lifecycleByUser = new Map<string, any>();
+    if (Array.isArray(lifecycleOverview?.users)) {
+      for (const lu of lifecycleOverview.users) {
+        if (lu?.userId) lifecycleByUser.set(lu.userId, lu);
+      }
+    }
+
+    const nowEvalMs = getLifecycleNow().getTime();
+    const rolesMap: Record<string, string> = {};
+    (roleRows || []).forEach((r: any) => {
+      if (r.user_id && r.role) {
+        rolesMap[r.user_id] = r.role;
+      }
+    });
+
+    const isUserRowAdmin = (uid: string | null | undefined, emailStr?: string | null) => {
+      if (String(emailStr || "").toLowerCase() === "gepardwebs@gmail.com") return true;
+      if (uid && rolesMap[uid] === "admin") return true;
+      return false;
+    };
+
+    const resolveRowExpiryMs = (s: any): number | null => {
+      if (!s) return null;
+      const tierStr = String(s.tier || "").toLowerCase();
+      const cycleStr = String(s.cycle || "").toLowerCase();
+      if (cycleStr === "lifetime" || tierStr.includes("lifetime")) return null;
+      const rawEnd = s.next_billing_date || s.current_period_end;
+      if (rawEnd) {
+        const ms = new Date(rawEnd).getTime();
+        return Number.isFinite(ms) ? ms : null;
+      }
+      if (tierStr && tierStr !== "free") {
+        const computed = computePeriodEndUTC(
+          s.start_date || s.created_at || new Date().toISOString(),
+          cycleStr === "yearly" ? "yearly" : cycleStr === "custom" ? "custom" : "monthly"
+        );
+        return computed ? new Date(computed).getTime() : null;
+      }
+      return null;
+    };
+
+    // Proactively evaluate and downgrade any overdue or orphaned paid non-admin users BEFORE returning overview
+    const overdueUsersToEvaluate = new Map<string, string | null>();
+    for (const s of subRows) {
+      const uid = s?.owner_user_id;
+      if (!uid) continue;
+      const st = String(s.status || "").toLowerCase();
+      if (st !== "active" && st !== "trialing" && st !== "past_due" && st !== "renewal_due" && st !== "requires_action") {
+        continue;
+      }
+      const expMs = resolveRowExpiryMs(s);
+      if (expMs !== null && expMs <= nowEvalMs) {
+        overdueUsersToEvaluate.set(uid, null);
+      }
+    }
+    for (const p of profs) {
+      const uid = p?.user_id || p?.id;
+      if (!uid || isUserRowAdmin(uid, p?.email)) continue;
+      const lc = lifecycleByUser.get(uid);
+      if (
+        lc &&
+        lc.plan !== "free" &&
+        lc.plan !== "lifetime" &&
+        lc.cycle !== "lifetime" &&
+        lc.expiryDate &&
+        new Date(lc.expiryDate).getTime() <= nowEvalMs
+      ) {
+        overdueUsersToEvaluate.set(uid, p?.email || null);
+      } else if (
+        p?.plan &&
+        String(p.plan).toLowerCase() !== "free" &&
+        !String(p.plan).toLowerCase().includes("lifetime")
+      ) {
+        const hasAnyActiveSub = subRows.some(
+          (s: any) =>
+            s.owner_user_id === uid &&
+            (s.status === "active" || s.status === "trialing" || s.status === "lifetime")
+        );
+        if (!hasAnyActiveSub && (!lc || lc.plan === "free" || lc.status === "expired")) {
+          overdueUsersToEvaluate.set(uid, p?.email || null);
+        }
+      }
+    }
+
+    if (overdueUsersToEvaluate.size > 0) {
+      const evalEntries = Array.from(overdueUsersToEvaluate.entries());
+      const evalResults = await Promise.allSettled(
+        evalEntries.map(([uid, em]) =>
+          evaluateUserSubscriptionLifecycle(uid, { email: em, processTransitions: true })
+        )
+      );
+      evalEntries.forEach(([uid], idx) => {
+        const resItem = evalResults[idx];
+        if (resItem?.status === "fulfilled" && resItem.value?.record) {
+          lifecycleByUser.set(uid, resItem.value.record);
+        }
+      });
+    }
+
     const activeSubByUser = new Map<string, any>();
+    const latestSubByUser = new Map<string, any>();
     for (const s of subRows) {
       if (!s.owner_user_id) continue;
-      if (s.status === "active" && !activeSubByUser.has(s.owner_user_id)) {
+      if (!latestSubByUser.has(s.owner_user_id)) {
+        latestSubByUser.set(s.owner_user_id, s);
+      }
+      const lc = lifecycleByUser.get(s.owner_user_id);
+      const isDowngradedByLifecycle = Boolean(
+        lc && (lc.plan === "free" || lc.status === "expired" || lc.status === "cancelled" || lc.status === "refunded")
+      );
+      if (isDowngradedByLifecycle) continue;
+      const expMs = resolveRowExpiryMs(s);
+      const isExpiredRow = expMs !== null && expMs <= nowEvalMs;
+      if (!isExpiredRow && (s.status === "active" || s.status === "trialing" || s.status === "lifetime") && !activeSubByUser.has(s.owner_user_id)) {
         activeSubByUser.set(s.owner_user_id, s);
       }
     }
@@ -6110,7 +6391,7 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
 
       if (!hasByUid && !hasByEmail) {
         const fullName = au.user_metadata?.full_name || au.user_metadata?.name || (email === "gepardwebs@gmail.com" ? "SG Bilal" : email.split("@")[0]) || "User";
-        const plan = au.user_metadata?.plan || (email === "gepardwebs@gmail.com" ? "premium_lifetime" : "free");
+        const plan = email === "gepardwebs@gmail.com" ? "premium_lifetime" : "free";
         const newProf = {
           id: au.id,
           user_id: au.id,
@@ -6126,12 +6407,12 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
         profilesList.push(newProf);
         profileUserIds.add(au.id);
         if (email) profileEmails.add(email);
-        serverSupabase.from("profiles").upsert(newProf, { onConflict: "user_id" }).catch(() => {});
+        Promise.resolve(serverSupabase.from("profiles").upsert(newProf, { onConflict: "user_id" })).catch(() => {});
       } else if (hasByEmail && !hasByUid) {
         const existingProf = profilesList.find((p: any) => p.email?.toLowerCase() === email);
         if (existingProf && (!existingProf.user_id || existingProf.user_id !== au.id)) {
           existingProf.user_id = au.id;
-          serverSupabase.from("profiles").update({ user_id: au.id }).eq("id", existingProf.id).catch(() => {});
+          Promise.resolve(serverSupabase.from("profiles").update({ user_id: au.id }).eq("id", existingProf.id)).catch(() => {});
         }
       }
     }
@@ -6139,20 +6420,30 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
     // Resolve real original name, last_active, and authoritative subscription plan for all profiles
     for (const p of profilesList) {
       const au = authUserMap.get(p.user_id) || authUserMap.get(p.id) || (p.email ? authUserMap.get(p.email.toLowerCase()) : null);
-      const isSuperAdminEmail = p.email?.toLowerCase() === "gepardwebs@gmail.com";
-      const realName = isSuperAdminEmail
+      const isSuperAdminEmail = p.email?.toLowerCase() === "gepardwebs@gmail.com" || rolesMap[p.user_id] === "admin";
+      const realName = p.email?.toLowerCase() === "gepardwebs@gmail.com"
         ? "SG Bilal"
         : (au?.user_metadata?.full_name || au?.user_metadata?.name || (p.full_name && p.full_name !== p.email?.split("@")[0] ? p.full_name : null) || p.full_name);
 
       const userSub = activeSubByUser.get(p.user_id) || (p.id ? activeSubByUser.get(p.id) : null);
-      const resolvedPlan = isSuperAdminEmail
-        ? "premium_lifetime"
-        : resolveCanonicalSubscriptionPlanKey({
-            subscriptionTier: userSub?.tier,
-            subscriptionCycle: userSub?.cycle,
-            profilePlan: p.plan,
-            metadataPlan: au?.user_metadata?.plan,
-          });
+      const lc = lifecycleByUser.get(p.user_id) || (p.id ? lifecycleByUser.get(p.id) : null);
+
+      let resolvedPlan = "free";
+      if (isSuperAdminEmail) {
+        resolvedPlan = "premium_lifetime";
+      } else if (lc) {
+        resolvedPlan =
+          lc.plan === "free" || lc.status === "expired" || lc.status === "cancelled" || lc.status === "refunded"
+            ? "free"
+            : lc.rawPlan || resolveCanonicalSubscriptionPlanKey({ subscriptionTier: lc.paidTier || lc.plan, subscriptionCycle: lc.cycle });
+      } else if (userSub) {
+        resolvedPlan = resolveCanonicalSubscriptionPlanKey({
+          subscriptionTier: userSub.tier,
+          subscriptionCycle: userSub.cycle,
+          profilePlan: p.plan,
+          metadataPlan: au?.user_metadata?.plan,
+        });
+      }
 
       const updates: Record<string, any> = {};
       if (realName && p.full_name !== realName) {
@@ -6168,16 +6459,12 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
         updates.last_active = au.last_sign_in_at;
       }
       if (Object.keys(updates).length > 0) {
-        serverSupabase.from("profiles").update(updates).or(`user_id.eq.${p.user_id},id.eq.${p.user_id}`).catch(() => {});
+        const safeTargetUid = String(p.user_id || p.id || "");
+        if (/^[a-zA-Z0-9_-]{1,128}$/.test(safeTargetUid)) {
+          Promise.resolve(serverSupabase.from("profiles").update(updates).or(`user_id.eq.${safeTargetUid},id.eq.${safeTargetUid}`)).catch(() => {});
+        }
       }
     }
-
-    const rolesMap: Record<string, string> = {};
-    (roleRows || []).forEach((r: any) => {
-      if (r.user_id && r.role) {
-        rolesMap[r.user_id] = r.role;
-      }
-    });
 
     // Default every user without a role to 'user', and gepardwebs to 'admin'
     for (const p of profilesList) {
@@ -6236,16 +6523,53 @@ app.get("/api/admin/users-overview", async (req: Request, res: Response) => {
       }
     });
 
-    // Enrich users with accurate live business details and listed product counts
+    // Enrich users with accurate live business details, listed product counts, and subscription expiry/trial state
     const enrichedUsers = profilesList.map((p: any) => {
       const uBiz = userBusinessesMap[p.user_id] || (p.id ? userBusinessesMap[p.id] : null) || [];
       const prodCount = userProductCounts[p.user_id] || (p.id ? userProductCounts[p.id] : 0) || p.listed_products || 0;
       const userSub = activeSubByUser.get(p.user_id) || (p.id ? activeSubByUser.get(p.id) : null);
+      const latestSub = latestSubByUser.get(p.user_id) || (p.id ? latestSubByUser.get(p.id) : null);
+      const lc = lifecycleByUser.get(p.user_id) || (p.id ? lifecycleByUser.get(p.id) : null);
+      const isExpired = Boolean(
+        p.plan === "free" &&
+          (lc?.status === "expired" ||
+            lc?.status === "cancelled" ||
+            latestSub?.status === "expired" ||
+            latestSub?.status === "cancelled")
+      );
+      const effectiveSub = userSub || (lc && lc.plan !== "free" ? null : latestSub);
+      const prevPaidPlan =
+        lc?.previousPaidPlan ||
+        (isExpired && latestSub?.tier && latestSub.tier !== "free" ? `${latestSub.tier}_${latestSub.cycle || "monthly"}` : null);
+      const prevExpiryDate =
+        lc?.previousExpiryDate ||
+        (isExpired ? latestSub?.next_billing_date || latestSub?.current_period_end || null : null);
+
       return {
         ...p,
-        subscription_tier: userSub?.tier || null,
-        subscription_cycle: userSub?.cycle || null,
-        subscription_status: userSub?.status || null,
+        subscription_tier: userSub?.tier || lc?.paidTier || (isExpired ? latestSub?.tier || null : null),
+        subscription_cycle: userSub?.cycle || lc?.cycle || (isExpired ? latestSub?.cycle || null : null),
+        subscription_status: userSub?.status || lc?.status || latestSub?.status || null,
+        subscription_expiry:
+          userSub?.next_billing_date ||
+          userSub?.current_period_end ||
+          lc?.expiryDate ||
+          (isExpired ? prevExpiryDate : null),
+        subscription_start:
+          userSub?.start_date ||
+          userSub?.created_at ||
+          lc?.startDate ||
+          effectiveSub?.start_date ||
+          effectiveSub?.created_at ||
+          null,
+        subscription_source: userSub?.source || lc?.source || latestSub?.source || null,
+        subscription_payment_method: userSub?.payment_method || lc?.paymentMethodLabel || latestSub?.payment_method || null,
+        is_trial: userSub?.status === "trialing" || Boolean(lc?.isTrial),
+        is_expired: isExpired,
+        previous_paid_plan: prevPaidPlan,
+        previous_paid_cycle: lc?.previousPaidCycle || (isExpired ? latestSub?.cycle || null : null),
+        previous_expiry_date: prevExpiryDate,
+        custom_duration_label: lc?.customDurationLabel || null,
         business_count: uBiz.length,
         businesses: uBiz.map((b) => ({ ...b, products_count: bizProductsCount[b.id] || 0 })),
         business_names: uBiz.map((b) => b.name).join(", "),
@@ -10827,274 +11151,46 @@ app.post("/api/admin/plan-limits", requirePlatformAdmin, async (req: Request, re
   }
 });
 
-const CORE_RETAIL_FEATURES = [
-  // POS & Billing Terminal
-  {
-    module_code: "F-POS-01",
-    name: "Quick Counter Sales & POS Terminal",
-    function_group: "pos",
-    description: "High-speed cashier checkout interface with instant barcode search, quantity modifiers, and receipt generation.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 12,
-  },
-  {
-    module_code: "F-POS-02",
-    name: "Multi-Mode Tender & Split Payments",
-    function_group: "pos",
-    description: "Support for Cash, Credit/Debit Cards, QR Code, Split Tender, and Store Credit accounts.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 14,
-  },
-  {
-    module_code: "F-POS-03",
-    name: "Order Hold & Instant Cart Recall",
-    function_group: "pos",
-    description: "Save active transactions when shoppers browse further and resume without lost basket data.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 10,
-  },
-  {
-    module_code: "F-POS-04",
-    name: "Thermal Receipt Printing (80mm & 58mm)",
-    function_group: "pos",
-    description: "ESC/POS silent kiosk printing with custom headers, QR audit code, and auto drawer kick.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 8,
-  },
-  {
-    module_code: "F-POS-05",
-    name: "Cashier Shift Open/Close & X/Z Cash Register",
-    function_group: "pos",
-    description: "Track opening float, mid-shift drops, and end-of-shift reconciliation to prevent cashier discrepancies.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: false,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 15,
-  },
-  {
-    module_code: "F-POS-06",
-    name: "Customer Order Returns & Restock Ledger",
-    function_group: "pos",
-    description: "Seamless product return handling with automatic restock into warehouse inventory and credit notes.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: false,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 16,
-  },
-
-  // Inventory & Stock Control
-  {
-    module_code: "F-INV-01",
-    name: "Centralized Product Master Catalog",
-    function_group: "inventory",
-    description: "Multi-category catalog management with cost price, retail price, barcodes, and SKU tracking.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 10,
-  },
-  {
-    module_code: "F-INV-02",
-    name: "Real-Time Low Stock Threshold Alerts",
-    function_group: "inventory",
-    description: "Automatic visual badges and warning notifications when product units fall below threshold limits.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 11,
-  },
-  {
-    module_code: "F-INV-03",
-    name: "Shelf-Life & Batch Expiry Date Watchlist",
-    function_group: "inventory",
-    description: "Predictive monitoring of goods expiring in 30 or 60 days to prevent retail shrink and expired sales.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: false,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 18,
-  },
-  {
-    module_code: "F-INV-05",
-    name: "Multi-UOM Ratios (Piece, Pack, Carton)",
-    function_group: "inventory",
-    description: "Unit of measurement registry supporting piece, pack, box, and wholesale carton breakdown ratios.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: false,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 14,
-  },
-
-  // Suppliers & Procurement
-  {
-    module_code: "F-PUR-01",
-    name: "Supplier Directory & Credit Ledger",
-    function_group: "purchases",
-    description: "Manage vendor contacts, outstanding payables, and historical delivery records in one place.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: false,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 22,
-  },
-  {
-    module_code: "F-PUR-02",
-    name: "Purchase Order Architect with Quick-Add",
-    function_group: "purchases",
-    description: "Build purchase orders, auto-calculate landed cost, and add unlisted items directly during intake.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: false,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 20,
-  },
-
-  // Finance, Profit & Expenses
-  {
-    module_code: "F-FIN-03",
-    name: "Live Gross & Net Profit Margin Intelligence",
-    function_group: "finance",
-    description: "Real-time cost vs selling margin calculations updated with every POS counter transaction.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 15,
-  },
-
-  // Reports & Analytics
-  {
-    module_code: "F-REP-01",
-    name: "Daily, Weekly & Monthly Sales Ledger Reports",
-    function_group: "reports",
-    description: "Detailed revenue audit logs with payment breakdowns, profit analytics, and downloadable CSV/PDF exports.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 19,
-  },
-
-  // Team & Staff Access Control
-  {
-    module_code: "F-TEA-01",
-    name: "Granular RBAC Staff Permissions (Manager / Cashier / Inventory)",
-    function_group: "team",
-    description: "Restricted cashier views (POS only), inventory clerk intake, and full store manager workflows.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: false,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 12,
-  },
-
-  // AI & Smart Retail Copilot
-  {
-    module_code: "F-AI-01",
-    name: "Maryam AI Retail Copilot & Assistant",
-    function_group: "ai",
-    description: "Intelligent retail assistant with real-time profit analysis, low stock audits, and operational advice in 4 languages.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 30,
-  },
-
-  // Customer & Khata Management
-  {
-    module_code: "F-CRM-01",
-    name: "Customer Khata (Credit Ledger) & Store Balance",
-    function_group: "crm",
-    description: "Track customer credit balances (Udaar), partial bill payments, and historical transaction statements.",
-    lifecycle_phase: "live",
-    global_active: true,
-    plan_free: true,
-    plan_standard: true,
-    plan_premium: true,
-    health: "optimal",
-    latency_ms: 16,
-  },
-];
-
-app.get("/api/admin/feature-modules", async (_req: Request, res: Response) => {
+// Public read-only live feature control endpoint for User Panel & Marketing pages
+app.get("/api/feature-modules", async (_req: Request, res: Response) => {
   try {
-    const { data: initialData, error } = await serverSupabase.from("feature_modules").select("*").order("created_at", { ascending: true });
-    if (error) return res.status(500).json({ success: false, error: error.message });
-    let data = initialData;
-
-    const existingCodes = new Set((data || []).map((m: any) => m.module_code));
-    const missingCore = CORE_RETAIL_FEATURES.filter((f) => !existingCodes.has(f.module_code));
-
-    if (missingCore.length > 0) {
-      const inserts = missingCore.map((c) => ({
-        ...c,
-        created_by_user_id: "a375b057-debe-4239-9549-9f83b5557df2",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }));
-
-      try {
-        await serverSupabase.from("feature_modules").insert(inserts);
-      } catch {
-        /* ignore insert error */
-      }
-      const refreshed = await serverSupabase.from("feature_modules").select("*").order("created_at", { ascending: true });
-      data = refreshed.data || data;
-    }
-
-    return res.json({ success: true, modules: data || [] });
+    const modules = await featureMetadataService.ensureCatalogSeeded();
+    const safeModules = modules.map((m: any) => ({
+      id: m.id,
+      module_code: m.module_code,
+      name: m.name,
+      function_group: m.function_group,
+      description: m.description,
+      version_target: m.version_target,
+      lifecycle_phase: m.lifecycle_phase,
+      global_active: Boolean(m.global_active),
+      plan_free: Boolean(m.plan_free),
+      plan_standard: Boolean(m.plan_standard),
+      plan_premium: Boolean(m.plan_premium),
+      health: m.health || "optimal",
+      latency_ms: Number(m.latency_ms ?? 15),
+    }));
+    return res.json({ success: true, modules: safeModules });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load platform features" });
+  }
+});
+
+app.get("/api/admin/feature-modules", requirePlatformAdmin, async (_req: Request, res: Response) => {
+  try {
+    const modules = await featureMetadataService.ensureCatalogSeeded();
+    return res.json({ success: true, modules });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load admin feature modules" });
+  }
+});
+
+app.post("/api/admin/feature-modules/restore-roadmap", requirePlatformAdmin, async (_req: Request, res: Response) => {
+  try {
+    const modules = await featureMetadataService.ensureCatalogSeeded(true);
+    return res.json({ success: true, modules });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to restore roadmap catalog" });
   }
 });
 
@@ -11102,93 +11198,186 @@ app.post("/api/admin/feature-modules", requirePlatformAdmin, async (req: Request
   try {
     const { id, module_code, updates } = req.body || {};
 
-    if (Array.isArray(updates)) {
-      for (const item of updates) {
-        if (!item.id && !item.module_code) continue;
-        const patch: Record<string, any> = { updated_at: new Date().toISOString() };
-        if (item.global_active !== undefined) patch.global_active = Boolean(item.global_active);
-        if (item.lifecycle_phase !== undefined) patch.lifecycle_phase = item.lifecycle_phase;
-        if (item.plan_free !== undefined) patch.plan_free = Boolean(item.plan_free);
-        if (item.plan_standard !== undefined) patch.plan_standard = Boolean(item.plan_standard);
-        if (item.plan_premium !== undefined) patch.plan_premium = Boolean(item.plan_premium);
-        if (item.name !== undefined) patch.name = item.name;
-        if (item.description !== undefined) patch.description = item.description;
+    const applySingleUpdate = async (item: Record<string, any>) => {
+      if (!item.id && !item.module_code) return;
+      const patch: Record<string, any> = { updated_at: new Date().toISOString() };
+      if (item.global_active !== undefined) patch.global_active = Boolean(item.global_active);
+      if (item.lifecycle_phase !== undefined) {
+        const cleanPhase = featureMetadataService.sanitizeLifecyclePhase(item.lifecycle_phase);
+        if (cleanPhase) patch.lifecycle_phase = cleanPhase;
+      }
+      if (item.plan_free !== undefined) patch.plan_free = Boolean(item.plan_free);
+      if (item.plan_standard !== undefined) patch.plan_standard = Boolean(item.plan_standard);
+      if (item.plan_premium !== undefined) patch.plan_premium = Boolean(item.plan_premium);
+      if (typeof item.name === "string" && item.name.trim()) patch.name = item.name.trim().slice(0, 140);
+      if (typeof item.description === "string") patch.description = item.description.trim().slice(0, 600);
+      if (item.function_group !== undefined) {
+        const cleanGroup = featureMetadataService.sanitizeFunctionGroup(item.function_group);
+        if (cleanGroup) patch.function_group = cleanGroup;
+      }
 
-        if (item.id) {
-          await Promise.allSettled([
-            serverSupabase.from("feature_modules").update(patch).eq("id", item.id),
-            serverSupabase.from("public_feature_modules").update(patch).eq("id", item.id),
-            bgSupabase.from("feature_modules").update(patch).eq("id", item.id),
-          ]);
-        } else if (item.module_code) {
-          await Promise.allSettled([
-            serverSupabase.from("feature_modules").update(patch).eq("module_code", item.module_code),
-            serverSupabase.from("public_feature_modules").update(patch).eq("module_code", item.module_code),
-            bgSupabase.from("feature_modules").update(patch).eq("module_code", item.module_code),
-          ]);
+      const cleanVersion = featureMetadataService.sanitizeVersionTarget(item.version_target);
+      let resolvedCode = typeof item.module_code === "string" ? item.module_code.trim() : "";
+
+      if (item.id) {
+        if (!resolvedCode) {
+          const { data: existing } = await serverSupabase
+            .from("feature_modules")
+            .select("module_code")
+            .eq("id", item.id)
+            .maybeSingle();
+          resolvedCode = existing?.module_code || "";
+        }
+        await Promise.allSettled([
+          serverSupabase.from("feature_modules").update(patch).eq("id", item.id),
+          serverSupabase.from("public_feature_modules").update(patch).eq("id", item.id),
+          bgSupabase.from("feature_modules").update(patch).eq("id", item.id),
+        ]);
+      } else if (resolvedCode) {
+        await Promise.allSettled([
+          serverSupabase.from("feature_modules").update(patch).eq("module_code", resolvedCode),
+          serverSupabase.from("public_feature_modules").update(patch).eq("module_code", resolvedCode),
+          bgSupabase.from("feature_modules").update(patch).eq("module_code", resolvedCode),
+        ]);
+      }
+
+      if (resolvedCode && (cleanVersion || typeof item.source_file_url === "string")) {
+        featureMetadataService.setMetadata(resolvedCode, {
+          version_target: cleanVersion,
+          source_file_url: typeof item.source_file_url === "string" ? item.source_file_url : undefined,
+        });
+      }
+    };
+
+    if (Array.isArray(updates)) {
+      if (updates.length > 200) {
+        return res.status(400).json({ success: false, error: "Too many feature updates in a single batch." });
+      }
+      for (const item of updates) {
+        if (item && typeof item === "object") {
+          await applySingleUpdate(item);
         }
       }
       return res.json({ success: true, count: updates.length });
     }
 
-    const dbPayload = {
-      ...(updates || {}),
-      updated_at: new Date().toISOString(),
-    };
-    if (id) {
-      await Promise.allSettled([
-        serverSupabase.from("feature_modules").update(dbPayload).eq("id", id),
-        serverSupabase.from("public_feature_modules").update(dbPayload).eq("id", id),
-        bgSupabase.from("feature_modules").update(dbPayload).eq("id", id),
-      ]);
-    } else if (module_code) {
-      await Promise.allSettled([
-        serverSupabase.from("feature_modules").update(dbPayload).eq("module_code", module_code),
-        serverSupabase.from("public_feature_modules").update(dbPayload).eq("module_code", module_code),
-        bgSupabase.from("feature_modules").update(dbPayload).eq("module_code", module_code),
-      ]);
+    if (!id && !module_code) {
+      return res.status(400).json({ success: false, error: "Feature id or module_code is required." });
     }
+
+    await applySingleUpdate({ id, module_code, ...(updates || {}) });
     return res.json({ success: true });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err?.message || "Failed to update feature modules" });
   }
 });
 
 app.post("/api/admin/feature-modules/create", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
-    const { module_code, name, function_group, description, plan_free, plan_standard, plan_premium, global_active } = req.body || {};
-    if (!name) return res.status(400).json({ success: false, error: "Feature name is required" });
-    const code = (module_code || name).toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+    const {
+      module_code,
+      name,
+      function_group,
+      description,
+      version_target,
+      lifecycle_phase,
+      plan_free,
+      plan_standard,
+      plan_premium,
+      global_active,
+      health,
+      latency_ms,
+      source_file_url,
+    } = req.body || {};
+    if (!name || typeof name !== "string" || !name.trim()) {
+      return res.status(400).json({ success: false, error: "Feature name is required" });
+    }
+    const rawCode = String(module_code || name)
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 48);
+    const code = rawCode || `FEAT_${Date.now()}`;
+    const cleanGroup = featureMetadataService.sanitizeFunctionGroup(function_group) || "pos";
+    const cleanPhase = featureMetadataService.sanitizeLifecyclePhase(lifecycle_phase) || "live";
+    const cleanVersion = featureMetadataService.sanitizeVersionTarget(version_target) || "v1";
+    const now = new Date().toISOString();
+
     const payload = {
-      module_code: code || `feat_${Date.now()}`,
-      name: name.trim(),
-      function_group: function_group || "pos",
-      description: description || "",
+      module_code: code,
+      name: name.trim().slice(0, 140),
+      function_group: cleanGroup,
+      description: typeof description === "string" ? description.trim().slice(0, 600) : "",
+      lifecycle_phase: cleanPhase,
       plan_free: Boolean(plan_free),
       plan_standard: Boolean(plan_standard),
       plan_premium: Boolean(plan_premium),
       global_active: global_active !== false,
-      lifecycle_phase: "live",
+      health: typeof health === "string" ? health : "optimal",
+      latency_ms: Math.max(1, Math.min(5000, Number(latency_ms || 15))),
+      source_file_url: typeof source_file_url === "string" ? source_file_url.trim().slice(0, 300) : undefined,
       created_by_user_id: "a375b057-debe-4239-9549-9f83b5557df2",
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
     };
+
     const { data, error } = await serverSupabase.from("feature_modules").insert(payload).select().maybeSingle();
     if (error) return res.status(500).json({ success: false, error: error.message });
-    return res.json({ success: true, module: data });
+
+    featureMetadataService.setMetadata(code, {
+      version_target: cleanVersion,
+      source_file_url: payload.source_file_url,
+    });
+
+    if (data) {
+      await Promise.allSettled([
+        serverSupabase.from("public_feature_modules").upsert(
+          {
+            id: data.id,
+            module_code: data.module_code,
+            name: data.name,
+            function_group: data.function_group,
+            description: data.description,
+            global_active: data.global_active,
+            plan_free: data.plan_free,
+            plan_standard: data.plan_standard,
+            plan_premium: data.plan_premium,
+          },
+          { onConflict: "module_code" }
+        ),
+        bgSupabase.from("feature_modules").upsert(payload, { onConflict: "module_code" }),
+      ]);
+    }
+
+    return res.json({ success: true, module: data ? featureMetadataService.enrichModuleRow(data) : null });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err?.message || "Failed to create feature module" });
   }
 });
 
 app.delete("/api/admin/feature-modules/:id", requirePlatformAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const { data: existing } = await serverSupabase
+      .from("feature_modules")
+      .select("id, module_code")
+      .eq("id", id)
+      .maybeSingle();
+
     const { error } = await serverSupabase.from("feature_modules").delete().eq("id", id);
     if (error) return res.status(500).json({ success: false, error: error.message });
+
+    await Promise.allSettled([
+      serverSupabase.from("public_feature_modules").delete().eq("id", id),
+      bgSupabase.from("feature_modules").delete().eq("id", id),
+    ]);
+    if (existing?.module_code) {
+      featureMetadataService.deleteMetadata(existing.module_code);
+    }
     return res.json({ success: true, id });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: err?.message || "Failed to delete feature module" });
   }
 });
 
@@ -11368,18 +11557,42 @@ app.post("/api/ai/assistant", async (req: Request, res: Response) => {
     const requestedModeRaw = String(mode || "").toLowerCase().trim();
     const featureKeyReq = String(req.body?.featureKey || "").toUpperCase().trim();
 
-    // Enforce paid AI entitlement checks for advanced AI modes/features when expired or downgraded to Free
-    if (
-      requestedModeRaw === "operator" ||
-      requestedModeRaw === "advisor" ||
-      featureKeyReq === "F-AI-OPERATOR" ||
-      featureKeyReq === "F-AI-ADVISOR"
-    ) {
-      const aiEntitlement = await evaluateUserSubscriptionLifecycle(user.userId, {
-        email: user.email,
-        processTransitions: true,
-      });
-      if (!aiEntitlement.isAdmin) {
+    const modeFeatureCode =
+      featureKeyReq ||
+      (requestedModeRaw === "operator"
+        ? "F-AI-OPERATOR"
+        : requestedModeRaw === "advisor"
+        ? "F-AI-ADVISOR"
+        : requestedModeRaw === "knowledge"
+        ? "F-AI-KNOWLEDGE"
+        : "F-AI-ANALYST");
+
+    // Enforce Admin Feature Control & paid AI entitlement checks
+    const aiEntitlement = await evaluateUserSubscriptionLifecycle(user.userId, {
+      email: user.email,
+      processTransitions: true,
+    });
+    if (!aiEntitlement.isAdmin) {
+      const featureGate = await featureMetadataService.isModuleEnabledOnServer(
+        modeFeatureCode,
+        aiEntitlement.effectivePlan
+      );
+      if (!featureGate.enabled) {
+        return res.status(403).json({
+          success: false,
+          code: "FEATURE_DISABLED",
+          availability_status: "access_restricted",
+          effectivePlan: aiEntitlement.effectivePlan,
+          error: featureGate.reason || "This AI capability is currently disabled by administrator Feature Control.",
+        });
+      }
+
+      if (
+        requestedModeRaw === "operator" ||
+        requestedModeRaw === "advisor" ||
+        featureKeyReq === "F-AI-OPERATOR" ||
+        featureKeyReq === "F-AI-ADVISOR"
+      ) {
         const requiresPremium = requestedModeRaw === "advisor" || featureKeyReq === "F-AI-ADVISOR";
         const hasOperator = aiEntitlement.effectivePlan !== "free";
         const hasAdvisor = aiEntitlement.effectivePlan === "premium" || aiEntitlement.effectivePlan === "lifetime";

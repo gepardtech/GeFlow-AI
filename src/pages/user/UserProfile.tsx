@@ -204,7 +204,7 @@ export default function UserProfile() {
     active: activeBusiness,
     businesses: ownedBusinesses,
     staffBusinesses,
-    setActiveBusinessId,
+    setActive: setActiveBusinessId,
     loading: bizLoading,
   } = useActiveBusiness();
   const { staffRole, isOwner, isManager, isCashier } = useStaffRole();

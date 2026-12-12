@@ -11,6 +11,7 @@ import { usePlatformSettings } from "@/components/PlatformSettingsProvider";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
 import PlanLockedScreen from "@/components/PlanLockedScreen";
 import RoleRestrictedScreen from "@/components/RoleRestrictedScreen";
+import FeatureDisabledScreen from "@/components/FeatureDisabledScreen";
 import MaintenanceScreen from "@/components/MaintenanceScreen";
 
 interface Props {
@@ -35,6 +36,32 @@ const ROUTE_MIN_PLAN: { prefix: string; min: PlanId }[] = [
   { prefix: "/dashboard/team", min: "premium" },
 ];
 
+/** Maps user panel routes to Feature Control gating keys. */
+export function resolveFeatureKeyForPath(pathname: string, propModule?: string): string | null {
+  const p = (pathname || "").toLowerCase().replace(/\/+$/, "");
+  if (p === "/dashboard/pos") return "pos";
+  if (p === "/dashboard/returns" || p === "/returns") return "returns";
+  if (p === "/dashboard/customer-credits" || p === "/dashboard/udhar" || p === "/customer-credits") {
+    return "customer_credits";
+  }
+  if (p === "/dashboard/inventory") return "inventory";
+  if (p === "/dashboard/low-stock" || p === "/dashboard/out-of-stock") return "low_stock";
+  if (p === "/dashboard/purchases" || p === "/dashboard/purchase") return "purchases";
+  if (p === "/dashboard/reports" || p === "/dashboard/report" || p === "/reports" || p === "/report") {
+    return "reports";
+  }
+  if (p === "/dashboard/analytics") return "analytics";
+  if (p === "/dashboard/team" || p === "/dashboard/team-hub") return "team";
+  if (p === "/dashboard/businesses" || p === "/dashboard/my-businesses" || p === "/businesses") {
+    return "businesses";
+  }
+  if (p === "/dashboard/features") return "capabilities";
+  if (propModule && !["dashboard", "subscription", "settings", "support", "announcements", "referrals"].includes(propModule.toLowerCase())) {
+    return propModule;
+  }
+  return null;
+}
+
 export function isRouteLocked(planId: PlanId, path: string): boolean {
   const rank = PLAN_RANK[planId] ?? 0;
   return ROUTE_MIN_PLAN.some((rule) => {
@@ -57,13 +84,13 @@ const BADGE_CLASS: Record<PlanId, string> = {
   lifetime: "bg-amber-400/15 text-amber-500",
 };
 
-const UserPanelGate = ({ children, pageTitle }: Props) => {
+const UserPanelGate = ({ children, pageTitle, module }: Props) => {
   const { plan, planId, fullName, loading: planLoading } = usePlan();
   const { modules } = useBusinessModules();
-  const { isEnabled } = usePlatformFeatures(planId);
+  const { isEnabled, loading: featuresLoading, versionStamp } = usePlatformFeatures(planId);
   const { isAdmin } = useIsAdmin();
   const { staffRole, isCashier, isInventoryClerk, loading: roleLoading } = useStaffRole();
-  const { active, categoryName, businesses, staffBusinesses, hasLoaded, loading: bizLoading } = useActiveBusiness();
+  const { active, categoryName } = useActiveBusiness();
   const { settings } = usePlatformSettings();
   const location = useLocation();
 
@@ -72,6 +99,16 @@ const UserPanelGate = ({ children, pageTitle }: Props) => {
 
   const locked = isRouteLocked(planId, location.pathname);
   const showLocked = !planLoading && locked;
+
+  const pageFeatureKey = useMemo(
+    () => resolveFeatureKeyForPath(location.pathname, module),
+    [location.pathname, module]
+  );
+
+  const isDisabledByAdmin = useMemo(() => {
+    if (featuresLoading || !pageFeatureKey) return false;
+    return !isEnabled(pageFeatureKey);
+  }, [featuresLoading, pageFeatureKey, isEnabled, versionStamp]);
 
   const isAllowedForStaff = useMemo(() => {
     return isPathAllowedForRole(staffRole, location.pathname);
@@ -84,7 +121,7 @@ const UserPanelGate = ({ children, pageTitle }: Props) => {
       return baseNav;
     }
     return baseNav.filter((item) => isPathAllowedForRole(staffRole, item.to));
-  }, [planId, modulesKey, staffRole]);
+  }, [planId, modulesKey, staffRole, isEnabled, versionStamp]);
 
   const roleBadgeLabel = useMemo(() => {
     if (isInventoryClerk) return "INVENTORY CLERK";
@@ -100,27 +137,9 @@ const UserPanelGate = ({ children, pageTitle }: Props) => {
     return BADGE_CLASS[planId] || "bg-primary/10 text-primary";
   }, [isInventoryClerk, isCashier, staffRole, planId]);
 
-  // Prevent false redirection if user has an active or cached business in localStorage
-  const hasStoredBusiness = useMemo(() => {
-    try {
-      const activeId = localStorage.getItem("geflow_active_business_id") || localStorage.getItem("geflow.activeBusinessId");
-      if (activeId) return true;
-      const owned = localStorage.getItem("geflow_owned_businesses") || localStorage.getItem("geflow_cached_owned_businesses");
-      if (owned && JSON.parse(owned).length > 0) return true;
-      const staff = localStorage.getItem("geflow_staff_businesses") || localStorage.getItem("geflow_cached_staff_businesses");
-      if (staff && JSON.parse(staff).length > 0) return true;
-    } catch {
-      /* ignore storage read error */
-    }
-    return false;
-  }, []);
-
   if (settings?.maintenance_mode && !isAdmin) {
     return <MaintenanceScreen />;
   }
-
-  // Do not trap users in setup-business; allow access to the user panel layout
-  // with contextual setup prompts rather than jarring redirect loops.
 
   if (
     !roleLoading &&
@@ -168,6 +187,8 @@ const UserPanelGate = ({ children, pageTitle }: Props) => {
           pageTitle={pageTitle}
           path={location.pathname}
         />
+      ) : isDisabledByAdmin ? (
+        <FeatureDisabledScreen pageTitle={pageTitle} />
       ) : showLocked ? (
         <PlanLockedScreen
           currentPlan={planId}

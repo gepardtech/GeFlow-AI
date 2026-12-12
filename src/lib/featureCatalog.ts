@@ -1,47 +1,49 @@
-/**
- * Feature UI metadata only (group labels + roadmap versions).
- * Actual feature modules live in Supabase: public.feature_modules
- * / public.public_feature_modules — no local MASTER catalog, no localStorage.
- */
+export type FeatureFunctionGroup =
+  | "pos"
+  | "inventory"
+  | "ai"
+  | "crm"
+  | "finance"
+  | "purchases"
+  | "reports"
+  | "team"
+  | "ecommerce"
+  | "enterprise"
+  | "hardware"
+  | "developer";
+
+export type FeatureVersionTarget = "v1" | "v2" | "v3" | "v4" | "v5";
+export type FeatureLifecyclePhase = "live" | "beta" | "staging" | "deactivated";
+export type FeatureHealth = "optimal" | "high" | "moderate" | "experimental";
+
+export interface FeatureTestScenario {
+  input_sample: string;
+  expected_output: string;
+  simulated_payload: Record<string, any>;
+}
 
 export interface FeatureModuleDefinition {
   id: string;
   module_code: string;
   name: string;
-  function_group:
-    | "pos"
-    | "inventory"
-    | "ai"
-    | "crm"
-    | "finance"
-    | "purchases"
-    | "reports"
-    | "team"
-    | "ecommerce"
-    | "enterprise"
-    | "hardware"
-    | "developer";
+  function_group: FeatureFunctionGroup;
   group_title: string;
   description: string;
-  version_target: "v1" | "v2" | "v3" | "v4" | "v5";
+  version_target: FeatureVersionTarget;
   version_title: string;
-  lifecycle_phase: "live" | "beta" | "staging" | "deactivated";
+  lifecycle_phase: FeatureLifecyclePhase;
   global_active: boolean;
   plan_free: boolean;
   plan_standard: boolean;
   plan_premium: boolean;
-  health: "optimal" | "high" | "moderate" | "experimental";
+  health: FeatureHealth;
   latency_ms: number;
   source_file_url?: string;
-  test_scenario?: {
-    input_sample: string;
-    expected_output: string;
-    simulated_payload: Record<string, any>;
-  };
+  test_scenario?: FeatureTestScenario;
 }
 
 export interface FeatureGroupMeta {
-  key: FeatureModuleDefinition["function_group"];
+  key: FeatureFunctionGroup;
   title: string;
   iconName: string;
   description: string;
@@ -172,3 +174,836 @@ export const VERSION_ROADMAP_META = [
     activeByDefault: false,
   },
 ];
+
+export interface RoadmapFeatureSeed {
+  module_code: string;
+  name: string;
+  function_group: FeatureFunctionGroup;
+  description: string;
+  version_target: FeatureVersionTarget;
+  lifecycle_phase: FeatureLifecyclePhase;
+  global_active: boolean;
+  plan_free: boolean;
+  plan_standard: boolean;
+  plan_premium: boolean;
+  health: FeatureHealth;
+  latency_ms: number;
+  source_file_url: string;
+  user_route?: string;
+}
+
+/**
+ * Authoritative V1–V5 Roadmap Catalog:
+ * Merges V1 Core Launch, V2 Growth, V3 Automation, V4 Omnichannel, and V5 Enterprise.
+ */
+export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
+  // ================= V1 — CORE LAUNCH (V1.0) =================
+  {
+    module_code: "F-POS-01",
+    name: "Quick Counter Sales & POS Terminal",
+    function_group: "pos",
+    description: "High-speed cashier checkout interface with instant barcode search, quantity modifiers, and receipt generation.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 8,
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/pos",
+  },
+  {
+    module_code: "F-POS-02",
+    name: "Multi-Mode Tender & Barcode Hardware Support",
+    function_group: "pos",
+    description: "Support for Cash, Credit/Debit Cards, QR Code, Split Tender, Store Credit, and USB/Bluetooth barcode scanners.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 10,
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/pos",
+  },
+  {
+    module_code: "F-POS-03",
+    name: "Order Hold & Instant Cart Recall",
+    function_group: "pos",
+    description: "Save active transactions when shoppers browse further and resume without lost basket data.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 10,
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/pos",
+  },
+  {
+    module_code: "F-POS-04",
+    name: "Thermal Receipt Printing & Order Discounts",
+    function_group: "pos",
+    description: "ESC/POS 80mm/58mm receipt printing with custom store headers plus instant percentage or flat discounts.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 8,
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/pos",
+  },
+  {
+    module_code: "F-POS-05",
+    name: "Cashier Shift Open/Close & X/Z Cash Register",
+    function_group: "pos",
+    description: "Track opening float, mid-shift drops, and end-of-shift reconciliation to prevent cashier discrepancies.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 15,
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/pos",
+  },
+  {
+    module_code: "F-POS-06",
+    name: "Customer Order Returns & Restock Ledger",
+    function_group: "pos",
+    description: "Seamless product return handling with automatic restock into warehouse inventory and credit notes.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 16,
+    source_file_url: "src/pages/user/UserReturns.tsx",
+    user_route: "/dashboard/returns",
+  },
+  {
+    module_code: "F-INV-01",
+    name: "Centralized Product Master Catalog",
+    function_group: "inventory",
+    description: "Multi-category catalog management with cost price, retail price, barcodes, variants, and SKU tracking.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 10,
+    source_file_url: "src/pages/user/UserInventory.tsx",
+    user_route: "/dashboard/inventory",
+  },
+  {
+    module_code: "F-INV-02",
+    name: "Real-Time Low Stock & Out-of-Stock Alerts",
+    function_group: "inventory",
+    description: "Configurable stock threshold badges, ringtone chimes, and warning lists before bestsellers sell out.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 11,
+    source_file_url: "src/pages/user/UserLowStock.tsx",
+    user_route: "/dashboard/low-stock",
+  },
+  {
+    module_code: "F-FIN-03",
+    name: "Live Gross & Net Profit Margin Intelligence",
+    function_group: "finance",
+    description: "Real-time cost vs selling margin calculations updated with every POS counter transaction.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 15,
+    source_file_url: "src/pages/Dashboard.tsx",
+    user_route: "/dashboard",
+  },
+  {
+    module_code: "F-REP-01",
+    name: "Daily, Weekly & Monthly Sales Ledger Reports",
+    function_group: "reports",
+    description: "Detailed revenue audit logs with payment breakdowns, profit analytics, and downloadable CSV/PDF exports.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 19,
+    source_file_url: "src/pages/user/UserReports.tsx",
+    user_route: "/dashboard/reports",
+  },
+  {
+    module_code: "F-CRM-01",
+    name: "Customer Directory & Profiles",
+    function_group: "crm",
+    description: "Store customer names, phones, purchase history, and quick lookup directly at POS checkout.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 16,
+    source_file_url: "src/pages/user/UserCustomerCredits.tsx",
+    user_route: "/dashboard/customer-credits",
+  },
+  {
+    module_code: "F-TEA-01",
+    name: "Granular RBAC Staff Permissions (Manager / Cashier / Clerk)",
+    function_group: "team",
+    description: "Restricted cashier views (POS only), inventory clerk intake, and full store manager workflows.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 12,
+    source_file_url: "src/pages/user/UserTeam.tsx",
+    user_route: "/dashboard/team",
+  },
+  {
+    module_code: "F-USR-01",
+    name: "Team Role Isolation & Audit Trail",
+    function_group: "team",
+    description: "Enforce role isolation across Cashiers, Inventory Clerks, Managers, and Owners across multi-staff stores.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 12,
+    source_file_url: "src/pages/user/UserTeam.tsx",
+    user_route: "/dashboard/team",
+  },
+  {
+    module_code: "F-COR-01",
+    name: "Multi-Branch Store Structure",
+    function_group: "enterprise",
+    description: "Multi-branch store architecture: manage owned and staff-assigned store workspaces seamlessly.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 18,
+    source_file_url: "src/pages/user/UserBusinesses.tsx",
+    user_route: "/dashboard/businesses",
+  },
+  {
+    module_code: "F-AI-01",
+    name: "Maryam AI Retail Copilot & Product Autofill",
+    function_group: "ai",
+    description: "Smart barcode autofill, intelligent retail assistant, and automated category product suggestions.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 30,
+    source_file_url: "src/components/ai/AIAssistant.tsx",
+  },
+  {
+    module_code: "F-AI-ANALYST",
+    name: "AI Assistant: Analyst Model",
+    function_group: "ai",
+    description: "Real-time sales, net profit, and stock velocity intelligence answering live store health queries.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 45,
+    source_file_url: "src/components/ai/AIAssistant.tsx",
+  },
+  {
+    module_code: "F-AI-KNOWLEDGE",
+    name: "AI Assistant: Knowledge Model",
+    function_group: "ai",
+    description: "GeFlow documentation, POS setup guides, scanner troubleshooting, and store operational FAQs.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 40,
+    source_file_url: "src/components/ai/AIAssistant.tsx",
+  },
+  {
+    module_code: "F-AI-02",
+    name: "1-Click AI Summary on Reports",
+    function_group: "ai",
+    description: "Generate executive summaries of today's sales performance and profit margins with one click.",
+    version_target: "v1",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 80,
+    source_file_url: "src/pages/user/UserAnalytics.tsx",
+    user_route: "/dashboard/analytics",
+  },
+
+  // ================= V2 — GROWTH (V2.0) =================
+  {
+    module_code: "F-CRM-02",
+    name: "Customer Credit Khata (Udaar) Ledger",
+    function_group: "crm",
+    description: "Track regular customer credit balances, partial repayments, verified buyer limits, and Udaar receipts.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 20,
+    source_file_url: "src/pages/user/UserCustomerCredits.tsx",
+    user_route: "/dashboard/customer-credits",
+  },
+  {
+    module_code: "F-MKT-01",
+    name: "Loyalty Points & Rewards Engine",
+    function_group: "crm",
+    description: "Award loyalty points automatically on POS sales and redeem member rewards at checkout.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 25,
+    source_file_url: "src/pages/user/UserCustomerCredits.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-INV-03",
+    name: "Shelf-Life & Batch Expiry Date Watchlist",
+    function_group: "inventory",
+    description: "Track batch numbers and expiry dates with FEFO warnings to prevent shrink and expired sales.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 18,
+    source_file_url: "src/pages/user/UserInventory.tsx",
+    user_route: "/dashboard/inventory",
+  },
+  {
+    module_code: "F-INV-04",
+    name: "Barcode Label Designer & Batch Thermal Print",
+    function_group: "inventory",
+    description: "Design and batch-print custom price tag stickers and barcode labels on thermal label printers.",
+    version_target: "v2",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 25,
+    source_file_url: "src/pages/user/UserInventory.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-INV-05",
+    name: "Multi-UOM Ratios (Piece, Pack, Carton)",
+    function_group: "inventory",
+    description: "Unit of measurement registry supporting piece, pack, box, and wholesale carton breakdown ratios.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 14,
+    source_file_url: "src/pages/user/UserInventory.tsx",
+    user_route: "/dashboard/inventory",
+  },
+  {
+    module_code: "F-PUR-01",
+    name: "Supplier Directory & Credit Ledger",
+    function_group: "purchases",
+    description: "Manage vendor contacts, outstanding payables, and historical delivery records in one place.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 20,
+    source_file_url: "src/pages/user/UserPurchases.tsx",
+    user_route: "/dashboard/purchases",
+  },
+  {
+    module_code: "F-PUR-02",
+    name: "Purchase Order Architect with Quick-Add",
+    function_group: "purchases",
+    description: "Build purchase orders, auto-calculate landed cost, and add unlisted items directly during intake.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 20,
+    source_file_url: "src/pages/user/UserPurchases.tsx",
+    user_route: "/dashboard/purchases",
+  },
+  {
+    module_code: "F-FIN-01",
+    name: "Profit, Daily Store Expenses & Costing",
+    function_group: "finance",
+    description: "Gross/net profit calculation, daily shop overhead expense logging, and weighted average costing.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 18,
+    source_file_url: "src/pages/user/UserReports.tsx",
+    user_route: "/dashboard/reports",
+  },
+  {
+    module_code: "F-REP-02",
+    name: "Scheduled AI Report Digests",
+    function_group: "reports",
+    description: "Automated Email & WhatsApp scheduled digests summarizing daily sales, profit, and low stock alerts.",
+    version_target: "v2",
+    lifecycle_phase: "live",
+    global_active: true,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 40,
+    source_file_url: "src/pages/user/UserAnalytics.tsx",
+    user_route: "/dashboard/analytics",
+  },
+
+  // ================= V3 — AUTOMATION (V3.0) =================
+  {
+    module_code: "F-AI-OPERATOR",
+    name: "AI Assistant: Operator Model (V3)",
+    function_group: "ai",
+    description: "Automated purchase order drafting, stock-out reorder suggestions, and cashier drawer audit summaries.",
+    version_target: "v3",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 90,
+    source_file_url: "src/components/ai/AIAssistant.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-AI-ADVISOR",
+    name: "AI Assistant: Advisor Model (V3)",
+    function_group: "ai",
+    description: "Strategic margin recommendations, pricing elasticity insights, and predictive dead-stock warnings.",
+    version_target: "v3",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 120,
+    source_file_url: "src/components/ai/AIAssistant.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-AI-03",
+    name: "AI Demand Forecast & Auto-Restock",
+    function_group: "ai",
+    description: "Predict next 30-day SKU demand velocity and suggest optimal replenishment order quantities.",
+    version_target: "v3",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 100,
+    source_file_url: "src/pages/user/UserAnalytics.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-AI-04",
+    name: "AI Purchase Intelligence",
+    function_group: "ai",
+    description: "Smart supplier PO recommendations based on seasonal velocity, lead times, and shelf stock levels.",
+    version_target: "v3",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 95,
+    source_file_url: "src/pages/user/UserPurchases.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-AI-05",
+    name: "AI Invoice Vision OCR Import",
+    function_group: "ai",
+    description: "Upload a photo or PDF of any paper supplier invoice to extract SKUs, quantities, and unit costs.",
+    version_target: "v3",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 220,
+    source_file_url: "src/pages/user/UserPurchases.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-AI-06",
+    name: "AI Multi-Lingual Interface (10+ Languages)",
+    function_group: "ai",
+    description: "Localized assistant and operational voice/text workflows in Urdu, Arabic, Spanish, French, Hindi & more.",
+    version_target: "v3",
+    lifecycle_phase: "beta",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 20,
+    source_file_url: "src/components/ai/AIAssistant.tsx",
+  },
+  {
+    module_code: "F-FIN-02",
+    name: "Multi-Currency & International Tax Engine",
+    function_group: "finance",
+    description: "Compliant tax calculation engine (ZATCA e-invoicing for KSA, UAE FTA VAT, GST for India, US Sales Tax).",
+    version_target: "v3",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 18,
+    source_file_url: "src/pages/user/UserSettings.tsx",
+    user_route: "/dashboard/features",
+  },
+
+  // ================= V4 — OMNICHANNEL (V4.0) =================
+  {
+    module_code: "F-ECO-01",
+    name: "1-Click Online Storefront & WhatsApp Catalog",
+    function_group: "ecommerce",
+    description: "Instantly publish POS inventory into a customer-facing web storefront link and WhatsApp order catalog.",
+    version_target: "v4",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 50,
+    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-ECO-02",
+    name: "Live Online Order Pop-up in POS",
+    function_group: "ecommerce",
+    description: "Incoming web and WhatsApp orders pop up in real-time inside the cashier POS terminal with sound alerts.",
+    version_target: "v4",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 15,
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-ECO-03",
+    name: "Omnichannel Stock & Order Dispatch Sync",
+    function_group: "ecommerce",
+    description: "Two-way real-time stock deduction across physical POS counters, web storefront, and courier dispatch.",
+    version_target: "v4",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 28,
+    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-CRM-03",
+    name: "Automated WhatsApp Receipts & Customer Broadcasts",
+    function_group: "crm",
+    description: "Send instant digital receipts, Khata payment reminders, and promotional catalog updates via WhatsApp.",
+    version_target: "v4",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: true,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 35,
+    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
+    user_route: "/dashboard/features",
+  },
+
+  // ================= V5 — ENTERPRISE (V5.0) =================
+  {
+    module_code: "F-HDW-01",
+    name: "Direct Hardware Integration (Scales & Customer Displays)",
+    function_group: "hardware",
+    description: "Direct RS232/USB connection for digital weighing scales, cash drawers & dual customer pole displays.",
+    version_target: "v5",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 10,
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-HDW-02",
+    name: "Offline-First PWA & Desktop App with Auto-Sync",
+    function_group: "hardware",
+    description: "Keep billing customers seamlessly even if internet drops; queues invoices offline and auto-syncs online.",
+    version_target: "v5",
+    lifecycle_phase: "beta",
+    global_active: true,
+    plan_free: true,
+    plan_standard: true,
+    plan_premium: true,
+    health: "optimal",
+    latency_ms: 5,
+    source_file_url: "src/lib/offlineSyncEngine.ts",
+    user_route: "/dashboard/pos",
+  },
+  {
+    module_code: "F-DEV-01",
+    name: "Public REST Developer API & Webhooks",
+    function_group: "developer",
+    description: "Connect custom ERPs, Shopify, WooCommerce, and third-party logistics apps via signed REST webhooks.",
+    version_target: "v5",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 12,
+    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-INT-01",
+    name: "Accounting Software Sync (QuickBooks / Xero / Tally)",
+    function_group: "developer",
+    description: "Automatic end-of-day sales, tax, and COGS journal sync with QuickBooks, Xero, and Tally.",
+    version_target: "v5",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 85,
+    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-ENT-02",
+    name: "Enterprise Multi-Warehouse Hierarchy",
+    function_group: "enterprise",
+    description: "Central regional distribution warehouses supplying multiple subsidiary retail stores with stock transfers.",
+    version_target: "v5",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 30,
+    source_file_url: "src/pages/user/UserBusinesses.tsx",
+    user_route: "/dashboard/features",
+  },
+  {
+    module_code: "F-ENT-03",
+    name: "White Label & Custom Domain Branding",
+    function_group: "enterprise",
+    description: "Custom domain mapping, store brand logos, invoice templates, and white-labeled tenant portals.",
+    version_target: "v5",
+    lifecycle_phase: "staging",
+    global_active: false,
+    plan_free: false,
+    plan_standard: false,
+    plan_premium: true,
+    health: "high",
+    latency_ms: 10,
+    source_file_url: "src/pages/user/UserSettings.tsx",
+    user_route: "/dashboard/features",
+  },
+];
+
+export const ROADMAP_BY_CODE = new Map<string, RoadmapFeatureSeed>(
+  FULL_ROADMAP_FEATURES.map((f) => [f.module_code.toUpperCase(), f])
+);
+
+export function resolveVersionTargetForModule(
+  moduleCode?: string | null,
+  functionGroup?: string | null,
+  storedVersionTarget?: string | null,
+  lifecyclePhase?: string | null
+): FeatureVersionTarget {
+  const normalizedStored = String(storedVersionTarget || "").toLowerCase().trim();
+  if (
+    normalizedStored === "v1" ||
+    normalizedStored === "v2" ||
+    normalizedStored === "v3" ||
+    normalizedStored === "v4" ||
+    normalizedStored === "v5"
+  ) {
+    return normalizedStored;
+  }
+
+  const codeKey = String(moduleCode || "").toUpperCase().trim();
+  const known = ROADMAP_BY_CODE.get(codeKey);
+  if (known) return known.version_target;
+
+  const fg = String(functionGroup || "").toLowerCase().trim();
+  if (fg === "ecommerce") return "v4";
+  if (fg === "hardware" || fg === "developer") return "v5";
+  if (fg === "enterprise") return "v5";
+  if (fg === "purchases") return "v2";
+  if (fg === "ai") return lifecyclePhase === "live" ? "v1" : "v3";
+  if (lifecyclePhase === "staging") return "v2";
+  return "v1";
+}
+
+export function buildDefaultTestScenario(
+  moduleCode: string,
+  name: string,
+  functionGroup: string
+): FeatureTestScenario {
+  return {
+    input_sample: `{ module_code: "${moduleCode}", workspace: "active_store", group: "${functionGroup}" }`,
+    expected_output: `${name} (${moduleCode}) verified healthy and synchronized with User Panel entitlements.`,
+    simulated_payload: {
+      module_code: moduleCode,
+      group: functionGroup,
+      status: "operational",
+      realtime_sync: true,
+    },
+  };
+}
+
+/**
+ * Resolves User Panel feature keys / nav keys to authoritative module codes or function groups.
+ */
+export const USER_FEATURE_KEY_CODES: Record<string, string[]> = {
+  pos: ["F-POS-01", "F-POS-02", "F-POS-03", "F-POS-04", "F-POS-05"],
+  returns: ["F-POS-06"],
+  customer_credits: ["F-CRM-02", "F-CRM-01"],
+  inventory: ["F-INV-01"],
+  low_stock: ["F-INV-02"],
+  purchases: ["F-PUR-01", "F-PUR-02"],
+  reports: ["F-REP-01", "F-REP-02"],
+  analytics: ["F-REP-01", "F-REP-02", "F-AI-02", "F-FIN-03"],
+  team: ["F-TEA-01", "F-USR-01"],
+  businesses: ["F-COR-01"],
+  ai: ["F-AI-01", "F-AI-ANALYST", "F-AI-KNOWLEDGE", "F-AI-02", "F-AI-OPERATOR", "F-AI-ADVISOR"],
+  ecommerce: ["F-ECO-01", "F-ECO-02", "F-ECO-03"],
+  hardware: ["F-HDW-01", "F-HDW-02"],
+  developer: ["F-DEV-01", "F-INT-01"],
+};
+
+export const CORE_V1_PANEL_CODES = new Set<string>([
+  "F-POS-01",
+  "F-POS-02",
+  "F-POS-03",
+  "F-POS-04",
+  "F-POS-05",
+  "F-POS-06",
+  "F-INV-01",
+  "F-INV-02",
+  "F-INV-03",
+  "F-INV-05",
+  "F-PUR-01",
+  "F-PUR-02",
+  "F-FIN-01",
+  "F-FIN-03",
+  "F-REP-01",
+  "F-REP-02",
+  "F-CRM-01",
+  "F-CRM-02",
+  "F-TEA-01",
+  "F-USR-01",
+  "F-COR-01",
+  "F-AI-01",
+  "F-AI-ANALYST",
+  "F-AI-KNOWLEDGE",
+  "F-AI-02",
+]);

@@ -3,7 +3,7 @@ import {
   LifeBuoy, Settings, LayoutDashboard, AlertCircle, ShoppingCart, ShoppingBag,
   FileText, Settings as SettingsIcon, Repeat, DollarSign, Receipt, Undo2,
   SlidersHorizontal, Megaphone, TriangleAlert, Bell, ScrollText, GitBranch, Mail,
-  User, Gift, Bot,
+  User, Gift, Bot, Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PlanId } from "@/hooks/usePlan";
@@ -18,6 +18,8 @@ export interface NavItem {
   plans?: PlanId[];
   /** Business-category module id required to see this item. Undefined = always visible. */
   module?: string;
+  /** Granular Admin Feature Control key (falls back to `module` when omitted). */
+  featureKey?: string;
 }
 
 export const ADMIN_NAV: NavItem[] = [
@@ -89,9 +91,8 @@ export const ADMIN_NAV: NavItem[] = [
 
 /**
  * Core GeFlow platform & account-level modules.
- * These modules represent fundamental SaaS infrastructure (account billing, subscription management,
- * workspace settings, support, notifications, multi-business directory, dashboard) and are NEVER gated
- * by business category mappings (e.g. Pharmacy, Retail, Grocery, etc. all have full access).
+ * These modules are exempt from business-category filtering (Pharmacy, Retail, Grocery, etc. all keep access),
+ * while still honoring explicit Admin Feature Control toggles (`isFeatureEnabled`).
  */
 export const CORE_MODULE_IDS = [
   "dashboard",
@@ -122,9 +123,20 @@ export const CORE_MODULE_IDS = [
   "security",
   "referrals",
   "referral",
+  "capabilities",
 ] as const;
 
 export type CoreModuleId = (typeof CORE_MODULE_IDS)[number];
+
+/** Account-essential routes that remain reachable even if commercial modules are disabled. */
+const ALWAYS_AVAILABLE_NAV_KEYS = new Set([
+  "dashboard",
+  "subscription",
+  "settings",
+  "support",
+  "announcements",
+  "referrals",
+]);
 
 /** Returns true if the given module is a platform-wide core module (not category-specific). */
 export const isCoreModule = (moduleCode?: string | null): boolean => {
@@ -135,17 +147,18 @@ export const isCoreModule = (moduleCode?: string | null): boolean => {
 
 export const USER_NAV: NavItem[] = [
   { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, module: "dashboard" },
-  { label: "Inventory", to: "/dashboard/inventory", icon: Package, module: "inventory" },
-  { label: "Low Stock", to: "/dashboard/low-stock", icon: TriangleAlert, module: "inventory" },
-  { label: "Out of Stock", to: "/dashboard/out-of-stock", icon: AlertCircle, module: "inventory" },
-  { label: "POS", to: "/dashboard/pos", icon: ShoppingCart, module: "pos" },
-  { label: "Returns & Refunds", to: "/dashboard/returns", icon: Undo2, module: "pos" },
-  { label: "Customer Udhar / Credit", to: "/dashboard/customer-credits", icon: Wallet, module: "pos" },
-  { label: "Purchase", to: "/dashboard/purchases", icon: ShoppingBag, module: "purchases" },
-  { label: "Report", to: "/dashboard/reports", icon: FileText, module: "reports" },
-  { label: "Analytics", to: "/dashboard/analytics", icon: BarChart3, module: "analytics" },
-  { label: "My Businesses", to: "/dashboard/businesses", icon: Building2, module: "businesses" },
-  { label: "Team Hub", to: "/dashboard/team", icon: Users, module: "team" },
+  { label: "Inventory", to: "/dashboard/inventory", icon: Package, module: "inventory", featureKey: "inventory" },
+  { label: "Low Stock", to: "/dashboard/low-stock", icon: TriangleAlert, module: "inventory", featureKey: "low_stock" },
+  { label: "Out of Stock", to: "/dashboard/out-of-stock", icon: AlertCircle, module: "inventory", featureKey: "low_stock" },
+  { label: "POS", to: "/dashboard/pos", icon: ShoppingCart, module: "pos", featureKey: "pos" },
+  { label: "Returns & Refunds", to: "/dashboard/returns", icon: Undo2, module: "pos", featureKey: "returns" },
+  { label: "Customer Udhar / Credit", to: "/dashboard/customer-credits", icon: Wallet, module: "pos", featureKey: "customer_credits" },
+  { label: "Purchase", to: "/dashboard/purchases", icon: ShoppingBag, module: "purchases", featureKey: "purchases" },
+  { label: "Report", to: "/dashboard/reports", icon: FileText, module: "reports", featureKey: "reports" },
+  { label: "Analytics", to: "/dashboard/analytics", icon: BarChart3, module: "analytics", featureKey: "analytics" },
+  { label: "Active Capabilities", to: "/dashboard/features", icon: Sparkles, module: "capabilities", featureKey: "capabilities" },
+  { label: "My Businesses", to: "/dashboard/businesses", icon: Building2, module: "businesses", featureKey: "businesses" },
+  { label: "Team Hub", to: "/dashboard/team", icon: Users, module: "team", featureKey: "team" },
   {
     label: "Referral",
     to: "/dashboard/referrals",
@@ -177,7 +190,8 @@ export const userNavForPlan = (planId?: PlanId): NavItem[] => {
 };
 
 /**
- * Returns nav items allowed by the user workspace, business category modules, and plan feature controls.
+ * Returns nav items allowed by Admin Feature Control (global active + plan tier),
+ * business category modules, and workspace rules.
  */
 export const userNavForPlanAndModules = (
   _planId?: PlanId,
@@ -185,26 +199,26 @@ export const userNavForPlanAndModules = (
   isFeatureEnabled: (code?: string | null) => boolean = () => true,
 ): NavItem[] => {
   return USER_NAV.filter((item) => {
-    // Core platform modules are always available
+    const gateKey = (item.featureKey || item.module || "").toLowerCase().trim();
+
+    // Always honor live Admin Feature Control toggles first (unless essential account survival route)
+    if (gateKey && !ALWAYS_AVAILABLE_NAV_KEYS.has(gateKey) && !isFeatureEnabled(gateKey)) {
+      return false;
+    }
+
+    // Core platform modules bypass category-specific filtering
     if (isCoreModule(item.module)) return true;
 
-    // Check business category module assignment
+    // Check business category module assignment for non-core modules
     if (modules && modules.length > 0 && item.module) {
       const mod = item.module.toLowerCase();
       const hasCategoryModule = modules.some((m) => m.toLowerCase() === mod);
       if (!hasCategoryModule) return false;
     }
 
-    // Check platform Feature Control (global active + plan tier)
-    if (item.module && !isFeatureEnabled(item.module)) {
-      return false;
-    }
-
     return true;
   });
 };
-
-
 
 export const ADMIN_IDENTITY = {
   sidebarLabel: "SYSTEM ORCHESTRATION",

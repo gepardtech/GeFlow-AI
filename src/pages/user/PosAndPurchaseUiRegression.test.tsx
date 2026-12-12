@@ -560,7 +560,7 @@ describe("Step 23 UI Regression — POS, Purchases, Inventory, Transfers & Analy
         </MemoryRouter>
       );
       await waitFor(() => {
-        expect(screen.getByText("Panadol Extra Box")).toBeInTheDocument();
+        expect(screen.getAllByText("Panadol Extra Box").length).toBeGreaterThan(0);
       });
       expect(screen.queryByText("Vitamin C Syrup")).not.toBeInTheDocument();
 
@@ -570,7 +570,7 @@ describe("Step 23 UI Regression — POS, Purchases, Inventory, Transfers & Analy
         </MemoryRouter>
       );
       await waitFor(() => {
-        expect(screen.getByText("Vitamin C Syrup")).toBeInTheDocument();
+        expect(screen.getAllByText("Vitamin C Syrup").length).toBeGreaterThan(0);
       });
     });
 

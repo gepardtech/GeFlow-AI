@@ -58,15 +58,17 @@ export function resolveVisibleQuickActions(params: {
         if (!isPathAllowedForRole(effectiveRole, regEntry.route)) {
           return false;
         }
+        const featureCheckKey =
+          qa.action_id === "add_customer" ? "customer_credits" : regEntry.module;
+        if (isFeatureEnabled && featureCheckKey && !isFeatureEnabled(featureCheckKey)) {
+          return false;
+        }
         if (regEntry.module && !isCoreModule(regEntry.module)) {
           if (categoryModules && categoryModules.length > 0) {
             const hasMod = categoryModules.some(
               (m) => m.toLowerCase() === regEntry.module!.toLowerCase()
             );
             if (!hasMod) return false;
-          }
-          if (isFeatureEnabled && !isFeatureEnabled(regEntry.module)) {
-            return false;
           }
         }
         if (qa.allowed_categories && qa.allowed_categories.length > 0 && activeBusinessCategory) {

@@ -1179,7 +1179,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
             >
               <Search className="h-4 w-4" />
             </button>
-            {!isPathAdmin && (
+            {!isPathAdmin && (isFeatureEnabled ? isFeatureEnabled("ai") : true) && (
               <button
                 onClick={() => setAiOpen(true)}
                 className="cta-btn hidden md:flex h-10 pl-2.5 pr-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-sky-500 hover:from-violet-500 hover:to-sky-400 text-white items-center justify-center gap-1.5 text-xs font-extrabold shadow-md shadow-violet-500/25 hover:shadow-lg hover:shadow-sky-500/30 shrink-0 cursor-pointer"
@@ -1542,7 +1542,7 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           staffRole={staffRole}
         />
       )}
-      {!isPathAdmin && aiMobileSettings.enabled_on_mobile !== false && (
+      {!isPathAdmin && aiMobileSettings.enabled_on_mobile !== false && (isFeatureEnabled ? isFeatureEnabled("ai") : true) && (
         <button
           type="button"
           onClick={() => setAiOpen(true)}
@@ -1563,7 +1563,9 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           />
         </button>
       )}
-      {!isPathAdmin && <AIAssistant open={aiOpen} onOpenChange={setAiOpen} />}
+      {!isPathAdmin && (isFeatureEnabled ? isFeatureEnabled("ai") : true) && (
+        <AIAssistant open={aiOpen} onOpenChange={setAiOpen} />
+      )}
     </div>
   );
 };

@@ -10505,6 +10505,141 @@
         "type": "in",
         "delta": 200
       }
+    },
+    {
+      "id": "appr_1797101778567_aec01fea",
+      "tool_id": "inventory.stock.adjust",
+      "tool_version": "1.0.0",
+      "agent_id": "AGT-001",
+      "business_id": "biz_step11_execution_test",
+      "actor_id": "user_step11_owner",
+      "actor_email": "owner@geflow.test",
+      "input_params": {
+        "reason": "Bulk spoilage write-off",
+        "productId": "prod_milk",
+        "deltaQuantity": 100,
+        "type": "out"
+      },
+      "status": "pending",
+      "reason": "Operation parameter 'deltaQuantity' value (100) exceeds automatic threshold (50).",
+      "created_at": "2026-12-12T18:56:18.568Z",
+      "expires_at": "2026-12-13T18:56:18.568Z"
+    },
+    {
+      "id": "appr_1797101778574_a177e45d",
+      "tool_id": "inventory.stock.adjust",
+      "tool_version": "1.0.0",
+      "agent_id": "AGT-001",
+      "business_id": "biz_step11_execution_test",
+      "actor_id": "user_step11_owner",
+      "actor_email": "owner@geflow.test",
+      "input_params": {
+        "reason": "Restock from distributor",
+        "productId": "prod_milk",
+        "deltaQuantity": 100,
+        "type": "in"
+      },
+      "status": "approved",
+      "reason": "Operation parameter 'deltaQuantity' value (100) exceeds automatic threshold (50).",
+      "created_at": "2026-12-12T18:56:18.574Z",
+      "expires_at": "2026-12-13T18:56:18.574Z",
+      "decided_at": "2026-12-12T18:56:18.580Z",
+      "decided_by": "user_step11_manager",
+      "decision_reason": "Authorized by store manager.",
+      "execution_result": {
+        "success": true,
+        "newStock": null,
+        "product_id": "prod_milk",
+        "type": "in",
+        "delta": 100
+      }
+    },
+    {
+      "id": "appr_1797101778627_808036f2",
+      "tool_id": "inventory.stock.adjust",
+      "tool_version": "1.0.0",
+      "agent_id": "AGT-001",
+      "business_id": "biz_step11_execution_test",
+      "actor_id": "user_step11_owner",
+      "actor_email": "owner@geflow.test",
+      "input_params": {
+        "reason": "Unverified discrepancy",
+        "productId": "prod_milk",
+        "deltaQuantity": 100,
+        "type": "out"
+      },
+      "status": "pending",
+      "reason": "Operation parameter 'deltaQuantity' value (100) exceeds automatic threshold (50).",
+      "created_at": "2026-12-12T18:56:18.627Z",
+      "expires_at": "2026-12-13T18:56:18.627Z"
+    },
+    {
+      "id": "appr_1797101778633_e7bcc0f5",
+      "tool_id": "inventory.stock.adjust",
+      "tool_version": "1.0.0",
+      "agent_id": "AGT-001",
+      "business_id": "biz_step11_execution_test",
+      "actor_id": "user_step11_owner",
+      "actor_email": "owner@geflow.test",
+      "input_params": {
+        "reason": "Pending test",
+        "productId": "prod_milk",
+        "deltaQuantity": 100,
+        "type": "out"
+      },
+      "status": "pending",
+      "reason": "Operation parameter 'deltaQuantity' value (100) exceeds automatic threshold (50).",
+      "created_at": "2026-12-12T18:56:18.633Z",
+      "expires_at": "2026-12-13T18:56:18.633Z"
+    },
+    {
+      "id": "appr_1797101784696_836d6d31",
+      "tool_id": "inventory.stock.adjust",
+      "tool_version": "1.0.0",
+      "agent_id": "AGT-001",
+      "business_id": "biz_test_retail_001",
+      "actor_id": "usr_owner_001",
+      "input_params": {
+        "productId": "prod_gateway_test_01",
+        "deltaQuantity": 150,
+        "type": "in",
+        "reason": "Bulk Shipment Arrival"
+      },
+      "status": "rejected",
+      "reason": "Operation parameter 'deltaQuantity' value (150) exceeds automatic threshold (50).",
+      "created_at": "2026-12-12T18:56:24.696Z",
+      "expires_at": "2026-12-13T18:56:24.696Z",
+      "decided_at": "2026-12-12T18:56:24.701Z",
+      "decided_by": "usr_manager_001",
+      "decision_reason": "Inventory variance audit pending."
+    },
+    {
+      "id": "appr_1797101784703_e07feba4",
+      "tool_id": "inventory.stock.adjust",
+      "tool_version": "1.0.0",
+      "agent_id": "AGT-001",
+      "business_id": "biz_test_retail_001",
+      "actor_id": "usr_owner_001",
+      "input_params": {
+        "productId": "prod_gateway_test_01",
+        "deltaQuantity": 200,
+        "type": "in",
+        "reason": "Quarterly Factory Restock"
+      },
+      "status": "approved",
+      "reason": "Operation parameter 'deltaQuantity' value (200) exceeds automatic threshold (50).",
+      "created_at": "2026-12-12T18:56:24.703Z",
+      "expires_at": "2026-12-13T18:56:24.703Z",
+      "decided_at": "2026-12-12T18:56:24.707Z",
+      "decided_by": "usr_manager_001",
+      "decision_reason": "Verified factory delivery invoice.",
+      "execution_result": {
+        "success": true,
+        "newStock": 310,
+        "product_id": "prod_gateway_test_01",
+        "type": "in",
+        "delta": 200
+      }
     }
   ]
 }

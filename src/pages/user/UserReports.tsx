@@ -219,11 +219,10 @@ export const UserReports = () => {
     };
   }, [loadAICollections]);
 
-  // Sync URL view param with auditTab
   useEffect(() => {
     const v = searchParams.get("view");
     if (v === "ai_restock") setAuditTab("ai_restock");
-    else if (v === "ai_reports") setAuditTab("ai_reports");
+    else if (v === "ai_reports" || v === "ledger") setAuditTab("ledger");
   }, [searchParams]);
 
   // Load live, fully real-time synchronized data from Supabase (with offline continuity)

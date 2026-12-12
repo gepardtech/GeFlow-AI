@@ -509,9 +509,26 @@ export const UserSubscription = () => {
     };
   }, [livePricing]);
 
+  const isTrialAccess =
+    lifecycleRec?.status === "trialing" ||
+    activeSub?.status === "trialing" ||
+    Boolean(lifecycleRec?.isTrial);
+  const isCustomCycle =
+    activeSub?.cycle === "custom" ||
+    lifecycleRec?.cycle === "custom" ||
+    planCycle === "custom";
+
   const activeCycleDisplay = useMemo(() => {
     if (activeCycleIsLifetime) {
       return "LIFETIME";
+    }
+    if (isTrialAccess) {
+      return lifecycleRec?.customDurationLabel
+        ? `TRIAL (${String(lifecycleRec.customDurationLabel).toUpperCase()})`
+        : "TRIAL ACCESS";
+    }
+    if (isCustomCycle && lifecycleRec?.customDurationLabel) {
+      return `CUSTOM (${String(lifecycleRec.customDurationLabel).toUpperCase()})`;
     }
     if (activeSub?.source === "admin_manual" || activeSub?.payment_method === "Admin Manual Assignment" || activeSub?.payment_method?.toLowerCase()?.includes("admin")) {
       return "ADMIN ASSIGNED";
@@ -526,7 +543,7 @@ export const UserSubscription = () => {
       return "FREE TIER";
     }
     return "ACTIVE";
-  }, [activeSub, activeCycleIsLifetime, currentPlanNormalized, planCycle]);
+  }, [activeSub, activeCycleIsLifetime, isTrialAccess, isCustomCycle, lifecycleRec?.customDurationLabel, currentPlanNormalized, planCycle]);
 
   const currentRenewalRate = useMemo(() => {
     if (currentPlanNormalized === "free") return 0;
@@ -1754,6 +1771,8 @@ export const UserSubscription = () => {
                 <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground/80 mt-0.5">
                   {activeCycleIsLifetime
                     ? "LIFETIME ACCESS — NO RENEWAL"
+                    : isTrialAccess
+                    ? "TRIAL ACCESS — NO AUTO-CHARGE"
                     : activeSub?.source === "admin_manual" || activeSub?.payment_method?.toLowerCase()?.includes("admin")
                     ? "ADMIN ASSIGNED — NO AUTO-CHARGE"
                     : activeSub?.cycle === "yearly"
