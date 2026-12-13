@@ -360,6 +360,102 @@ const NavList = ({
   );
 };
 
+interface SidebarIdentityFooterProps {
+  profilePath: string;
+  onNavigate?: () => void;
+  profileAvatarUrl: string;
+  avatarImgError: boolean;
+  onAvatarImgError: () => void;
+  identityName: string;
+  initial: string;
+  identityBadgeClass: string;
+  identityRole: string;
+  isDark: boolean;
+  onToggleTheme: () => void;
+  onRefresh: () => void;
+  refreshing: boolean;
+  onLogout: () => void;
+}
+
+const SidebarIdentityFooter = ({
+  profilePath,
+  onNavigate,
+  profileAvatarUrl,
+  avatarImgError,
+  onAvatarImgError,
+  identityName,
+  initial,
+  identityBadgeClass,
+  identityRole,
+  isDark,
+  onToggleTheme,
+  onRefresh,
+  refreshing,
+  onLogout,
+}: SidebarIdentityFooterProps) => (
+  <div className="p-3 border-t border-border flex-shrink-0 bg-background">
+    <Link
+      to={profilePath}
+      onClick={onNavigate}
+      className="block glass-card card-glow-sky rounded-xl p-3 mb-2 cursor-pointer group"
+      title="View Profile"
+    >
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-[10px] font-bold tracking-widest text-muted-foreground group-hover:text-sky-500 transition-colors">
+          PROFILE &amp; IDENTITY
+        </p>
+        <span className="text-[10px] text-muted-foreground group-hover:text-foreground flex items-center font-medium">
+          Profile <ChevronRight className="w-3 h-3 ml-0.5 transition-transform group-hover:translate-x-0.5" />
+        </span>
+      </div>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div
+          data-testid="drawer-profile-avatar"
+          className="h-10 w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-sm shrink-0 shadow-sm ring-2 ring-background overflow-hidden"
+        >
+          {profileAvatarUrl && !avatarImgError ? (
+            <img
+              src={profileAvatarUrl}
+              alt={identityName}
+              onError={onAvatarImgError}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <span>{initial}</span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-bold text-sm text-foreground truncate leading-tight">{identityName}</p>
+          <span className={`inline-block text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full mt-1 ${identityBadgeClass}`}>
+            {identityRole}
+          </span>
+        </div>
+      </div>
+    </Link>
+    <div className="md:hidden grid grid-cols-2 gap-1.5 mb-2">
+      <button
+        type="button"
+        onClick={onToggleTheme}
+        className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-border/70 bg-muted/30 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+      >
+        {isDark ? <Sun className="h-3.5 w-3.5 text-amber-400 shrink-0" /> : <Moon className="h-3.5 w-3.5 shrink-0" />}
+        <span>{isDark ? "Light" : "Dark"}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onRefresh}
+        className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-border/70 bg-muted/30 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+      >
+        <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
+        <span>Refresh</span>
+      </button>
+    </div>
+    <button onClick={onLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-all cursor-pointer">
+      <LogOut className="h-4 w-4" /> Logout
+    </button>
+  </div>
+);
+
 const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityRole, identityBadgeClass = "bg-primary/10 text-primary", initial, isAdmin = false, lockedPaths = [], staffRole = "owner", categoryModules = null, activeBusinessCategory = null, isFeatureEnabled }: Props) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -396,8 +492,100 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
   const { toast } = useToast();
   const [mounted, setMounted] = useState(false);
   const { settings } = usePlatformSettings();
+  const avatarStorageKey = isPathAdmin ? "geflow_admin_avatar" : "geflow_user_avatar";
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(avatarStorageKey) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [avatarImgError, setAvatarImgError] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
+
+  // Sync profile avatar from localStorage & Supabase user_metadata and subscribe to live profile updates
+  useEffect(() => {
+    let active = true;
+    const loadAvatarFromStorageAndSession = async () => {
+      let cached = "";
+      try {
+        cached = localStorage.getItem(avatarStorageKey) || "";
+      } catch {
+        cached = "";
+      }
+      if (active) {
+        setProfileAvatarUrl(cached);
+        setAvatarImgError(false);
+      }
+      try {
+        if (isBrowserOnline() && typeof supabase?.auth?.getUser === "function") {
+          const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+          const metaAvatar =
+            typeof data?.user?.user_metadata?.avatar_url === "string"
+              ? data.user.user_metadata.avatar_url.trim()
+              : "";
+          if (active && metaAvatar) {
+            setProfileAvatarUrl(metaAvatar);
+            setAvatarImgError(false);
+            try {
+              localStorage.setItem(avatarStorageKey, metaAvatar);
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+      } catch {
+        /* keep local avatar fallback */
+      }
+    };
+
+    loadAvatarFromStorageAndSession();
+
+    const onProfileUpdated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail && detail.avatarUrl !== undefined) {
+        if (detail.scope && detail.scope !== (isPathAdmin ? "admin" : "user")) return;
+        const nextUrl = String(detail.avatarUrl || "").trim();
+        setProfileAvatarUrl(nextUrl);
+        setAvatarImgError(false);
+      } else {
+        loadAvatarFromStorageAndSession();
+      }
+    };
+    const onStorageChange = (e: StorageEvent) => {
+      if (e.key === avatarStorageKey || e.key === null) {
+        loadAvatarFromStorageAndSession();
+      }
+    };
+
+    window.addEventListener("geflow:profile-updated", onProfileUpdated as EventListener);
+    window.addEventListener("storage", onStorageChange);
+
+    let authSub: { unsubscribe?: () => void } | null = null;
+    try {
+      if (typeof supabase?.auth?.onAuthStateChange === "function") {
+        const res = supabase.auth.onAuthStateChange((event) => {
+          if (event === "SIGNED_IN" || event === "USER_UPDATED" || event === "TOKEN_REFRESHED") {
+            loadAvatarFromStorageAndSession();
+          } else if (event === "SIGNED_OUT") {
+            setProfileAvatarUrl("");
+            setAvatarImgError(false);
+          }
+        });
+        authSub = res?.data?.subscription ?? null;
+      }
+    } catch {
+      /* ignore */
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener("geflow:profile-updated", onProfileUpdated as EventListener);
+      window.removeEventListener("storage", onStorageChange);
+      authSub?.unsubscribe?.();
+    };
+  }, [avatarStorageKey, isPathAdmin]);
 
   const isDark = mounted && (resolvedTheme === "dark" || theme === "dark" || (typeof document !== "undefined" && document.documentElement.classList.contains("dark")));
 
@@ -466,6 +654,12 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
 
   const handleLogout = async () => {
     clearOfflineAuthSnapshot();
+    try {
+      localStorage.removeItem("geflow_admin_avatar");
+      localStorage.removeItem("geflow_user_avatar");
+    } catch {
+      /* ignore */
+    }
     await supabase.auth.signOut().catch(() => {});
     navigate("/login");
   };
@@ -937,72 +1131,17 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
     </Link>
   );
 
-  const IdentityFooter = ({ onNavigate }: { onNavigate?: () => void }) => (
-    <div className="p-3 border-t border-border flex-shrink-0 bg-background">
-      <Link
-        to={profilePath}
-        onClick={onNavigate}
-        className="block glass-card card-glow-sky rounded-xl p-3 mb-2 cursor-pointer group"
-        title="View Profile"
-      >
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-[10px] font-bold tracking-widest text-muted-foreground group-hover:text-sky-500 transition-colors">
-            PROFILE &amp; IDENTITY
-          </p>
-          <span className="text-[10px] text-muted-foreground group-hover:text-foreground flex items-center font-medium">
-            Profile <ChevronRight className="w-3 h-3 ml-0.5 transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </div>
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            data-testid="drawer-profile-avatar"
-            className="h-10 w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-sm shrink-0 shadow-xs ring-2 ring-background"
-          >
-            {initial}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-bold text-sm text-foreground truncate leading-tight">{identityName}</p>
-            <span className={`inline-block text-[9px] font-bold tracking-wider px-2 py-0.5 rounded-full mt-1 ${identityBadgeClass}`}>
-              {identityRole}
-            </span>
-          </div>
-        </div>
-      </Link>
-      <div className="md:hidden grid grid-cols-2 gap-1.5 mb-2">
-        <button
-          type="button"
-          onClick={() => {
-            const next = isDark ? "light" : "dark";
-            setTheme(next);
-            localStorage.setItem("theme", next);
-            localStorage.setItem("geflow_theme", next);
-            if (typeof document !== "undefined") {
-              document.documentElement.classList.toggle("dark", next === "dark");
-              document.documentElement.classList.toggle("light", next === "light");
-            }
-            window.dispatchEvent(new CustomEvent("geflow:theme-changed", { detail: { theme: next } }));
-          }}
-          className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-border/70 bg-muted/30 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
-        >
-          {isDark ? <Sun className="h-3.5 w-3.5 text-amber-400 shrink-0" /> : <Moon className="h-3.5 w-3.5 shrink-0" />}
-          <span>{isDark ? "Light" : "Dark"}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            handleRefresh();
-          }}
-          className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-border/70 bg-muted/30 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
-          <span>Refresh</span>
-        </button>
-      </div>
-      <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-all cursor-pointer">
-        <LogOut className="h-4 w-4" /> Logout
-      </button>
-    </div>
-  );
+  const handleToggleFooterTheme = () => {
+    const next = isDark ? "light" : "dark";
+    setTheme(next);
+    localStorage.setItem("theme", next);
+    localStorage.setItem("geflow_theme", next);
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", next === "dark");
+      document.documentElement.classList.toggle("light", next === "light");
+    }
+    window.dispatchEvent(new CustomEvent("geflow:theme-changed", { detail: { theme: next } }));
+  };
 
   const WorkspaceSwitcher = ({ mini = false }: { mini?: boolean }) => {
     if (isPathAdmin) return null;
@@ -1044,7 +1183,52 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
           />
         </nav>
 
-        {!collapsed && <IdentityFooter />}
+        {!collapsed ? (
+          <SidebarIdentityFooter
+            profilePath={profilePath}
+            profileAvatarUrl={profileAvatarUrl}
+            avatarImgError={avatarImgError}
+            onAvatarImgError={() => setAvatarImgError(true)}
+            identityName={identityName}
+            initial={initial}
+            identityBadgeClass={identityBadgeClass}
+            identityRole={identityRole}
+            isDark={isDark}
+            onToggleTheme={handleToggleFooterTheme}
+            onRefresh={() => {
+              handleRefresh();
+            }}
+            refreshing={refreshing}
+            onLogout={handleLogout}
+          />
+        ) : (
+          <div className="p-2.5 border-t border-border flex flex-col items-center gap-2 flex-shrink-0 bg-background">
+            <Link
+              to={profilePath}
+              title={`${identityName} — View Profile`}
+              className="h-10 w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-sm shadow-sm ring-2 ring-background overflow-hidden hover:ring-sky-500/60 transition-all"
+            >
+              {profileAvatarUrl && !avatarImgError ? (
+                <img
+                  src={profileAvatarUrl}
+                  alt={identityName}
+                  onError={() => setAvatarImgError(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span>{initial}</span>
+              )}
+            </Link>
+            <button
+              onClick={handleLogout}
+              title="Logout"
+              aria-label="Logout"
+              className="h-9 w-9 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Mobile / tablet grouped drawer (< md only) */}
@@ -1059,7 +1243,26 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
         isLocked={isLocked}
         brandLogo={<BrandLogo />}
         workspaceSwitcher={<WorkspaceSwitcher />}
-        identityFooter={<IdentityFooter onNavigate={() => setMobileOpen(false)} />}
+        identityFooter={
+          <SidebarIdentityFooter
+            profilePath={profilePath}
+            onNavigate={() => setMobileOpen(false)}
+            profileAvatarUrl={profileAvatarUrl}
+            avatarImgError={avatarImgError}
+            onAvatarImgError={() => setAvatarImgError(true)}
+            identityName={identityName}
+            initial={initial}
+            identityBadgeClass={identityBadgeClass}
+            identityRole={identityRole}
+            isDark={isDark}
+            onToggleTheme={handleToggleFooterTheme}
+            onRefresh={() => {
+              handleRefresh();
+            }}
+            refreshing={refreshing}
+            onLogout={handleLogout}
+          />
+        }
         onPrefetch={prefetchRoute}
       />
 
@@ -1439,9 +1642,18 @@ const PanelLayout = ({ children, sidebarLabel, navItems, identityName, identityR
                   <button
                     aria-label="Account profile menu"
                     data-testid="desktop-header-profile-avatar"
-                    className="h-10 w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-sm ml-0.5 transition-opacity hover:opacity-90 shrink-0"
+                    className="h-10 w-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center text-primary-foreground font-bold text-sm ml-0.5 transition-all hover:opacity-90 shrink-0 overflow-hidden ring-2 ring-border/40"
                   >
-                    {initial}
+                    {profileAvatarUrl && !avatarImgError ? (
+                      <img
+                        src={profileAvatarUrl}
+                        alt={identityName}
+                        onError={() => setAvatarImgError(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{initial}</span>
+                    )}
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">

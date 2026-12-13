@@ -435,6 +435,8 @@ export default function UserProfile() {
     reader.onload = async () => {
       const dataUrl = reader.result as string;
       setProfile((prev) => ({ ...prev, avatarUrl: dataUrl }));
+      localStorage.setItem("geflow_user_avatar", dataUrl);
+      window.dispatchEvent(new CustomEvent("geflow:profile-updated", { detail: { scope: "user", avatarUrl: dataUrl } }));
 
       try {
         const { data: sessionData } = await supabase.auth.getSession();
@@ -452,11 +454,12 @@ export default function UserProfile() {
           if (res.ok && json?.success && json.avatarUrl) {
             setProfile((prev) => ({ ...prev, avatarUrl: json.avatarUrl }));
             localStorage.setItem("geflow_user_avatar", json.avatarUrl);
+            window.dispatchEvent(
+              new CustomEvent("geflow:profile-updated", { detail: { scope: "user", avatarUrl: json.avatarUrl } })
+            );
           } else {
             throw new Error(json?.error || "Failed to save avatar.");
           }
-        } else {
-          localStorage.setItem("geflow_user_avatar", dataUrl);
         }
 
         toast({
@@ -477,6 +480,7 @@ export default function UserProfile() {
   const handleRemovePhoto = async () => {
     setProfile((prev) => ({ ...prev, avatarUrl: "" }));
     localStorage.removeItem("geflow_user_avatar");
+    window.dispatchEvent(new CustomEvent("geflow:profile-updated", { detail: { scope: "user", avatarUrl: "" } }));
     if (fileInputRef.current) fileInputRef.current.value = "";
     try {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -530,6 +534,7 @@ export default function UserProfile() {
         displayName: fullName,
       }));
       setIsEditing(false);
+      window.dispatchEvent(new CustomEvent("geflow:profile-updated", { detail: { scope: "user", fullName } }));
 
       toast({
         title: "Profile saved",

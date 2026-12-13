@@ -172,7 +172,7 @@ const AdminBillingInvoices = () => {
     const std = pricingPlans.find((p) => p.plan_key === "standard");
     const stdMonthly = Number(std?.monthly_price ?? 9.99);
     const stdYearly = Number(std?.yearly_price ?? 49.99);
-    const stdLifetime = Number(std?.lifetime_price ?? 199.99);
+    const stdLifetime = Number(std?.lifetime_price ?? 299.99);
     list.push({ key: "standard_monthly", label: "Standard Monthly", basePrice: stdMonthly, cycle: "monthly", planKey: "standard" });
     list.push({ key: "standard_yearly", label: "Standard Yearly", basePrice: stdYearly, cycle: "yearly", planKey: "standard" });
     list.push({ key: "standard_lifetime", label: "Standard Lifetime", basePrice: stdLifetime, cycle: "lifetime", planKey: "standard" });
@@ -180,8 +180,8 @@ const AdminBillingInvoices = () => {
     // Premium
     const prem = pricingPlans.find((p) => p.plan_key === "premium");
     const premMonthly = Number(prem?.monthly_price ?? 19.99);
-    const premYearly = Number(prem?.yearly_price ?? 99.99);
-    const premLifetime = Number(prem?.lifetime_price ?? 349.99);
+    const premYearly = Number(prem?.yearly_price ?? 149.99);
+    const premLifetime = Number(prem?.lifetime_price ?? 499.99);
     list.push({ key: "premium_monthly", label: "Premium Monthly", basePrice: premMonthly, cycle: "monthly", planKey: "premium" });
     list.push({ key: "premium_yearly", label: "Premium Yearly", basePrice: premYearly, cycle: "yearly", planKey: "premium" });
     list.push({ key: "premium_lifetime", label: "Premium Lifetime", basePrice: premLifetime, cycle: "lifetime", planKey: "premium" });

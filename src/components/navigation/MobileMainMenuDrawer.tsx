@@ -40,7 +40,7 @@ function classifyUserNavSections(navItems: NavItem[]): NavSectionGroup[] {
     "/dashboard/customer-credits",
     "/dashboard/purchases",
   ]);
-  const biPaths = new Set(["/dashboard/reports", "/dashboard/analytics", "/dashboard/features"]);
+  const biPaths = new Set(["/dashboard/reports", "/dashboard/analytics"]);
   const accountPaths = new Set([
     "/dashboard/businesses",
     "/dashboard/team",

@@ -337,9 +337,9 @@ const Index = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto min-w-0">
             {/* Free Plan */}
             {(() => {
-              const badge = badgeOf("free", billingPeriod);
+              const badge = badgeOf("free", billingPeriod) || "Forever Free";
               const pos = badgePositionOf("free");
-              const pop = isPopular("free");
+              const pop = isPopular("free", billingPeriod);
               return (
                 <div
                   className={`premium-card card-glow-sky p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-1 ${
@@ -360,9 +360,11 @@ const Index = () => {
                     {taglineOf("free", "Always free")}
                   </p>
                   <p className="text-3xl sm:text-4xl font-bold mb-1 text-foreground">
-                    {price(priceOf("free", billingPeriod))}
+                    {price(priceOf("free", billingPeriod, 0))}
                   </p>
-                  <p className="text-xs text-muted-foreground mb-6">No card needed</p>
+                  <p className="text-xs text-muted-foreground mb-6">
+                    per {billingPeriod === "monthly" ? "month" : "year"}
+                  </p>
                   <ul className="space-y-3 mb-8 flex-1">
                     {featuresOf("free", freePlanFeatures).map((f) => (
                       <li
@@ -378,6 +380,11 @@ const Index = () => {
                       {badge}
                     </span>
                   )}
+                  <div className="flex justify-center mb-3">
+                    <span className="inline-block text-[11px] font-semibold text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/20 px-3 py-1 rounded-full">
+                      No Card Needed
+                    </span>
+                  </div>
                   <Button
                     variant="outline"
                     className="w-full cta-btn-outline rounded-full"
@@ -393,11 +400,11 @@ const Index = () => {
             {(() => {
               const badge = badgeOf("standard", billingPeriod);
               const pos = badgePositionOf("standard");
-              const pop = isPopular("standard");
+              const pop = isPopular("standard", billingPeriod);
               return (
                 <div
                   className={`premium-card card-glow-indigo p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-2 ${
-                    pop || billingPeriod === "monthly" ? "border-sky-500/40 shadow-lg ring-1 ring-sky-500/30" : ""
+                    pop ? "border-sky-500/40 shadow-lg ring-1 ring-sky-500/30" : ""
                   }`}
                 >
                   {badge && pos === "top" ? (
@@ -414,7 +421,7 @@ const Index = () => {
                     {taglineOf("standard", "For growing retailers")}
                   </p>
                   <p className="text-3xl sm:text-4xl font-bold text-sky-600 dark:text-sky-400 mb-1">
-                    {price(priceOf("standard", billingPeriod))}
+                    {price(priceOf("standard", billingPeriod, billingPeriod === "yearly" ? 49.99 : 9.99))}
                   </p>
                   <p className="text-xs text-muted-foreground mb-6">
                     per {billingPeriod === "monthly" ? "month" : "year"}
@@ -447,7 +454,7 @@ const Index = () => {
             {(() => {
               const badge = badgeOf("premium", billingPeriod);
               const pos = badgePositionOf("premium");
-              const pop = isPopular("premium");
+              const pop = isPopular("premium", billingPeriod);
               return (
                 <div
                   className={`premium-card card-glow-violet p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-3 ${
@@ -471,7 +478,7 @@ const Index = () => {
                     <span
                       className={billingPeriod === "yearly" ? "text-primary" : ""}
                     >
-                      {price(priceOf("premium", billingPeriod))}
+                      {price(priceOf("premium", billingPeriod, billingPeriod === "yearly" ? 149.99 : 19.99))}
                     </span>
                   </p>
                   <p className="text-xs text-muted-foreground mb-6">
@@ -509,27 +516,34 @@ const Index = () => {
           </div>
 
           {/* Lifetime Deal Callout with Direct CTA */}
-          <div className="premium-card card-glow-amber mt-8 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-sky-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-center justify-between gap-4 max-w-5xl mx-auto shadow-sm animate-enter stagger-4">
+          <div className="premium-card card-glow-amber mt-8 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-sky-500/10 border border-amber-500/30 flex flex-col lg:flex-row items-center justify-between gap-4 max-w-5xl mx-auto shadow-sm animate-enter stagger-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                 <Crown className="w-5 h-5 stroke-[2.2]" />
               </div>
               <div>
-                <p className="font-bold text-foreground text-sm flex items-center gap-2">
+                <p className="font-bold text-foreground text-sm flex flex-wrap items-center gap-2">
                   <span>Exclusive Lifetime Pass</span>
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">ONE-TIME FEE</span>
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Pay once, own GeFlow forever with unlimited limits, AI intelligence, and priority updates.
+                  Standard Lifetime ({price(priceOf("standard", "lifetime", 299.99))}) • Premium Lifetime ({price(priceOf("premium", "lifetime", 499.99))}) — Pay once, own GeFlow forever.
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
               <Button size="sm" className="cta-btn rounded-full text-xs font-bold px-4" asChild>
-                <Link to="/pricing">{ctaTextOf("standard", "UNLOCK LIFETIME", "lifetime")}</Link>
+                <Link to="/checkout?plan=standard&period=lifetime">
+                  Standard Lifetime • {price(priceOf("standard", "lifetime", 299.99))}
+                </Link>
+              </Button>
+              <Button size="sm" className="cta-btn rounded-full text-xs font-bold px-4" asChild>
+                <Link to="/checkout?plan=premium&period=lifetime">
+                  Premium Lifetime • {price(priceOf("premium", "lifetime", 499.99))}
+                </Link>
               </Button>
               <Button size="sm" variant="outline" className="cta-btn-outline rounded-full text-xs font-bold px-4" asChild>
-                <Link to="/pricing">Compare Lifetime Deals →</Link>
+                <Link to="/pricing">Compare Deals →</Link>
               </Button>
             </div>
           </div>

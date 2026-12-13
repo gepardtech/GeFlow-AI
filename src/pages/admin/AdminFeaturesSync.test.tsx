@@ -4,13 +4,12 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import AdminFeatures from "@/pages/admin/AdminFeatures";
 import UserPanelGate from "@/components/UserPanelGate";
-import UserActiveFeatures from "@/pages/user/UserActiveFeatures";
 import {
   FULL_ROADMAP_FEATURES,
   VERSION_ROADMAP_META,
   resolveVersionTargetForModule,
 } from "@/lib/featureCatalog";
-import { userNavForPlanAndModules } from "@/lib/panelNav";
+import { USER_NAV, userNavForPlanAndModules } from "@/lib/panelNav";
 import { resolveVisibleMobileNavItems } from "@/components/navigation/MobileBottomOrTopNav";
 import { resolveVisibleQuickActions } from "@/components/navigation/QuickAddSheet";
 import { buildDefaultMobileNavConfig } from "@/shared/mobileNavigationRegistry";
@@ -265,29 +264,28 @@ describe("Admin Feature Control V1-V5 Recovery & Live User Panel Sync", () => {
     expect(visibleQuickActions.some((qa) => qa.action_id === "add_customer")).toBe(false);
   });
 
-  it("adds newly enabled V4 Omnichannel & V5 Enterprise features live into User Panel", async () => {
-    // Admin activates V4 Omnichannel F-ECO-01 & V5 Enterprise F-ENT-02
+  it("keeps version roadmap admin-only (removed from User Panel nav) while syncing live module gates", async () => {
+    // Version page must NOT exist in User Panel sidebar navigation
+    expect(USER_NAV.some((item) => item.to === "/dashboard/features")).toBe(false);
+    const navWhenActive = userNavForPlanAndModules("premium", null, () => true);
+    expect(navWhenActive.some((item) => item.to === "/dashboard/features")).toBe(false);
+
+    // Enabling Returns (F-POS-06) live unlocks UserPanelGate route & nav cleanly
     resetCatalogModules({
-      "F-ECO-01": { global_active: true, lifecycle_phase: "live" },
-      "F-ENT-02": { global_active: true, lifecycle_phase: "live" },
+      "F-POS-06": { global_active: true, lifecycle_phase: "live" },
     });
 
     render(
-      <MemoryRouter initialEntries={["/dashboard/features"]}>
-        <UserActiveFeatures />
+      <MemoryRouter initialEntries={["/dashboard/returns"]}>
+        <UserPanelGate pageTitle="Returns & Refunds" module="pos">
+          <div>Returns Ledger Content</div>
+        </UserPanelGate>
       </MemoryRouter>
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/1-Click Online Storefront & WhatsApp Catalog/i)).toBeInTheDocument();
-      expect(screen.getByText(/Enterprise Multi-Warehouse Hierarchy/i)).toBeInTheDocument();
+      expect(screen.getByText("Returns Ledger Content")).toBeInTheDocument();
     });
-
-    // Verify Active Capabilities nav item is unlocked when V4/V5 modules are enabled
-    const navWhenActive = userNavForPlanAndModules("premium", null, (key) => {
-      if (key === "capabilities") return true;
-      return true;
-    });
-    expect(navWhenActive.some((item) => item.to === "/dashboard/features")).toBe(true);
+    expect(screen.getByTestId("user-panel-nav")).toHaveTextContent("Returns & Refunds");
   });
 });

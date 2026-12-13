@@ -46,12 +46,12 @@ const PLAN_DATA: Record<Plan, { name: string; entitlements: string[]; pricing: R
   standard: {
     name: "Standard Plan",
     entitlements: ["1,000 items limit", "Full POS & Returns", "Multi-user support", "Financial summaries", "Supplier Portal"],
-    pricing: { monthly: 4.99, yearly: 14.99, lifetime: 49.99 },
+    pricing: { monthly: 9.99, yearly: 49.99, lifetime: 299.99 },
   },
   premium: {
     name: "Premium Plan",
     entitlements: ["Unlimited items", "Batch & expiry tracking", "Advanced analytics", "Multi-branch support", "Priority 24/7 support"],
-    pricing: { monthly: 9.99, yearly: 24.99, lifetime: 99.99 },
+    pricing: { monthly: 19.99, yearly: 149.99, lifetime: 499.99 },
   },
 };
 

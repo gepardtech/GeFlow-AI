@@ -268,4 +268,56 @@ describe("PanelLayout active sidebar state (Stage 01 Bug B)", () => {
     expect(labels).not.toContain("Dashboard");
     expect(labels).not.toContain("Inventory");
   });
+
+  it("renders uploaded profile avatar in sidebar bottom Profile & Identity and live-updates in both User and Admin panels", () => {
+    localStorage.setItem("geflow_user_avatar", "https://cdn.example.com/user-avatar.png");
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <PanelLayout
+          sidebarLabel="BUSINESS WORKSPACE"
+          navItems={USER_NAV}
+          identityName="Owner"
+          identityRole="OWNER"
+          initial="O"
+        >
+          <div>Dashboard</div>
+        </PanelLayout>
+      </MemoryRouter>
+    );
+
+    const drawerAvatar = screen.getByTestId("drawer-profile-avatar");
+    expect(drawerAvatar.querySelector("img")).toHaveAttribute("src", "https://cdn.example.com/user-avatar.png");
+    const headerAvatar = screen.getByTestId("desktop-header-profile-avatar");
+    expect(headerAvatar.querySelector("img")).toHaveAttribute("src", "https://cdn.example.com/user-avatar.png");
+
+    fireEvent(
+      window,
+      new CustomEvent("geflow:profile-updated", {
+        detail: { scope: "user", avatarUrl: "https://cdn.example.com/user-avatar-v2.png" },
+      })
+    );
+    expect(drawerAvatar.querySelector("img")).toHaveAttribute("src", "https://cdn.example.com/user-avatar-v2.png");
+    unmount();
+
+    localStorage.setItem("geflow_admin_avatar", "https://cdn.example.com/admin-avatar.png");
+    render(
+      <MemoryRouter initialEntries={["/admin"]}>
+        <PanelLayout
+          sidebarLabel="PLATFORM ADMIN"
+          navItems={ADMIN_NAV}
+          identityName="SG Bilal"
+          identityRole="FOUNDER"
+          initial="S"
+          isAdmin
+        >
+          <div>Admin</div>
+        </PanelLayout>
+      </MemoryRouter>
+    );
+
+    const adminDrawerAvatar = screen.getByTestId("drawer-profile-avatar");
+    expect(adminDrawerAvatar.querySelector("img")).toHaveAttribute("src", "https://cdn.example.com/admin-avatar.png");
+    localStorage.removeItem("geflow_user_avatar");
+    localStorage.removeItem("geflow_admin_avatar");
+  });
 });

@@ -26,6 +26,20 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error captured by ErrorBoundary:", error, errorInfo);
+    if (this.isDynamicImportError(error) && typeof window !== "undefined") {
+      try {
+        const lastReloadRaw = sessionStorage.getItem("route_reload_flag");
+        const lastReloadAt = lastReloadRaw ? Number(lastReloadRaw) : 0;
+        const elapsed = Number.isFinite(lastReloadAt) ? Date.now() - lastReloadAt : Infinity;
+        if (!lastReloadRaw || elapsed > 10000) {
+          sessionStorage.setItem("route_reload_flag", String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
     reportClientError({
       component: "React.ErrorBoundary",
       message: error?.message || "React render error",
@@ -41,6 +55,8 @@ export class ErrorBoundary extends Component<Props, State> {
       msg.includes("Failed to fetch dynamically imported module") ||
       msg.includes("Importing a module script failed") ||
       msg.includes("Loading chunk") ||
+      msg.includes("Invalid hook call") ||
+      /Cannot read properties of null \(reading '(useState|useEffect|useContext|useRef|useMemo|useCallback|useReducer|useLayoutEffect)'\)/.test(msg) ||
       error?.name === "ChunkLoadError"
     );
   };

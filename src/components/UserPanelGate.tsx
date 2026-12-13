@@ -55,7 +55,6 @@ export function resolveFeatureKeyForPath(pathname: string, propModule?: string):
   if (p === "/dashboard/businesses" || p === "/dashboard/my-businesses" || p === "/businesses") {
     return "businesses";
   }
-  if (p === "/dashboard/features") return "capabilities";
   if (propModule && !["dashboard", "subscription", "settings", "support", "announcements", "referrals"].includes(propModule.toLowerCase())) {
     return propModule;
   }

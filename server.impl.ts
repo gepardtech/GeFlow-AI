@@ -9405,6 +9405,21 @@ app.get("/api/business-category-uoms/:categoryId", async (req: Request, res: Res
 let cachedPricingPayload: any = null;
 let cachedPricingTimestamp = 0;
 
+const DEFAULT_LIFETIME_CUSTOMIZATIONS: Record<string, any> = {
+  standard: {
+    badge_text: "Most Popular",
+    badge_position: "top",
+    is_popular: true,
+    lifetime_price: 299.99,
+  },
+  premium: {
+    badge_text: "Best Value",
+    badge_position: "top",
+    is_popular: false,
+    lifetime_price: 499.99,
+  },
+};
+
 const DEFAULT_FALLBACK_PLANS = [
   {
     id: "66b1e1e9-c498-47bb-98c0-55c7f333b894",
@@ -9418,7 +9433,7 @@ const DEFAULT_FALLBACK_PLANS = [
     is_active: true,
     is_popular: false,
     sort_order: 1,
-    badge_text: "FOREVER FREE",
+    badge_text: "Forever Free",
     badge_position: "top",
     badge_cycle: "all",
     payment_method_synced: true,
@@ -9428,7 +9443,7 @@ const DEFAULT_FALLBACK_PLANS = [
     id: "00e49c70-0a74-4914-acaa-c5f2b81e8e92",
     plan_key: "standard",
     name: "Standard",
-    tagline: null,
+    tagline: "Ideal for growing retailers",
     monthly_price: 9.99,
     yearly_price: 49.99,
     lifetime_price: 299.99,
@@ -9436,9 +9451,9 @@ const DEFAULT_FALLBACK_PLANS = [
     is_active: true,
     is_popular: true,
     sort_order: 2,
-    badge_text: "58% Off",
+    badge_text: "Most Popular",
     badge_position: "top",
-    badge_cycle: "yearly",
+    badge_cycle: "monthly",
     payment_method_synced: true,
     cta_button_text: null,
   },
@@ -9447,14 +9462,14 @@ const DEFAULT_FALLBACK_PLANS = [
     plan_key: "premium",
     name: "Premium",
     tagline: "For advanced operations",
-    monthly_price: 14.99,
-    yearly_price: 74.99,
+    monthly_price: 19.99,
+    yearly_price: 149.99,
     lifetime_price: 499.99,
     features: ["Unlimited items", "Everything in Standard", "Batch & expiry tracking", "Advanced analytics", "Multi-branch support", "Priority support"],
     is_active: true,
     is_popular: false,
     sort_order: 3,
-    badge_text: "58% OFF",
+    badge_text: "25% off",
     badge_position: "top",
     badge_cycle: "yearly",
     payment_method_synced: true,
@@ -9471,19 +9486,79 @@ app.get("/api/admin/pricing-plans", async (_req: Request, res: Response) => {
   try {
     const [planRes, setRes, subRes, profRes] = await Promise.allSettled([
       serverSupabase.from("pricing_plans").select("*").order("sort_order", { ascending: true }),
-      serverSupabase.from("platform_settings").select("alerts").limit(1).maybeSingle(),
+      serverSupabase.from("platform_settings").select("id, alerts").limit(1).maybeSingle(),
       serverSupabase.from("subscriptions").select("id, owner_user_id, tier, cycle, status, source").in("status", ["active", "trialing"]),
       serverSupabase.from("profiles").select("id, user_id, plan, status"),
     ]);
 
-    const data = planRes.status === "fulfilled" ? planRes.value.data : null;
+    let data = planRes.status === "fulfilled" ? planRes.value.data : null;
     const setRow = setRes.status === "fulfilled" ? setRes.value.data : null;
     const subData = subRes.status === "fulfilled" ? subRes.value.data : null;
     const profData = profRes.status === "fulfilled" ? profRes.value.data : null;
 
-    const alerts = (setRow?.alerts && typeof setRow.alerts === "object" ? setRow.alerts : {}) as any;
+    const alerts = (setRow?.alerts && typeof setRow.alerts === "object" ? { ...(setRow.alerts as any) } : {}) as any;
+
+    // One-time non-destructive restoration of canonical pricing & cycle badges in live DB
+    if (!process.env.VITEST && process.env.NODE_ENV !== "test" && !alerts.pricing_restored_v20261213) {
+      try {
+        const nowIso = new Date().toISOString();
+        for (const defPlan of DEFAULT_FALLBACK_PLANS) {
+          const patch = {
+            monthly_price: defPlan.monthly_price,
+            yearly_price: defPlan.yearly_price,
+            lifetime_price: defPlan.lifetime_price,
+            badge_text: defPlan.badge_text,
+            badge_position: defPlan.badge_position,
+            badge_cycle: defPlan.badge_cycle,
+            is_popular: defPlan.is_popular,
+            updated_at: nowIso,
+          };
+          await serverSupabase.from("pricing_plans").update(patch).eq("plan_key", defPlan.plan_key);
+        }
+        const mergedLifetimeCustoms = {
+          standard: {
+            ...DEFAULT_LIFETIME_CUSTOMIZATIONS.standard,
+            ...(alerts.lifetime_customizations?.standard || {}),
+          },
+          premium: {
+            ...DEFAULT_LIFETIME_CUSTOMIZATIONS.premium,
+            ...(alerts.lifetime_customizations?.premium || {}),
+          },
+        };
+        alerts.lifetime_customizations = mergedLifetimeCustoms;
+        alerts.pricing_restored_v20261213 = true;
+        if ((setRow as any)?.id) {
+          await serverSupabase.from("platform_settings").update({ alerts, updated_at: nowIso }).eq("id", (setRow as any).id);
+        } else {
+          await serverSupabase.from("platform_settings").insert({ singleton: true, alerts, updated_at: nowIso });
+        }
+        const { data: refreshedPlans } = await serverSupabase.from("pricing_plans").select("*").order("sort_order", { ascending: true });
+        if (Array.isArray(refreshedPlans) && refreshedPlans.length > 0) {
+          data = refreshedPlans;
+        }
+      } catch {
+        /* ignore restoration error when DB unavailable */
+      }
+    }
+
     const lifetimeLimits = alerts.lifetime_plan_limits || { standard: 25, premium: 25 };
-    const lifetimeCustomizations = alerts.lifetime_customizations || {};
+    const storedLifetimeCustomizations =
+      alerts.lifetime_customizations && typeof alerts.lifetime_customizations === "object"
+        ? alerts.lifetime_customizations
+        : {};
+    const lifetimeCustomizations: Record<string, any> = {
+      standard: storedLifetimeCustomizations.standard
+        ? { ...DEFAULT_LIFETIME_CUSTOMIZATIONS.standard, ...storedLifetimeCustomizations.standard }
+        : { ...DEFAULT_LIFETIME_CUSTOMIZATIONS.standard },
+      premium: storedLifetimeCustomizations.premium
+        ? { ...DEFAULT_LIFETIME_CUSTOMIZATIONS.premium, ...storedLifetimeCustomizations.premium }
+        : { ...DEFAULT_LIFETIME_CUSTOMIZATIONS.premium },
+    };
+    for (const [k, v] of Object.entries(storedLifetimeCustomizations)) {
+      if (k !== "standard" && k !== "premium") {
+        lifetimeCustomizations[k] = v;
+      }
+    }
     const planCustomizations = alerts.pricing_plan_customizations || {};
 
     const claimedStandardUsers = new Set<string>();
@@ -9536,7 +9611,7 @@ app.get("/api/admin/pricing-plans", async (_req: Request, res: Response) => {
     const sourcePlans = Array.isArray(data) && data.length > 0 ? data : DEFAULT_FALLBACK_PLANS;
     const enrichedPlans = sourcePlans.map((p: any) => {
       const planKey = (p.plan_key || "").toLowerCase();
-      const cta = planCustomizations[planKey]?.cta_button_text ?? lifetimeCustomizations[planKey]?.cta_button_text ?? null;
+      const cta = planCustomizations[planKey]?.cta_button_text ?? null;
       return {
         ...p,
         payment_method_synced: true,
@@ -9565,7 +9640,7 @@ app.get("/api/admin/pricing-plans", async (_req: Request, res: Response) => {
       payment_method_synced: true,
       lifetime_plan_limits: { standard: 25, premium: 25 },
       lifetime_offer_counts: { standard: 0, premium: 1 },
-      lifetime_customizations: {},
+      lifetime_customizations: DEFAULT_LIFETIME_CUSTOMIZATIONS,
     };
     return res.json(fallbackPayload);
   }
@@ -9575,48 +9650,80 @@ app.post("/api/admin/pricing-plans/lifetime-customizations", requirePlatformAdmi
   try {
     const { plan_key, badge_text, badge_position, is_popular, lifetime_price, features, cta_button_text } = req.body || {};
     if (!plan_key) return res.status(400).json({ success: false, error: "plan_key is required" });
-    const cleanKey = plan_key.toLowerCase().trim();
+    const cleanKey = String(plan_key).toLowerCase().trim();
+    const nowIso = new Date().toISOString();
 
-    // 1. Update pricing_plans table with lifetime_price and independent badge
-    const planUpdate: any = { updated_at: new Date().toISOString() };
+    // 1. Update pricing_plans table strictly for lifetime_price (keep recurring badges/cycles independent)
     if (lifetime_price !== undefined) {
-      planUpdate.lifetime_price = Number(lifetime_price) || 0;
-    }
-    if (badge_text !== undefined) {
-      planUpdate.badge_text = badge_text ? String(badge_text).trim() : null;
-      planUpdate.badge_cycle = "lifetime";
-    }
-    if (badge_position !== undefined) {
-      planUpdate.badge_position = badge_position;
-    }
-    await serverSupabase.from("pricing_plans").update(planUpdate).eq("plan_key", cleanKey);
-    try {
-      await bgSupabase.from("pricing_plans").update(planUpdate).eq("plan_key", cleanKey);
-    } catch {
-      /* ignore secondary db update */
+      const planUpdate: any = {
+        lifetime_price: Number(lifetime_price) || 0,
+        updated_at: nowIso,
+      };
+      await serverSupabase.from("pricing_plans").update(planUpdate).eq("plan_key", cleanKey);
+      try {
+        await bgSupabase.from("pricing_plans").update(planUpdate).eq("plan_key", cleanKey);
+      } catch {
+        /* ignore secondary db update */
+      }
     }
 
-    // 2. Save lifetime-specific badge, popular status, custom CTA button text, and features into platform_settings alerts
-    const { data: row } = await serverSupabase.from("platform_settings").select("id, alerts").limit(1).maybeSingle();
-    const alerts = row?.alerts && typeof row.alerts === "object" ? (row.alerts as any) : {};
-    const customs = alerts.lifetime_customizations || {};
-    customs[cleanKey] = {
-      badge_text: badge_text !== undefined ? (badge_text ? String(badge_text).trim() : null) : (customs[cleanKey]?.badge_text || null),
-      badge_position: badge_position || customs[cleanKey]?.badge_position || "top",
-      cta_button_text: cta_button_text !== undefined ? (cta_button_text ? String(cta_button_text).trim() : null) : (customs[cleanKey]?.cta_button_text || null),
-      is_popular: is_popular !== undefined ? Boolean(is_popular) : Boolean(customs[cleanKey]?.is_popular),
-      lifetime_price: lifetime_price !== undefined ? Number(lifetime_price) : customs[cleanKey]?.lifetime_price,
-      features: Array.isArray(features) ? features : (typeof features === "string" ? features.split("\n").map((s: string) => s.trim()).filter(Boolean) : customs[cleanKey]?.features),
+    // 2. Save lifetime-specific badge, popular status, custom CTA button text, and features into platform_settings.alerts
+    const { data: row, error: fetchRowErr } = await serverSupabase
+      .from("platform_settings")
+      .select("id, alerts")
+      .limit(1)
+      .maybeSingle();
+    if (fetchRowErr) {
+      return res.status(500).json({ success: false, error: fetchRowErr.message });
+    }
+
+    const baseAlerts = row?.alerts && typeof row.alerts === "object" ? { ...(row.alerts as any) } : {};
+    const existingCustoms =
+      baseAlerts.lifetime_customizations && typeof baseAlerts.lifetime_customizations === "object"
+        ? { ...baseAlerts.lifetime_customizations }
+        : {};
+    const prevKeyCustom = existingCustoms[cleanKey] || DEFAULT_LIFETIME_CUSTOMIZATIONS[cleanKey] || {};
+
+    existingCustoms[cleanKey] = {
+      ...prevKeyCustom,
+      badge_text: badge_text !== undefined ? (badge_text ? String(badge_text).trim() : null) : (prevKeyCustom.badge_text ?? null),
+      badge_position: badge_position || prevKeyCustom.badge_position || "top",
+      cta_button_text: cta_button_text !== undefined ? (cta_button_text ? String(cta_button_text).trim() : null) : (prevKeyCustom.cta_button_text ?? null),
+      is_popular: is_popular !== undefined ? Boolean(is_popular) : Boolean(prevKeyCustom.is_popular),
+      lifetime_price: lifetime_price !== undefined ? Number(lifetime_price) : prevKeyCustom.lifetime_price,
+      features: Array.isArray(features)
+        ? features
+        : typeof features === "string"
+        ? features.split("\n").map((s: string) => s.trim()).filter(Boolean)
+        : prevKeyCustom.features,
     };
-    alerts.lifetime_customizations = customs;
 
+    const nextAlerts = {
+      ...baseAlerts,
+      pricing_restored_v20261213: true,
+      lifetime_customizations: existingCustoms,
+    };
+
+    let saveErr: any = null;
     if (row?.id) {
-      await serverSupabase.from("platform_settings").update({ alerts, updated_at: new Date().toISOString() }).eq("id", row.id);
+      const { error } = await serverSupabase
+        .from("platform_settings")
+        .update({ alerts: nextAlerts, updated_at: nowIso })
+        .eq("id", row.id);
+      saveErr = error;
     } else {
-      await serverSupabase.from("platform_settings").update({ alerts, updated_at: new Date().toISOString() }).eq("singleton", true);
+      const { error } = await serverSupabase
+        .from("platform_settings")
+        .insert({ singleton: true, alerts: nextAlerts, updated_at: nowIso });
+      saveErr = error;
     }
+
+    if (saveErr) {
+      return res.status(500).json({ success: false, error: saveErr.message || "Failed to persist lifetime badge configuration." });
+    }
+
     try {
-      await bgSupabase.from("platform_settings").update({ alerts, updated_at: new Date().toISOString() }).eq("singleton", true);
+      await bgSupabase.from("platform_settings").update({ alerts: nextAlerts, updated_at: nowIso }).eq("singleton", true);
     } catch {
       /* ignore secondary db update */
     }
@@ -9625,7 +9732,7 @@ app.post("/api/admin/pricing-plans/lifetime-customizations", requirePlatformAdmi
     cachedPricingPayload = null;
     cachedPricingTimestamp = 0;
 
-    return res.json({ success: true, lifetime_customizations: customs });
+    return res.json({ success: true, lifetime_customizations: existingCustoms });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
   }
@@ -9715,16 +9822,22 @@ app.post("/api/admin/pricing-plans", requirePlatformAdmin, async (req: Request, 
         cta_button_text: cleanCta,
       };
 
-      // Keep lifetime_customizations in perfect sync with the saved plan
-      const lifetimeCustoms = existingAlerts.lifetime_customizations || {};
-      if (lifetime_price !== undefined || badge_cycle === "lifetime") {
+      // Keep lifetime_customizations lifetime_price synced without clobbering independent lifetime badges
+      const lifetimeCustoms = { ...(existingAlerts.lifetime_customizations || {}) };
+      if (badge_cycle === "lifetime") {
         lifetimeCustoms[cleanKey] = {
           ...(lifetimeCustoms[cleanKey] || {}),
           lifetime_price: Number(lifetime_price) || 0,
-          badge_text: badge_text || lifetimeCustoms[cleanKey]?.badge_text || null,
+          badge_text: badge_text || null,
           badge_position: badge_position || lifetimeCustoms[cleanKey]?.badge_position || "top",
           is_popular: Boolean(is_popular),
           features: Array.isArray(features) ? features : (typeof features === "string" ? features.split("\n").map((s: string) => s.trim()).filter(Boolean) : lifetimeCustoms[cleanKey]?.features || []),
+        };
+      } else if (lifetime_price !== undefined) {
+        lifetimeCustoms[cleanKey] = {
+          ...(DEFAULT_LIFETIME_CUSTOMIZATIONS[cleanKey] || {}),
+          ...(lifetimeCustoms[cleanKey] || {}),
+          lifetime_price: Number(lifetime_price) || 0,
         };
       }
 

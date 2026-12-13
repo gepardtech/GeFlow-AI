@@ -302,21 +302,20 @@ const Pricing = () => {
           <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
             {/* Free */}
             {(() => {
-              const badge = badgeOf("free", billingPeriod);
+              const badge = badgeOf("free", billingPeriod) || "Forever Free";
               const pos = badgePositionOf("free");
-              const pop = isPopular("free");
-              const displayBadge = badge || (pop ? "POPULAR" : null);
+              const pop = isPopular("free", billingPeriod);
               return (
                 <div className={`premium-card card-glow-sky p-7 flex flex-col animate-enter stagger-1 ${pop ? "ring-2 ring-sky-500 shadow-2xl shadow-sky-500/20" : ""}`}>
-                  {displayBadge && pos === "top" ? (
+                  {badge && pos === "top" ? (
                     <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-sky-500 text-white" : "text-sky-600 dark:text-sky-400 bg-sky-500/10"}`}>
-                      {displayBadge}
+                      {badge}
                     </span>
                   ) : <div className="h-7 mb-4" />}
                   <h3 className="text-xl font-bold mb-1">{nameOf("free", "Free")}</h3>
                   <p className="text-sm text-muted-foreground mb-5">{taglineOf("free", "Always free for small stores.")}</p>
                   <div className="flex items-baseline gap-1 mb-6">
-                    <p className="text-4xl font-bold">{price(priceOf("free", billingPeriod))}</p>
+                    <p className="text-4xl font-bold">{price(priceOf("free", billingPeriod, 0))}</p>
                     <span className="text-sm text-muted-foreground">/{billingPeriod === "monthly" ? "mo" : "yr"}</span>
                   </div>
                   <ul className="space-y-3 mb-8 flex-1">
@@ -326,15 +325,19 @@ const Pricing = () => {
                       </li>
                     ))}
                   </ul>
-                  {displayBadge && pos === "bottom" && (
+                  {badge && pos === "bottom" && (
                     <span className="inline-block text-xs font-bold text-primary bg-primary/10 px-3 py-1 rounded-full text-center mb-3 tracking-wider">
-                      {displayBadge}
+                      {badge}
                     </span>
                   )}
+                  <div className="flex justify-center mb-3">
+                    <span className="inline-block text-[11px] font-bold text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/20 px-3 py-1 rounded-full tracking-wider">
+                      No Card Needed
+                    </span>
+                  </div>
                   <Button className="cta-btn w-full rounded-full" asChild>
                     <Link to={getFreeSignupUrl()}>{ctaTextOf("free", "GET STARTED")}</Link>
                   </Button>
-                  <p className="text-center text-[10px] font-bold tracking-wider text-muted-foreground mt-3">NO CARD NEEDED</p>
                 </div>
               );
             })()}
@@ -343,8 +346,8 @@ const Pricing = () => {
             {(() => {
               const badge = badgeOf("standard", billingPeriod);
               const pos = badgePositionOf("standard");
-              const pop = isPopular("standard");
-              const displayBadge = badge || (pop ? "MOST POPULAR" : null);
+              const pop = isPopular("standard", billingPeriod);
+              const displayBadge = badge;
               return (
                 <div className={`premium-card card-glow-indigo p-7 flex flex-col relative animate-enter stagger-2 ${pop ? "ring-2 ring-sky-500 shadow-2xl shadow-sky-500/20" : ""}`}>
                   {displayBadge && pos === "top" ? (
@@ -355,7 +358,7 @@ const Pricing = () => {
                   <h3 className="text-xl font-bold mb-1">{nameOf("standard", "Standard")}</h3>
                   <p className="text-sm text-muted-foreground mb-5">{taglineOf("standard", "Ideal for growing retailers.")}</p>
                   <div className="flex items-baseline gap-1 mb-6">
-                    <p className="text-4xl font-bold">{price(priceOf("standard", billingPeriod))}</p>
+                    <p className="text-4xl font-bold">{price(priceOf("standard", billingPeriod, billingPeriod === "yearly" ? 49.99 : 9.99))}</p>
                     <span className="text-sm text-muted-foreground">/{billingPeriod === "monthly" ? "mo" : "yr"}</span>
                   </div>
                   <ul className="space-y-3 mb-8 flex-1">
@@ -381,19 +384,19 @@ const Pricing = () => {
             {(() => {
               const badge = badgeOf("premium", billingPeriod);
               const pos = badgePositionOf("premium");
-              const pop = isPopular("premium");
-              const displayBadge = badge || (pop ? "RECOMMENDED" : null);
+              const pop = isPopular("premium", billingPeriod);
+              const displayBadge = badge;
               return (
-                <div className={`premium-card card-glow-violet p-7 flex flex-col relative animate-enter stagger-3 ${pop ? "ring-2 ring-violet-500 shadow-2xl shadow-violet-500/20" : ""}`}>
+                <div className={`premium-card card-glow-violet p-7 flex flex-col relative animate-enter stagger-3 ${pop || billingPeriod === "yearly" ? "ring-2 ring-violet-500 shadow-2xl shadow-violet-500/20" : ""}`}>
                   {displayBadge && pos === "top" ? (
-                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop ? "bg-violet-600 text-white" : "text-violet-600 dark:text-violet-400 bg-violet-500/10"}`}>
+                    <span className={`inline-block text-xs font-bold px-3 py-1 rounded-full self-start mb-4 tracking-wider ${pop || billingPeriod === "yearly" ? "bg-violet-600 text-white" : "text-violet-600 dark:text-violet-400 bg-violet-500/10"}`}>
                       {displayBadge}
                     </span>
                   ) : <div className="h-7 mb-4" />}
                   <h3 className="text-xl font-bold mb-1">{nameOf("premium", "Premium")}</h3>
                   <p className="text-sm text-muted-foreground mb-5">{taglineOf("premium", "For advanced operations & multi-branch.")}</p>
                   <div className="flex items-baseline gap-1 mb-6">
-                    <p className="text-4xl font-bold">{price(priceOf("premium", billingPeriod))}</p>
+                    <p className="text-4xl font-bold">{price(priceOf("premium", billingPeriod, billingPeriod === "yearly" ? 149.99 : 19.99))}</p>
                     <span className="text-sm text-muted-foreground">/{billingPeriod === "monthly" ? "mo" : "yr"}</span>
                   </div>
                   <ul className="space-y-3 mb-8 flex-1">
@@ -437,14 +440,16 @@ const Pricing = () => {
               return (
                 <div className={`premium-card card-glow-amber p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-1 ${pop ? "ring-2 ring-amber-500 shadow-2xl shadow-amber-500/20" : ""}`}>
                   <div className="flex items-center justify-between mb-4">
-                    <span className="inline-block text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full tracking-wider">
-                      {badge || `ONLY ${limit} OFFERS AVAILABLE`}
-                    </span>
+                    {badge ? (
+                      <span className="inline-block text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full tracking-wider">
+                        {badge}
+                      </span>
+                    ) : <span />}
                     <span className="text-[10px] font-bold text-muted-foreground font-mono">{remaining} left</span>
                   </div>
                   <h3 className="text-xl font-bold mb-1">{nameOf("standard", "Standard")} Lifetime</h3>
                   <div className="flex items-baseline gap-1 mb-6 mt-3">
-                    <p className="text-4xl font-bold">{price(priceOf("standard", "lifetime"))}</p>
+                    <p className="text-4xl font-bold">{price(priceOf("standard", "lifetime", 299.99))}</p>
                     <span className="text-sm text-muted-foreground">one-time</span>
                   </div>
                   <div className="mb-4 p-2.5 rounded-xl bg-muted/40 border border-border text-xs flex items-center justify-between">
@@ -475,14 +480,16 @@ const Pricing = () => {
               return (
                 <div className={`premium-card card-glow-violet p-5 sm:p-7 flex flex-col min-w-0 animate-enter stagger-2 ${pop ? "ring-2 ring-violet-500 shadow-2xl shadow-violet-500/20" : ""}`}>
                   <div className="flex items-center justify-between mb-4">
-                    <span className="inline-block text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full tracking-wider">
-                      {badge || `ONLY ${limit} OFFERS AVAILABLE`}
-                    </span>
+                    {badge ? (
+                      <span className="inline-block text-xs font-bold text-violet-600 dark:text-violet-400 bg-violet-500/15 px-3 py-1 rounded-full tracking-wider">
+                        {badge}
+                      </span>
+                    ) : <span />}
                     <span className="text-[10px] font-bold text-muted-foreground font-mono">{remaining} left</span>
                   </div>
                   <h3 className="text-xl font-bold mb-1">{nameOf("premium", "Premium")} Lifetime</h3>
                   <div className="flex items-baseline gap-1 mb-6 mt-3">
-                    <p className="text-4xl font-bold">{price(priceOf("premium", "lifetime"))}</p>
+                    <p className="text-4xl font-bold">{price(priceOf("premium", "lifetime", 499.99))}</p>
                     <span className="text-sm text-muted-foreground">one-time</span>
                   </div>
                   <div className="mb-4 p-2.5 rounded-xl bg-muted/40 border border-border text-xs flex items-center justify-between">

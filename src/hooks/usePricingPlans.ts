@@ -21,6 +21,21 @@ export interface PricingPlanRow {
 
 export type BillingCycle = "monthly" | "yearly" | "lifetime";
 
+const DEFAULT_LIFETIME_CUSTOMIZATIONS: Record<string, any> = {
+  standard: {
+    badge_text: "Most Popular",
+    badge_position: "top",
+    is_popular: true,
+    lifetime_price: 299.99,
+  },
+  premium: {
+    badge_text: "Best Value",
+    badge_position: "top",
+    is_popular: false,
+    lifetime_price: 499.99,
+  },
+};
+
 const DEFAULT_PLANS: PricingPlanRow[] = [
   {
     id: "66b1e1e9-c498-47bb-98c0-55c7f333b894",
@@ -34,7 +49,7 @@ const DEFAULT_PLANS: PricingPlanRow[] = [
     is_active: true,
     is_popular: false,
     sort_order: 1,
-    badge_text: "FOREVER FREE",
+    badge_text: "Forever Free",
     badge_position: "top",
     badge_cycle: "all",
     cta_button_text: null,
@@ -43,7 +58,7 @@ const DEFAULT_PLANS: PricingPlanRow[] = [
     id: "00e49c70-0a74-4914-acaa-c5f2b81e8e92",
     plan_key: "standard",
     name: "Standard",
-    tagline: null,
+    tagline: "Ideal for growing retailers",
     monthly_price: 9.99,
     yearly_price: 49.99,
     lifetime_price: 299.99,
@@ -51,9 +66,9 @@ const DEFAULT_PLANS: PricingPlanRow[] = [
     is_active: true,
     is_popular: true,
     sort_order: 2,
-    badge_text: "58% Off",
+    badge_text: "Most Popular",
     badge_position: "top",
-    badge_cycle: "yearly",
+    badge_cycle: "monthly",
     cta_button_text: null,
   },
   {
@@ -61,14 +76,14 @@ const DEFAULT_PLANS: PricingPlanRow[] = [
     plan_key: "premium",
     name: "Premium",
     tagline: "For advanced operations",
-    monthly_price: 14.99,
-    yearly_price: 74.99,
+    monthly_price: 19.99,
+    yearly_price: 149.99,
     lifetime_price: 499.99,
     features: ["Unlimited items", "Everything in Standard", "Batch & expiry tracking", "Advanced analytics", "Multi-branch support", "Priority support"],
     is_active: true,
     is_popular: false,
     sort_order: 3,
-    badge_text: "58% OFF",
+    badge_text: "25% off",
     badge_position: "top",
     badge_cycle: "yearly",
     cta_button_text: null,
@@ -77,18 +92,24 @@ const DEFAULT_PLANS: PricingPlanRow[] = [
 
 export const usePricingPlans = () => {
   const [plans, setPlans] = useState<PricingPlanRow[]>(() => DEFAULT_PLANS);
-  const [lifetimeCustomizations, setLifetimeCustomizations] = useState<Record<string, any>>({});
+  const [lifetimeCustomizations, setLifetimeCustomizations] = useState<Record<string, any>>(
+    () => DEFAULT_LIFETIME_CUSTOMIZATIONS
+  );
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/pricing-plans");
+      const res = await fetch("/api/admin/pricing-plans", { cache: "no-store" });
       const json = await res.json();
       if (json.success && Array.isArray(json.plans) && json.plans.length > 0) {
         const rows = json.plans as PricingPlanRow[];
         setPlans(rows.filter((p) => p.is_active !== false));
         if (json.lifetime_customizations) {
-          setLifetimeCustomizations(json.lifetime_customizations);
+          setLifetimeCustomizations({
+            standard: { ...DEFAULT_LIFETIME_CUSTOMIZATIONS.standard, ...(json.lifetime_customizations.standard || {}) },
+            premium: { ...DEFAULT_LIFETIME_CUSTOMIZATIONS.premium, ...(json.lifetime_customizations.premium || {}) },
+            ...json.lifetime_customizations,
+          });
         }
       } else {
         const { data, error } = await supabase
@@ -184,25 +205,30 @@ export const usePricingPlans = () => {
     const k = key.toLowerCase();
     if (cycle === "lifetime") {
       const custom = lifetimeCustomizations[k];
-      if (custom?.badge_text && custom.badge_text.trim()) {
-        return custom.badge_text.trim();
-      }
-      if (custom?.is_popular) {
-        return "MOST POPULAR";
+      if (custom) {
+        if (custom.badge_text && String(custom.badge_text).trim()) {
+          return String(custom.badge_text).trim();
+        }
+        return custom.is_popular ? "Most Popular" : null;
       }
     }
 
     const p = byKey(key);
     if (!p) return null;
 
-    if (p.badge_text && p.badge_text.trim()) {
-      if (!p.badge_cycle || p.badge_cycle === "all" || p.badge_cycle === cycle) {
-        return p.badge_text.trim();
+    const configuredBadge = p.badge_text?.trim() || "";
+    const configuredCycle = (p.badge_cycle || "all").toLowerCase();
+
+    if (configuredBadge) {
+      if (configuredCycle === "all" || configuredCycle === cycle) {
+        return configuredBadge;
       }
+      // Explicitly scoped to another billing cycle (e.g. "Most Popular" on monthly only, "25% off" on yearly only)
+      return null;
     }
 
     if (p.is_popular) {
-      return "MOST POPULAR";
+      return "Most Popular";
     }
 
     return null;
@@ -214,7 +240,12 @@ export const usePricingPlans = () => {
       const custom = lifetimeCustomizations[k];
       if (custom?.is_popular !== undefined) return Boolean(custom.is_popular);
     }
-    return Boolean(byKey(key)?.is_popular);
+    const p = byKey(key);
+    if (!p?.is_popular) return false;
+    if (cycle && p.badge_cycle && p.badge_cycle !== "all" && p.badge_cycle !== cycle) {
+      return false;
+    }
+    return true;
   };
 
   const badgePositionOf = (key: string): "top" | "bottom" => {

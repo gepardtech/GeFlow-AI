@@ -726,7 +726,7 @@ async function resolveStandardRenewalQuote(
 ): Promise<{ amountCents: number; currency: string }> {
   const defaults: Record<PaidTierKey, Record<"monthly" | "yearly", number>> = {
     standard: { monthly: 9.99, yearly: 49.99 },
-    premium: { monthly: 14.99, yearly: 74.99 },
+    premium: { monthly: 19.99, yearly: 149.99 },
   };
   let basePrice = defaults[plan][cycle];
   let taxPercentage = 0;

@@ -264,7 +264,15 @@ export default function AdminProfile() {
 
       // Load profile record from db
       let fullName = userMeta.full_name || userMeta.name || "SG Bilal";
-      let avatar = userMeta.avatar_url || localStorage.getItem("geflow_admin_avatar") || "";
+      const safeMetaAvatar =
+        typeof userMeta.avatar_url === "string" && userMeta.avatar_url.trim() && !userMeta.avatar_url.startsWith("data:")
+          ? userMeta.avatar_url.trim()
+          : "";
+      let avatar =
+        safeMetaAvatar ||
+        localStorage.getItem("geflow_admin_avatar") ||
+        (typeof userMeta.avatar_url === "string" ? userMeta.avatar_url : "") ||
+        "";
       const phone = userMeta.phone || "+92 300 1234567";
 
       if (user?.id) {
@@ -307,9 +315,14 @@ export default function AdminProfile() {
         setTwoFactorEnabled(true);
       }
 
-      const storedAvatar = localStorage.getItem("geflow_admin_avatar");
-      if (storedAvatar) {
-        avatar = storedAvatar;
+      if (safeMetaAvatar) {
+        avatar = safeMetaAvatar;
+        localStorage.setItem("geflow_admin_avatar", safeMetaAvatar);
+      } else {
+        const storedAvatar = localStorage.getItem("geflow_admin_avatar");
+        if (storedAvatar) {
+          avatar = storedAvatar;
+        }
       }
 
       setProfile({
@@ -371,8 +384,36 @@ export default function AdminProfile() {
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = reader.result as string;
+      let finalAvatarUrl = dataUrl;
       setProfile((prev) => ({ ...prev, avatarUrl: dataUrl }));
       localStorage.setItem("geflow_admin_avatar", dataUrl);
+      window.dispatchEvent(new CustomEvent("geflow:profile-updated", { detail: { scope: "admin", avatarUrl: dataUrl } }));
+
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (token) {
+          const res = await fetch("/api/user/profile/avatar", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ dataUrl }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (res.ok && json?.success && json.avatarUrl) {
+            finalAvatarUrl = json.avatarUrl;
+            setProfile((prev) => ({ ...prev, avatarUrl: finalAvatarUrl }));
+            localStorage.setItem("geflow_admin_avatar", finalAvatarUrl);
+            window.dispatchEvent(
+              new CustomEvent("geflow:profile-updated", { detail: { scope: "admin", avatarUrl: finalAvatarUrl } })
+            );
+          }
+        }
+      } catch {
+        /* localStorage fallback already applied */
+      }
 
       // Add to activity log
       addActivityLog(
@@ -389,10 +430,23 @@ export default function AdminProfile() {
     reader.readAsDataURL(file);
   };
 
-  const handleRemovePhoto = () => {
+  const handleRemovePhoto = async () => {
     setProfile((prev) => ({ ...prev, avatarUrl: "" }));
     localStorage.removeItem("geflow_admin_avatar");
+    window.dispatchEvent(new CustomEvent("geflow:profile-updated", { detail: { scope: "admin", avatarUrl: "" } }));
     if (fileInputRef.current) fileInputRef.current.value = "";
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (token) {
+        await fetch("/api/user/profile/avatar", {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch {
+      /* ignore */
+    }
     toast({
       title: "Photo removed",
       description: "Profile photo reset to default avatar.",
@@ -436,6 +490,7 @@ export default function AdminProfile() {
         lastUpdated: "Just now",
       }));
       setIsEditing(false);
+      window.dispatchEvent(new CustomEvent("geflow:profile-updated", { detail: { scope: "admin", fullName } }));
 
       addActivityLog(
         "Updated profile information",

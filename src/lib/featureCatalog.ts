@@ -515,7 +515,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "optimal",
     latency_ms: 25,
     source_file_url: "src/pages/user/UserCustomerCredits.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/customer-credits",
   },
   {
     module_code: "F-INV-03",
@@ -547,7 +547,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 25,
     source_file_url: "src/pages/user/UserInventory.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/inventory",
   },
   {
     module_code: "F-INV-05",
@@ -645,7 +645,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 90,
     source_file_url: "src/components/ai/AIAssistant.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard",
   },
   {
     module_code: "F-AI-ADVISOR",
@@ -661,7 +661,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 120,
     source_file_url: "src/components/ai/AIAssistant.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard",
   },
   {
     module_code: "F-AI-03",
@@ -677,7 +677,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 100,
     source_file_url: "src/pages/user/UserAnalytics.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/analytics",
   },
   {
     module_code: "F-AI-04",
@@ -693,7 +693,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 95,
     source_file_url: "src/pages/user/UserPurchases.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/purchases",
   },
   {
     module_code: "F-AI-05",
@@ -709,7 +709,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 220,
     source_file_url: "src/pages/user/UserPurchases.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/purchases",
   },
   {
     module_code: "F-AI-06",
@@ -740,7 +740,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 18,
     source_file_url: "src/pages/user/UserSettings.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/settings",
   },
 
   // ================= V4 — OMNICHANNEL (V4.0) =================
@@ -757,8 +757,8 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     plan_premium: true,
     health: "high",
     latency_ms: 50,
-    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
-    user_route: "/dashboard/features",
+    source_file_url: "src/pages/user/UserPOS.tsx",
+    user_route: "/dashboard/pos",
   },
   {
     module_code: "F-ECO-02",
@@ -774,7 +774,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 15,
     source_file_url: "src/pages/user/UserPOS.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/pos",
   },
   {
     module_code: "F-ECO-03",
@@ -789,8 +789,8 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     plan_premium: true,
     health: "high",
     latency_ms: 28,
-    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
-    user_route: "/dashboard/features",
+    source_file_url: "src/pages/user/UserInventory.tsx",
+    user_route: "/dashboard/inventory",
   },
   {
     module_code: "F-CRM-03",
@@ -805,8 +805,8 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     plan_premium: true,
     health: "high",
     latency_ms: 35,
-    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
-    user_route: "/dashboard/features",
+    source_file_url: "src/pages/user/UserCustomerCredits.tsx",
+    user_route: "/dashboard/customer-credits",
   },
 
   // ================= V5 — ENTERPRISE (V5.0) =================
@@ -824,7 +824,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 10,
     source_file_url: "src/pages/user/UserPOS.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/pos",
   },
   {
     module_code: "F-HDW-02",
@@ -855,8 +855,8 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     plan_premium: true,
     health: "high",
     latency_ms: 12,
-    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
-    user_route: "/dashboard/features",
+    source_file_url: "src/pages/user/UserSettings.tsx",
+    user_route: "/dashboard/settings",
   },
   {
     module_code: "F-INT-01",
@@ -871,8 +871,8 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     plan_premium: true,
     health: "high",
     latency_ms: 85,
-    source_file_url: "src/pages/user/UserActiveFeatures.tsx",
-    user_route: "/dashboard/features",
+    source_file_url: "src/pages/user/UserReports.tsx",
+    user_route: "/dashboard/reports",
   },
   {
     module_code: "F-ENT-02",
@@ -888,7 +888,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 30,
     source_file_url: "src/pages/user/UserBusinesses.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/businesses",
   },
   {
     module_code: "F-ENT-03",
@@ -904,7 +904,7 @@ export const FULL_ROADMAP_FEATURES: RoadmapFeatureSeed[] = [
     health: "high",
     latency_ms: 10,
     source_file_url: "src/pages/user/UserSettings.tsx",
-    user_route: "/dashboard/features",
+    user_route: "/dashboard/settings",
   },
 ];
 

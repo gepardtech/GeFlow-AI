@@ -3,7 +3,7 @@ import {
   LifeBuoy, Settings, LayoutDashboard, AlertCircle, ShoppingCart, ShoppingBag,
   FileText, Settings as SettingsIcon, Repeat, DollarSign, Receipt, Undo2,
   SlidersHorizontal, Megaphone, TriangleAlert, Bell, ScrollText, GitBranch, Mail,
-  User, Gift, Bot, Sparkles,
+  User, Gift, Bot,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PlanId } from "@/hooks/usePlan";
@@ -123,7 +123,6 @@ export const CORE_MODULE_IDS = [
   "security",
   "referrals",
   "referral",
-  "capabilities",
 ] as const;
 
 export type CoreModuleId = (typeof CORE_MODULE_IDS)[number];
@@ -156,7 +155,6 @@ export const USER_NAV: NavItem[] = [
   { label: "Purchase", to: "/dashboard/purchases", icon: ShoppingBag, module: "purchases", featureKey: "purchases" },
   { label: "Report", to: "/dashboard/reports", icon: FileText, module: "reports", featureKey: "reports" },
   { label: "Analytics", to: "/dashboard/analytics", icon: BarChart3, module: "analytics", featureKey: "analytics" },
-  { label: "Active Capabilities", to: "/dashboard/features", icon: Sparkles, module: "capabilities", featureKey: "capabilities" },
   { label: "My Businesses", to: "/dashboard/businesses", icon: Building2, module: "businesses", featureKey: "businesses" },
   { label: "Team Hub", to: "/dashboard/team", icon: Users, module: "team", featureKey: "team" },
   {

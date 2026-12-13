@@ -261,11 +261,6 @@ export const usePlatformFeatures = (planId?: string) => {
         return isRowEnabledForPlan(directMatch, planId);
       }
 
-      // 2) Active Capabilities dynamic hub (enabled whenever Admin activates V3–V5 or custom modules)
-      if (lower === "capabilities" || lower === "expansion_features") {
-        return expansionModules.length > 0;
-      }
-
       // If catalog hasn't finished loading yet or is empty, fail open to prevent UI flicker
       if (rows.length === 0) return true;
 

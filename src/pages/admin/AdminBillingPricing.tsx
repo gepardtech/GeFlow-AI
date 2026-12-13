@@ -48,7 +48,7 @@ const AdminBillingPricing = () => {
   const [lifetimeForm, setLifetimeForm] = useState({
     plan_key: "",
     name: "",
-    lifetime_price: 199.99,
+    lifetime_price: 299.99,
     cta_button_text: "",
     badge_text: "",
     badge_position: "top",
@@ -57,9 +57,26 @@ const AdminBillingPricing = () => {
     features: "",
   });
 
+  const getAdminAuthHeaders = useCallback(async (includeJson = true): Promise<Record<string, string>> => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) {
+      throw new Error("Admin session expired. Please sign in again.");
+    }
+    return {
+      ...(includeJson ? { "Content-Type": "application/json" } : {}),
+      Authorization: `Bearer ${token}`,
+    };
+  }, []);
+
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/pricing-plans");
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      const res = await fetch("/api/admin/pricing-plans", {
+        cache: "no-store",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       const json = await res.json();
       if (json.success && Array.isArray(json.plans)) {
         setRows(json.plans as PlanRow[]);
@@ -91,19 +108,27 @@ const AdminBillingPricing = () => {
   }, []);
 
   const openLifetimeEdit = (planKey: string) => {
-    const r = rows.find((p) => p.plan_key.toLowerCase() === planKey.toLowerCase());
-    const customs = lifetimeCustoms[planKey.toLowerCase()] || {};
-    const limit = planKey === "standard" ? lifetimeLimits.standard : planKey === "premium" ? lifetimeLimits.premium : 25;
-    
+    const k = planKey.toLowerCase();
+    const r = rows.find((p) => p.plan_key.toLowerCase() === k);
+    const customs = lifetimeCustoms[k] || {};
+    const limit = k === "standard" ? lifetimeLimits.standard : k === "premium" ? lifetimeLimits.premium : 25;
+    const defaultLifetimePrice = k === "premium" ? 499.99 : 299.99;
+    const defaultLifetimeBadge = k === "standard" ? "Most Popular" : k === "premium" ? "Best Value" : "";
+
     setEditingLifetimeKey(planKey);
     setLifetimeForm({
       plan_key: planKey,
       name: r?.name || (planKey.charAt(0).toUpperCase() + planKey.slice(1)),
-      lifetime_price: customs.lifetime_price !== undefined ? customs.lifetime_price : (r?.lifetime_price || 199.99),
-      cta_button_text: customs.cta_button_text !== undefined ? (customs.cta_button_text || "") : (r?.cta_button_text || ""),
-      badge_text: customs.badge_text !== undefined ? (customs.badge_text || "") : (r?.badge_cycle === "lifetime" ? r.badge_text || "" : ""),
+      lifetime_price: customs.lifetime_price !== undefined ? customs.lifetime_price : (r?.lifetime_price || defaultLifetimePrice),
+      cta_button_text: customs.cta_button_text !== undefined ? (customs.cta_button_text || "") : "",
+      badge_text:
+        customs.badge_text !== undefined
+          ? customs.badge_text || ""
+          : r?.badge_cycle === "lifetime"
+          ? r.badge_text || defaultLifetimeBadge
+          : defaultLifetimeBadge,
       badge_position: customs.badge_position || "top",
-      is_popular: customs.is_popular !== undefined ? customs.is_popular : Boolean(r?.is_popular),
+      is_popular: customs.is_popular !== undefined ? Boolean(customs.is_popular) : k === "standard",
       limit: limit,
       features: Array.isArray(customs.features) ? customs.features.join("\n") : (r?.features || []).join("\n"),
     });
@@ -113,10 +138,11 @@ const AdminBillingPricing = () => {
   const submitLifetimeEdit = async () => {
     setBusy(true);
     try {
+      const headers = await getAdminAuthHeaders(true);
       // 1. Save lifetime customization (independent badges, price, cta text, features, popular status)
       const res = await fetch("/api/admin/pricing-plans/lifetime-customizations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           plan_key: editingLifetimeKey,
           lifetime_price: Number(lifetimeForm.lifetime_price),
@@ -138,25 +164,32 @@ const AdminBillingPricing = () => {
           ...lifetimeLimits,
           [editingLifetimeKey]: Number(lifetimeForm.limit) || 25,
         };
-        await fetch("/api/admin/pricing-plans/lifetime-limits", {
+        const limRes = await fetch("/api/admin/pricing-plans/lifetime-limits", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({ limits: nextLimits }),
         });
+        const limJson = await limRes.json().catch(() => ({}));
+        if (!limRes.ok || !limJson?.success) {
+          throw new Error(limJson?.error || "Failed to update lifetime offer limits");
+        }
       }
 
-      // Optimistically update local lifetimeCustoms so badge displays immediately
-      setLifetimeCustoms((prev) => ({
-        ...prev,
-        [editingLifetimeKey.toLowerCase()]: {
-          ...(prev[editingLifetimeKey.toLowerCase()] || {}),
-          badge_text: lifetimeForm.badge_text.trim() || null,
-          badge_position: lifetimeForm.badge_position,
-          cta_button_text: lifetimeForm.cta_button_text.trim() || null,
-          is_popular: lifetimeForm.is_popular,
-          lifetime_price: Number(lifetimeForm.lifetime_price),
-        },
-      }));
+      if (json.lifetime_customizations && typeof json.lifetime_customizations === "object") {
+        setLifetimeCustoms(json.lifetime_customizations);
+      } else {
+        setLifetimeCustoms((prev) => ({
+          ...prev,
+          [editingLifetimeKey.toLowerCase()]: {
+            ...(prev[editingLifetimeKey.toLowerCase()] || {}),
+            badge_text: lifetimeForm.badge_text.trim() || null,
+            badge_position: lifetimeForm.badge_position,
+            cta_button_text: lifetimeForm.cta_button_text.trim() || null,
+            is_popular: lifetimeForm.is_popular,
+            lifetime_price: Number(lifetimeForm.lifetime_price),
+          },
+        }));
+      }
 
       window.dispatchEvent(new CustomEvent("geflow:pricing-updated"));
       toast({
@@ -164,7 +197,7 @@ const AdminBillingPricing = () => {
         description: `Successfully configured lifetime settings and badge for ${lifetimeForm.name}.`,
       });
       setLifetimeModalOpen(false);
-      load();
+      await load();
     } catch (err: any) {
       toast({ title: "Update failed", description: err.message, variant: "destructive" });
     } finally {
@@ -175,9 +208,10 @@ const AdminBillingPricing = () => {
   const saveLifetimeLimits = async () => {
     setSavingLimits(true);
     try {
+      const headers = await getAdminAuthHeaders(true);
       const res = await fetch("/api/admin/pricing-plans/lifetime-limits", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ limits: lifetimeLimits }),
       });
       const json = await res.json();
@@ -200,7 +234,11 @@ const AdminBillingPricing = () => {
 
   useEffect(() => {
     load();
-    const ch = supabase.channel(`admin_pricing_rt_${Math.random().toString(36).slice(2)}`).on("postgres_changes", { event: "*", schema: "public", table: "pricing_plans" }, load).subscribe();
+    const ch = supabase
+      .channel(`admin_pricing_rt_${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "pricing_plans" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "platform_settings" }, load)
+      .subscribe();
     const onRefresh = () => load();
     window.addEventListener("panel:refresh", onRefresh);
     window.addEventListener("geflow:data-refresh", onRefresh);
@@ -246,9 +284,10 @@ const AdminBillingPricing = () => {
     };
 
     try {
+      const headers = await getAdminAuthHeaders(true);
       const res = await fetch("/api/admin/pricing-plans", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
       const json = await res.json();
@@ -270,7 +309,11 @@ const AdminBillingPricing = () => {
     if (!del) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/pricing-plans/${del.id}`, { method: "DELETE" });
+      const headers = await getAdminAuthHeaders(false);
+      const res = await fetch(`/api/admin/pricing-plans/${del.id}`, {
+        method: "DELETE",
+        headers,
+      });
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to delete plan");
@@ -437,8 +480,10 @@ const AdminBillingPricing = () => {
             const r = rows.find((p) => p.plan_key.toLowerCase() === key);
             const customs = lifetimeCustoms[key] || {};
             const priceVal = customs.lifetime_price !== undefined ? customs.lifetime_price : (r?.lifetime_price || 0);
-            const badgeText = (customs.badge_text && String(customs.badge_text).trim()) ? String(customs.badge_text).trim() : (r?.badge_text && (r.badge_cycle === "lifetime" || r.badge_cycle === "all") ? r.badge_text : null);
-            const isPop = customs.is_popular !== undefined ? customs.is_popular : Boolean(r?.is_popular);
+            const badgeText = customs.badge_text !== undefined
+              ? (customs.badge_text && String(customs.badge_text).trim() ? String(customs.badge_text).trim() : null)
+              : (r?.badge_text && r.badge_cycle === "lifetime" ? r.badge_text : null);
+            const isPop = customs.is_popular !== undefined ? Boolean(customs.is_popular) : key === "standard";
             const limit = key === "standard" ? lifetimeLimits.standard : lifetimeLimits.premium;
             const claimed = key === "standard" ? lifetimeCounts.standard : lifetimeCounts.premium;
             const ctaText = customs.cta_button_text !== undefined ? customs.cta_button_text : (r?.cta_button_text || "");
@@ -538,8 +583,10 @@ const AdminBillingPricing = () => {
                   const r = rows.find((p) => p.plan_key.toLowerCase() === key);
                   const customs = lifetimeCustoms[key] || {};
                   const priceVal = customs.lifetime_price !== undefined ? customs.lifetime_price : (r?.lifetime_price || 0);
-                  const badgeText = (customs.badge_text && String(customs.badge_text).trim()) ? String(customs.badge_text).trim() : (r?.badge_text && (r.badge_cycle === "lifetime" || r.badge_cycle === "all") ? r.badge_text : null);
-                  const isPop = customs.is_popular !== undefined ? customs.is_popular : Boolean(r?.is_popular);
+                  const badgeText = customs.badge_text !== undefined
+                    ? (customs.badge_text && String(customs.badge_text).trim() ? String(customs.badge_text).trim() : null)
+                    : (r?.badge_text && r.badge_cycle === "lifetime" ? r.badge_text : null);
+                  const isPop = customs.is_popular !== undefined ? Boolean(customs.is_popular) : key === "standard";
                   const limit = key === "standard" ? lifetimeLimits.standard : lifetimeLimits.premium;
                   const claimed = key === "standard" ? lifetimeCounts.standard : lifetimeCounts.premium;
                   const ctaText = customs.cta_button_text !== undefined ? customs.cta_button_text : (r?.cta_button_text || "");

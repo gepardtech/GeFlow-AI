@@ -96,7 +96,7 @@ export interface StripeGatewayAdapter {
 
 const DEFAULT_FALLBACK_PRICING: Record<PaidPlanKey, Record<BillingCycleKey, number>> = {
   standard: { monthly: 9.99, yearly: 49.99, lifetime: 299.99 },
-  premium: { monthly: 14.99, yearly: 74.99, lifetime: 499.99 },
+  premium: { monthly: 19.99, yearly: 149.99, lifetime: 499.99 },
 };
 
 let testGatewayAdapter: PayPalGatewayAdapter | null = null;

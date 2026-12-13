@@ -144,7 +144,7 @@ const loadImageAsPngDataUrl = (src?: string | null): Promise<{ dataUrl: string; 
 export const UserSubscription = () => {
   const [searchParams] = useSearchParams();
   const { planId, rawPlan, paidTier, planCycle, plan: planSummary, fullName, email, userId, refreshPlan } = usePlan();
-  const { plans: livePricing, loading: pricingLoading, priceOf, ctaTextOf, badgeOf } = usePricingPlans();
+  const { plans: livePricing, loading: pricingLoading, priceOf, ctaTextOf, badgeOf, isPopular } = usePricingPlans();
   const { activeBusiness } = useActiveBusiness();
   const { settings } = usePlatformSettings();
   const { price: fx } = useMoney({ scope: "platform" });
@@ -294,10 +294,33 @@ export const UserSubscription = () => {
   const [expiryNotificationDismissed, setExpiryNotificationDismissed] = useState(false);
 
   const handleToggleAutoRenew = async (val: boolean) => {
+    const hasStripeRecurringMethod = Boolean(
+      lifecycleSummary?.subscription?.provider === "stripe" &&
+        lifecycleSummary?.subscription?.providerCustomerId &&
+        lifecycleSummary?.subscription?.providerPaymentMethodId
+    );
+
+    if (val && !hasStripeRecurringMethod) {
+      setAutoRenew(false);
+      toast({
+        title: "Card Authorization Required for Auto-Renew",
+        description:
+          "Complete a Stripe card renewal with recurring billing enabled to turn on automatic renewals.",
+      });
+      if (manageModalOpen) {
+        setManageModalOpen(false);
+      }
+      openRenewNowModal();
+      return false;
+    }
+
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;
-      if (!token) throw new Error("Please sign in again to change auto-renewal.");
+      const effectiveUid = userId || sessionData?.session?.user?.id;
+      if (!token || !effectiveUid) {
+        throw new Error("Please sign in again to change auto-renewal.");
+      }
 
       const res = await fetch("/api/user/subscription/auto-renew", {
         method: "POST",
@@ -306,30 +329,42 @@ export const UserSubscription = () => {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          userId,
+          userId: effectiveUid,
           autoRenew: val,
-          recurringConsent: val ? undefined : false,
+          recurringConsent: val ? true : false,
+          consentSource: "user_subscription_toggle",
         }),
       });
-      const json = await res.json().catch(() => ({}));
+      const rawText = await res.text();
+      let json: any = {};
+      try {
+        json = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        json = {};
+      }
       if (!res.ok || !json?.success) {
-        throw new Error(json?.error || "Could not update auto-renew preference.");
+        throw new Error(json?.error || rawText || "Could not update auto-renew preference.");
       }
 
       setAutoRenew(Boolean(json.subscription?.autoRenew));
       await loadSubscriptionData();
       toast({
         title: val ? "Auto-Renew Enabled" : "Auto-Renew Disabled",
-        description: json.message || (val
-          ? "Your plan will automatically renew on the next billing date."
-          : "Automatic charges are off. Access remains active until your paid period ends."),
+        description:
+          json.message ||
+          (val
+            ? "Your plan will automatically renew on the next billing date."
+            : "Automatic charges are off. Access remains active until your paid period ends."),
       });
+      return true;
     } catch (err: any) {
+      setAutoRenew(Boolean(lifecycleSummary?.subscription?.autoRenew));
       toast({
-        title: "Auto-Renew Requirement",
+        title: "Auto-Renew Update Failed",
         description: err?.message || "Could not update auto-renewal.",
         variant: "destructive",
       });
+      return false;
     }
   };
 
@@ -499,12 +534,12 @@ export const UserSubscription = () => {
         yearly: freeRow?.yearly_price ?? 0,
       },
       standard: {
-        monthly: stdRow?.monthly_price ?? 4.99,
-        yearly: stdRow?.yearly_price ?? 49.9,
+        monthly: stdRow?.monthly_price ?? 9.99,
+        yearly: stdRow?.yearly_price ?? 49.99,
       },
       premium: {
-        monthly: premRow?.monthly_price ?? 9.99,
-        yearly: premRow?.yearly_price ?? 99.9,
+        monthly: premRow?.monthly_price ?? 19.99,
+        yearly: premRow?.yearly_price ?? 149.99,
       },
     };
   }, [livePricing]);
@@ -775,7 +810,7 @@ export const UserSubscription = () => {
   const rawUpgradePrice = useMemo(() => {
     if (selectedPlanKey === "free") return 0;
     if (selectedCycleForUpgrade === "lifetime") {
-      return priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 199.99 : 349.99);
+      return priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 299.99 : 499.99);
     }
     if (selectedPlanKey === "standard") {
       return selectedCycleForUpgrade === "yearly"
@@ -821,7 +856,7 @@ export const UserSubscription = () => {
       }
       const priceToValidate =
         targetCycle === "lifetime"
-          ? priceOf(targetPlan, "lifetime", targetPlan === "standard" ? 199.99 : 349.99)
+          ? priceOf(targetPlan, "lifetime", targetPlan === "standard" ? 299.99 : 499.99)
           : targetPlan === "standard"
           ? targetCycle === "yearly"
             ? planPricing.standard.yearly
@@ -916,7 +951,7 @@ export const UserSubscription = () => {
         planToValidate === "free"
           ? 0
           : selectedCycleForUpgrade === "lifetime"
-          ? priceOf(planToValidate, "lifetime", planToValidate === "standard" ? 199.99 : 349.99)
+          ? priceOf(planToValidate, "lifetime", planToValidate === "standard" ? 299.99 : 499.99)
           : planToValidate === "standard"
           ? selectedCycleForUpgrade === "yearly"
             ? planPricing.standard.yearly
@@ -975,7 +1010,7 @@ export const UserSubscription = () => {
       (async () => {
         const priceToValidate =
           selectedCycleForUpgrade === "lifetime"
-            ? priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 199.99 : 349.99)
+            ? priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 299.99 : 499.99)
             : selectedPlanKey === "standard"
             ? selectedCycleForUpgrade === "yearly"
               ? planPricing.standard.yearly
@@ -1363,8 +1398,19 @@ export const UserSubscription = () => {
   const handleSaveManage = async () => {
     setSavingManage(true);
     try {
-      await handleToggleAutoRenew(autoRenew);
-      setManageModalOpen(false);
+      const serverAutoRenew = Boolean(lifecycleRec?.autoRenew);
+      if (autoRenew !== serverAutoRenew) {
+        const updated = await handleToggleAutoRenew(autoRenew);
+        if (updated) {
+          setManageModalOpen(false);
+        }
+      } else {
+        setManageModalOpen(false);
+        toast({
+          title: "Preferences Saved",
+          description: "Your subscription preferences are up to date.",
+        });
+      }
     } finally {
       setSavingManage(false);
     }
@@ -1942,246 +1988,287 @@ export const UserSubscription = () => {
           {/* 3 ARCHITECTURAL PLAN CARDS */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
             {/* 1. FREE PLAN */}
-            <div
-              className={`premium-card card-glow-sky animate-enter stagger-1 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
-                currentPlanNormalized === "free"
-                  ? "border-sky-500/60 ring-2 ring-sky-500/20"
-                  : ""
-              }`}
-            >
-              <div className="space-y-5">
-                <div className="w-12 h-12 rounded-2xl bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center border border-slate-500/20 group-hover:scale-110 transition-transform">
-                  <Box className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-foreground">Free Plan</h3>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Perfect for testing the architectural core.
-                  </p>
-                </div>
-
-                <div className="flex items-baseline gap-1">
-                  <span className="text-3xl sm:text-4xl font-black text-foreground">$0</span>
-                  <span className="text-xs font-bold text-muted-foreground uppercase">
-                    {billingCycle === "lifetime" ? "FREE FOREVER" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
-                  </span>
-                </div>
-
-                {/* Features */}
-                <div className="space-y-3 pt-2 border-t border-border/60 text-xs">
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>100 items limit</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Basic POS</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Basic Reports</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Single user</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-6">
-                <Button
-                  disabled={currentPlanNormalized === "free"}
-                  onClick={() => openUpgradeModal("free")}
-                  variant={currentPlanNormalized === "free" ? "outline" : "default"}
-                  className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
+            {(() => {
+              const freeBadge = badgeOf("free", billingCycle) || "Forever Free";
+              return (
+                <div
+                  className={`premium-card card-glow-sky animate-enter stagger-1 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
                     currentPlanNormalized === "free"
-                      ? "border-border text-muted-foreground cursor-default"
-                      : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+                      ? "border-sky-500/60 ring-2 ring-sky-500/20"
+                      : ""
                   }`}
                 >
-                  {currentPlanNormalized === "free" ? "ACTIVE TIER" : "SWITCH TO FREE"}
-                </Button>
-              </div>
-            </div>
+                  <div className="space-y-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="w-12 h-12 rounded-2xl bg-slate-500/10 text-slate-600 dark:text-slate-300 flex items-center justify-center border border-slate-500/20 group-hover:scale-110 transition-transform">
+                        <Box className="w-6 h-6" />
+                      </div>
+                      <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                        {freeBadge}
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-foreground">Free Plan</h3>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Perfect for testing the architectural core.
+                      </p>
+                    </div>
+
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-3xl sm:text-4xl font-black text-foreground">$0</span>
+                      <span className="text-xs font-bold text-muted-foreground uppercase">
+                        {billingCycle === "lifetime" ? "FREE FOREVER" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
+                      </span>
+                    </div>
+
+                    {/* Features */}
+                    <div className="space-y-3 pt-2 border-t border-border/60 text-xs">
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>100 items limit</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Basic POS</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Basic Reports</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Single user</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-6 space-y-2.5">
+                    <div className="flex justify-center">
+                      <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+                        No Card Needed
+                      </span>
+                    </div>
+                    <Button
+                      disabled={currentPlanNormalized === "free"}
+                      onClick={() => openUpgradeModal("free")}
+                      variant={currentPlanNormalized === "free" ? "outline" : "default"}
+                      className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
+                        currentPlanNormalized === "free"
+                          ? "border-border text-muted-foreground cursor-default"
+                          : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0"
+                      }`}
+                    >
+                      {currentPlanNormalized === "free" ? "ACTIVE TIER" : "SWITCH TO FREE"}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 2. STANDARD PLAN */}
-            <div
-              className={`premium-card card-glow-indigo animate-enter stagger-2 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
-                effectiveTier === "standard"
-                  ? "border-sky-500/60 ring-2 ring-sky-500/20"
-                  : ""
-              }`}
-            >
-              <div className="space-y-5">
-                <div className="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center border border-sky-500/20 group-hover:scale-110 transition-transform">
-                  <Zap className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-foreground">Standard Plan</h3>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    The standard for growing retail businesses.
-                  </p>
-                </div>
-
-                <div className="flex items-baseline gap-1">
-                  <span className="text-3xl sm:text-4xl font-black text-foreground">
-                    {fx(billingCycle === "lifetime" ? priceOf("standard", "lifetime", 199.99) : billingCycle === "yearly" ? planPricing.standard.yearly : planPricing.standard.monthly)}
-                  </span>
-                  <span className="text-xs font-bold text-muted-foreground uppercase">
-                    {billingCycle === "lifetime" ? "ONE-TIME" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
-                  </span>
-                </div>
-
-                {/* Features */}
-                <div className="space-y-3 pt-2 border-t border-border/60 text-xs">
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>1,000 items limit</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Full POS &amp; Returns</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Multi-user support</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Supplier Portal</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-6">
-                <Button
-                  disabled={
-                    effectiveTier === "premium" ||
-                    (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ||
-                    (effectiveTier === "standard" && (billingCycle !== "lifetime" || activeCycleIsLifetime))
-                  }
-                  onClick={() => openUpgradeModal("standard")}
-                  className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
-                    effectiveTier === "premium" ||
-                    (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ||
-                    (effectiveTier === "standard" && (billingCycle !== "lifetime" || activeCycleIsLifetime))
-                      ? "border-border bg-muted/60 text-muted-foreground cursor-default"
-                      : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center justify-center gap-1.5"
+            {(() => {
+              const stdBadge = badgeOf("standard", billingCycle);
+              const stdPop = typeof isPopular === "function" ? isPopular("standard", billingCycle) : false;
+              return (
+                <div
+                  className={`premium-card card-glow-indigo animate-enter stagger-2 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
+                    effectiveTier === "standard" || stdPop
+                      ? "border-sky-500/60 ring-2 ring-sky-500/20"
+                      : ""
                   }`}
                 >
-                  {effectiveTier === "standard" && activeCycleIsLifetime ? (
-                    "ACTIVE TIER (LIFETIME)"
-                  ) : effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ? (
-                    "LIFETIME VIP ACTIVE"
-                  ) : effectiveTier === "standard" && billingCycle !== "lifetime" ? (
-                    "ACTIVE TIER"
-                  ) : (
-                    <>
-                      {billingCycle === "lifetime" ? ctaTextOf("standard", "UNLOCK LIFETIME", "lifetime") : "UPGRADE NOW"} <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
+                  <div className="space-y-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center border border-sky-500/20 group-hover:scale-110 transition-transform">
+                        <Zap className="w-6 h-6" />
+                      </div>
+                      {stdBadge && (
+                        <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sky-500 text-white shadow-xs">
+                          {stdBadge}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-foreground">Standard Plan</h3>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        The standard for growing retail businesses.
+                      </p>
+                    </div>
+
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-3xl sm:text-4xl font-black text-foreground">
+                        {fx(billingCycle === "lifetime" ? priceOf("standard", "lifetime", 299.99) : billingCycle === "yearly" ? planPricing.standard.yearly : planPricing.standard.monthly)}
+                      </span>
+                      <span className="text-xs font-bold text-muted-foreground uppercase">
+                        {billingCycle === "lifetime" ? "ONE-TIME" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
+                      </span>
+                    </div>
+
+                    {/* Features */}
+                    <div className="space-y-3 pt-2 border-t border-border/60 text-xs">
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>1,000 items limit</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Full POS &amp; Returns</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Multi-user support</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Supplier Portal</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-6">
+                    <Button
+                      disabled={
+                        effectiveTier === "premium" ||
+                        (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ||
+                        (effectiveTier === "standard" && (billingCycle !== "lifetime" || activeCycleIsLifetime))
+                      }
+                      onClick={() => openUpgradeModal("standard")}
+                      className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
+                        effectiveTier === "premium" ||
+                        (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ||
+                        (effectiveTier === "standard" && (billingCycle !== "lifetime" || activeCycleIsLifetime))
+                          ? "border-border bg-muted/60 text-muted-foreground cursor-default"
+                          : "cta-btn bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white border-0 flex items-center justify-center gap-1.5"
+                      }`}
+                    >
+                      {effectiveTier === "standard" && activeCycleIsLifetime ? (
+                        "ACTIVE TIER (LIFETIME)"
+                      ) : effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") ? (
+                        "LIFETIME VIP ACTIVE"
+                      ) : effectiveTier === "standard" && billingCycle !== "lifetime" ? (
+                        "ACTIVE TIER"
+                      ) : (
+                        <>
+                          {billingCycle === "lifetime" ? ctaTextOf("standard", "UNLOCK LIFETIME", "lifetime") : "UPGRADE NOW"} <ArrowRight className="w-4 h-4" />
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 3. PREMIUM PLAN */}
-            <div
-              className={`premium-card card-glow-violet animate-enter stagger-3 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
-                effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")
-                  ? "border-purple-500/60 ring-2 ring-purple-500/20"
-                  : ""
-              }`}
-            >
-              <div className="space-y-5">
-                <div className="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20 group-hover:scale-110 transition-transform">
-                  <Crown className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-foreground">Premium Plan</h3>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Total business intelligence &amp; AI automation.
-                  </p>
-                </div>
-
-                <div className="flex items-baseline gap-1">
-                  <span className="text-3xl sm:text-4xl font-black text-foreground">
-                    {fx(billingCycle === "lifetime" ? priceOf("premium", "lifetime", 349.99) : billingCycle === "yearly" ? planPricing.premium.yearly : planPricing.premium.monthly)}
-                  </span>
-                  <span className="text-xs font-bold text-muted-foreground uppercase">
-                    {billingCycle === "lifetime" ? "ONE-TIME" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
-                  </span>
-                </div>
-
-                {/* Features */}
-                <div className="space-y-3 pt-2 border-t border-border/60 text-xs">
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Unlimited items</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Multi-branch sync</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>AI Insights</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-muted-foreground">
-                    <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </div>
-                    <span>Expiry Tracking</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-6">
-                <Button
-                  disabled={
-                    (effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
-                    (billingCycle !== "lifetime" || activeCycleIsLifetime)
-                  }
-                  onClick={() => openUpgradeModal("premium")}
-                  className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
-                    (effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
-                    (billingCycle !== "lifetime" || activeCycleIsLifetime)
-                      ? "border-border bg-muted/60 text-muted-foreground cursor-default"
-                      : "cta-btn bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white border-0 flex items-center justify-center gap-1.5"
+            {(() => {
+              const premBadge = badgeOf("premium", billingCycle);
+              const premPop = typeof isPopular === "function" ? isPopular("premium", billingCycle) : false;
+              return (
+                <div
+                  className={`premium-card card-glow-violet animate-enter stagger-3 p-6 sm:p-7 rounded-3xl flex flex-col justify-between group ${
+                    effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard") || premPop || billingCycle === "yearly"
+                      ? "border-purple-500/60 ring-2 ring-purple-500/20"
+                      : ""
                   }`}
                 >
-                  {(effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
-                  (billingCycle !== "lifetime" || activeCycleIsLifetime) ? (
-                    activeCycleIsLifetime ? "ACTIVE TIER (LIFETIME)" : "ACTIVE TIER"
-                  ) : (
-                    <>
-                      {billingCycle === "lifetime" ? ctaTextOf("premium", "UNLOCK LIFETIME", "lifetime") : "UPGRADE NOW"} <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
+                  <div className="space-y-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="w-12 h-12 rounded-2xl bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20 group-hover:scale-110 transition-transform">
+                        <Crown className="w-6 h-6" />
+                      </div>
+                      {premBadge && (
+                        <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-violet-600 text-white shadow-xs">
+                          {premBadge}
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-foreground">Premium Plan</h3>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Total business intelligence &amp; AI automation.
+                      </p>
+                    </div>
+
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-3xl sm:text-4xl font-black text-foreground">
+                        {fx(billingCycle === "lifetime" ? priceOf("premium", "lifetime", 499.99) : billingCycle === "yearly" ? planPricing.premium.yearly : planPricing.premium.monthly)}
+                      </span>
+                      <span className="text-xs font-bold text-muted-foreground uppercase">
+                        {billingCycle === "lifetime" ? "ONE-TIME" : billingCycle === "yearly" ? "/ YR" : "/ MO"}
+                      </span>
+                    </div>
+
+                    {/* Features */}
+                    <div className="space-y-3 pt-2 border-t border-border/60 text-xs">
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Unlimited items</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Multi-branch sync</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>AI Insights</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 text-muted-foreground">
+                        <div className="w-4 h-4 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                        <span>Expiry Tracking</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-6">
+                    <Button
+                      disabled={
+                        (effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
+                        (billingCycle !== "lifetime" || activeCycleIsLifetime)
+                      }
+                      onClick={() => openUpgradeModal("premium")}
+                      className={`w-full h-11 rounded-2xl text-xs font-extrabold uppercase tracking-wider ${
+                        (effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
+                        (billingCycle !== "lifetime" || activeCycleIsLifetime)
+                          ? "border-border bg-muted/60 text-muted-foreground cursor-default"
+                          : "cta-btn bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white border-0 flex items-center justify-center gap-1.5"
+                      }`}
+                    >
+                      {(effectiveTier === "premium" || (currentPlanNormalized === "lifetime" && effectiveTier !== "standard")) &&
+                      (billingCycle !== "lifetime" || activeCycleIsLifetime) ? (
+                        activeCycleIsLifetime ? "ACTIVE TIER (LIFETIME)" : "ACTIVE TIER"
+                      ) : (
+                        <>
+                          {billingCycle === "lifetime" ? ctaTextOf("premium", "UNLOCK LIFETIME", "lifetime") : "UPGRADE NOW"} <ArrowRight className="w-4 h-4" />
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -2661,7 +2748,7 @@ export const UserSubscription = () => {
                       <span className="text-[9px] font-black text-amber-500">DEAL</span>
                     </p>
                     <p className="text-[10px] font-bold text-muted-foreground mt-0.5">
-                      {fx(priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 199.99 : 349.99))}
+                      {fx(priceOf(selectedPlanKey, "lifetime", selectedPlanKey === "standard" ? 299.99 : 499.99))}
                     </p>
                   </button>
                 </div>
@@ -2969,10 +3056,27 @@ export const UserSubscription = () => {
                 <p className="text-[11px] text-muted-foreground mt-0.5">
                   {activeCycleIsLifetime
                     ? "Your Lifetime tier never expires and requires no automatic renewal."
-                    : `Automatically audit and renew tier on ${nextAuditDate}.`}
+                    : lifecycleRec?.provider === "stripe" && lifecycleRec?.providerCustomerId && lifecycleRec?.providerPaymentMethodId
+                    ? `Automatically audit and renew tier on ${nextAuditDate}.`
+                    : "Requires a recurring Stripe card authorization. Toggle on to authorize via card checkout."}
                 </p>
               </div>
-              <Switch checked={autoRenew} onCheckedChange={setAutoRenew} disabled={activeCycleIsLifetime || currentPlanNormalized === "free"} />
+              <Switch
+                checked={autoRenew}
+                onCheckedChange={(checked) => {
+                  const hasStripe = Boolean(
+                    lifecycleRec?.provider === "stripe" &&
+                      lifecycleRec?.providerCustomerId &&
+                      lifecycleRec?.providerPaymentMethodId
+                  );
+                  if (checked && !hasStripe) {
+                    void handleToggleAutoRenew(true);
+                  } else {
+                    setAutoRenew(checked);
+                  }
+                }}
+                disabled={activeCycleIsLifetime || currentPlanNormalized === "free"}
+              />
             </div>
 
             {/* Cancel Future Renewal at Period End */}
