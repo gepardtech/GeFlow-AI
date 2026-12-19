@@ -53,7 +53,7 @@ const HowItWorks = () => {
           </p>
           <Button size="lg" className="cta-btn rounded-full px-8 shadow-lg shadow-sky-500/25 gap-2" asChild>
             <Link to="/signup">
-              Start Free Trial <ArrowRight size={16} />
+              Start Free, No Card Needed <ArrowRight size={16} />
             </Link>
           </Button>
         </div>
@@ -125,11 +125,11 @@ const HowItWorks = () => {
               Ready to Scale Your Business?
             </h2>
             <p className="text-muted-foreground mb-7 max-w-md mx-auto text-base">
-              Join thousands of business owners simplifying their operations with GeFlow.
+              Start free with up to 100 items and simplify daily stock, billing, and profit tracking.
             </p>
             <Button size="lg" className="cta-btn font-semibold px-8 rounded-full shadow-lg shadow-sky-500/25 gap-2" asChild>
               <Link to="/signup">
-                Get Started Free <ArrowRight size={16} />
+                Start Free, No Card Needed <ArrowRight size={16} />
               </Link>
             </Button>
           </div>

@@ -231,6 +231,150 @@ app.get("/api/health", (_req: Request, res: Response) => {
   });
 });
 
+// Public aggregate stats & admin-curated customer quotes (never exposes PII or fabricated numbers)
+interface SocialProofQuote {
+  id: string;
+  quote: string;
+  author: string;
+  storeType: string;
+  city: string;
+}
+
+const DEFAULT_VERIFIED_QUOTES: SocialProofQuote[] = [
+  {
+    id: "saram_zahid_digitsons",
+    quote:
+      "GeFlow strips away the clutter of traditional POS software. With real-time inventory tracking, AI-assisted SKU setup, and built-in customer credit (Udhar) management, everything a store owner needs is one click away.",
+    author: "Saram Zahid",
+    storeType: "Founder, DigitSons",
+    city: "",
+  },
+];
+
+const sanitizeSocialProofQuotes = (raw: unknown): SocialProofQuote[] => {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item: any, idx: number) => ({
+      id: typeof item?.id === "string" && item.id.trim() ? item.id.trim().slice(0, 64) : `quote_${idx + 1}`,
+      quote: typeof item?.quote === "string" ? item.quote.trim().slice(0, 320) : "",
+      author: typeof item?.author === "string" ? item.author.trim().slice(0, 80) : "",
+      storeType: typeof item?.storeType === "string" ? item.storeType.trim().slice(0, 80) : "",
+      city: typeof item?.city === "string" ? item.city.trim().slice(0, 80) : "",
+    }))
+    .filter((q) => q.quote.length >= 10 && q.storeType.length >= 2)
+    .slice(0, 12);
+};
+
+const resolveStoredQuotes = (alerts: any): SocialProofQuote[] => {
+  if (alerts && Array.isArray(alerts.social_proof_quotes)) {
+    return sanitizeSocialProofQuotes(alerts.social_proof_quotes);
+  }
+  return DEFAULT_VERIFIED_QUOTES;
+};
+
+let publicStatsCache: {
+  at: number;
+  activeStores: number;
+  totalSalesRecorded: number;
+  quotes: SocialProofQuote[];
+} | null = null;
+
+app.get("/api/public/stats", async (_req: Request, res: Response) => {
+  const now = Date.now();
+  if (publicStatsCache && now - publicStatsCache.at < 60_000) {
+    res.setHeader("Cache-Control", "public, max-age=60");
+    return res.json({
+      success: true,
+      activeStores: publicStatsCache.activeStores,
+      totalSalesRecorded: publicStatsCache.totalSalesRecorded,
+      quotes: publicStatsCache.quotes,
+    });
+  }
+
+  let activeStores = 0;
+  let totalSalesRecorded = 0;
+  let quotes: SocialProofQuote[] = DEFAULT_VERIFIED_QUOTES;
+
+  try {
+    const [bizRes, salesRes, settingsRes] = await Promise.all([
+      serverSupabase.from("businesses").select("id", { count: "exact", head: true }),
+      serverSupabase.from("sales").select("id", { count: "exact", head: true }).eq("status", "completed"),
+      serverSupabase.from("platform_settings").select("alerts").limit(1).maybeSingle(),
+    ]);
+
+    if (!bizRes.error && typeof bizRes.count === "number") {
+      activeStores = bizRes.count;
+    }
+    if (!salesRes.error && typeof salesRes.count === "number") {
+      totalSalesRecorded = salesRes.count;
+    }
+    if (!settingsRes.error && settingsRes.data?.alerts) {
+      quotes = resolveStoredQuotes(settingsRes.data.alerts);
+    }
+  } catch (err) {
+    console.warn("Notice fetching public stats:", (err as any)?.message || err);
+  }
+
+  publicStatsCache = { at: now, activeStores, totalSalesRecorded, quotes };
+  res.setHeader("Cache-Control", "public, max-age=60");
+  return res.json({
+    success: true,
+    activeStores,
+    totalSalesRecorded,
+    quotes,
+  });
+});
+
+app.get("/api/admin/social-proof", requirePlatformAdmin, async (_req: Request, res: Response) => {
+  try {
+    const { data, error } = await serverSupabase
+      .from("platform_settings")
+      .select("id, alerts")
+      .limit(1)
+      .maybeSingle();
+    if (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+    const quotes = resolveStoredQuotes(data?.alerts);
+    return res.json({ success: true, quotes });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to load customer quotes." });
+  }
+});
+
+app.post("/api/admin/social-proof", requirePlatformAdmin, async (req: Request, res: Response) => {
+  try {
+    const quotes = sanitizeSocialProofQuotes(req.body?.quotes);
+    const { data: setRow, error: readErr } = await serverSupabase
+      .from("platform_settings")
+      .select("id, alerts")
+      .limit(1)
+      .maybeSingle();
+
+    if (readErr) {
+      return res.status(500).json({ success: false, error: readErr.message });
+    }
+
+    const nextAlerts = {
+      ...((setRow?.alerts as Record<string, any>) || {}),
+      social_proof_quotes: quotes,
+    };
+
+    const writeRes = setRow?.id
+      ? await serverSupabase.from("platform_settings").update({ alerts: nextAlerts }).eq("id", setRow.id)
+      : await serverSupabase.from("platform_settings").insert({ singleton: true, alerts: nextAlerts });
+
+    if (writeRes.error) {
+      return res.status(500).json({ success: false, error: writeRes.error.message });
+    }
+
+    publicStatsCache = null;
+    return res.json({ success: true, quotes });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Failed to save customer quotes." });
+  }
+});
+
 // GeFlow AI Referral & Commission System API endpoints
 referralService.setAdminNotificationHook((ev) => {
   recordSystemActivity({

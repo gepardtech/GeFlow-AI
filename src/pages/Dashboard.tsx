@@ -18,6 +18,11 @@ import {
   saveOfflineWorkspaceSnapshot,
 } from "@/lib/offlineDataOverlay";
 import {
+  computeStockoutPredictions,
+  getUrgentStockoutPredictions,
+  type StockoutPrediction,
+} from "@/lib/stockPrediction";
+import {
   Package,
   ShoppingCart,
   BarChart3,
@@ -117,6 +122,7 @@ const Dashboard = () => {
   const [activeModalType, setActiveModalType] = useState<DashboardModalType>(null);
   const [lowStockItemsList, setLowStockItemsList] = useState<any[]>([]);
   const [outOfStockItemsList, setOutOfStockItemsList] = useState<any[]>([]);
+  const [stockoutForecasts, setStockoutForecasts] = useState<StockoutPrediction[]>([]);
   const [todaySalesCount, setTodaySalesCount] = useState<number>(0);
   const [monthSalesCount, setMonthSalesCount] = useState<number>(0);
 
@@ -170,7 +176,7 @@ const Dashboard = () => {
             .order("created_at", { ascending: false }),
           supabase
             .from("sale_items")
-            .select("product_name, quantity, unit_price, unit_cost, created_at")
+            .select("product_id, product_name, quantity, unit_price, unit_cost, created_at")
             .eq("owner_user_id", uid)
             .gte("created_at", since.toISOString()),
           supabase
@@ -357,21 +363,38 @@ const Dashboard = () => {
         .slice(0, 3)
     );
 
+    // Stockout forecast based on 30-day POS sales pace
+    const predictionMap = computeStockoutPredictions(prods, allSaleItems, {
+      lookbackDays: 30,
+      targetCoverDays: 14,
+    });
+    const urgentForecasts = getUrgentStockoutPredictions(predictionMap, 7);
+    setStockoutForecasts(urgentForecasts);
+
     // Critical alerts
     const al: { title: string; sub: string; tone: "amber" | "rose" }[] = [];
-    prods
-      .filter((p) => {
-        const threshold = Number(p.min_stock_alert) > 0 ? Number(p.min_stock_alert) : defaultStockThreshold;
-        return p.stock_units > 0 && p.stock_units <= threshold;
+    urgentForecasts.slice(0, 2).forEach((fp) =>
+      al.push({
+        title: `${fp.productName}: ${fp.label}`,
+        sub: `${fp.currentStock} left • ${fp.detail}`,
+        tone: fp.urgency === "critical" ? "rose" : "amber",
       })
-      .slice(0, 1)
-      .forEach((p) =>
-        al.push({
-          title: `Low Stock: ${p.name}`,
-          sub: `${p.stock_units} units remaining.`,
-          tone: "amber",
+    );
+    if (al.length === 0) {
+      prods
+        .filter((p) => {
+          const threshold = Number(p.min_stock_alert) > 0 ? Number(p.min_stock_alert) : defaultStockThreshold;
+          return p.stock_units > 0 && p.stock_units <= threshold;
         })
-      );
+        .slice(0, 1)
+        .forEach((p) =>
+          al.push({
+            title: `Low Stock: ${p.name}`,
+            sub: `${p.stock_units} units remaining.`,
+            tone: "amber",
+          })
+        );
+    }
     const soon = new Date();
     soon.setDate(soon.getDate() + 30);
     prods
@@ -744,7 +767,9 @@ const Dashboard = () => {
                   <Sparkles className="h-3 w-3 shrink-0" /> GEFLOW INTELLIGENCE
                 </div>
                 <h3 className="font-bold text-lg sm:text-xl mt-3 break-words">
-                  {kpis.lowStock > 0
+                  {stockoutForecasts.length > 0
+                    ? `${stockoutForecasts[0].productName} ${stockoutForecasts[0].label.toLowerCase()}`
+                    : kpis.lowStock > 0
                     ? `${kpis.lowStock} SKU${
                         kpis.lowStock > 1 ? "s" : ""
                       } need restocking`
@@ -753,11 +778,13 @@ const Dashboard = () => {
                     : "Inventory looks healthy"}
                 </h3>
                 <p className="text-xs text-white/90 mt-1.5 leading-relaxed break-words">
-                  {kpis.lowStock > 0
+                  {stockoutForecasts.length > 0
+                    ? `${stockoutForecasts.length} top seller${stockoutForecasts.length > 1 ? "s" : ""} projected to run out within 7 days at your current POS sales pace.`
+                    : kpis.lowStock > 0
                     ? "Some products are approaching their safety threshold. Review and restock to avoid stockouts."
                     : kpis.totalProducts === 0
                     ? "Start by registering products in the Inventory Hub to unlock live analytics."
-                    : "No low-stock alerts right now. Keep processing sales to grow your insights."}
+                    : "No low-stock alerts right now. Keep processing sales to unlock run-out predictions."}
                 </p>
               </div>
               <button

@@ -5,6 +5,8 @@ import Layout from "@/components/Layout";
 import CTASection from "@/components/CTASection";
 import { useMoney } from "@/lib/currency";
 import { usePricingPlans } from "@/hooks/usePricingPlans";
+import { usePublicStats } from "@/hooks/usePublicStats";
+import { CustomerReviewsSlider } from "@/components/CustomerReviewsSlider";
 import heroLaptop from "@/assets/hero-laptop.jpg";
 import aboutOffice from "@/assets/about-office.jpg";
 import { LazyImage } from "@/components/common/LazyImage";
@@ -23,6 +25,11 @@ import {
   Smartphone,
   Expand,
   Crown,
+  Sparkles,
+  Store,
+  ShieldCheck,
+  WifiOff,
+  Clock,
 } from "lucide-react";
 
 const workflowSteps = [
@@ -70,9 +77,14 @@ const features = [
     desc: "Lightning-quick checkout with barcode scanning, custom discounts, and thermal printing.",
   },
   {
+    icon: Sparkles,
+    title: "Smart Run-Out Predictions",
+    desc: "Never run out of your top sellers. See 'runs out in 3 days' warnings calculated from your real POS sales pace.",
+  },
+  {
     icon: TrendingUp,
-    title: "Store Credit & Udhar Ledger",
-    desc: "Track buyer credit balances, record partial payments, and manage trusted customers cleanly.",
+    title: "Store Credit & Buy-Now-Pay-Later Ledger",
+    desc: "Track customers who buy on credit and pay later, record partial payments, and manage trusted buyers (also known as udhar/tab).",
   },
   {
     icon: BarChart3,
@@ -112,6 +124,7 @@ const Index = () => {
   const [billingPeriod, setBillingPeriod] = useState<"monthly" | "yearly">("monthly");
   const { price } = useMoney({ scope: "platform" });
   const { priceOf, featuresOf, byKey, badgeOf, isPopular, badgePositionOf, nameOf, taglineOf, ctaTextOf } = usePricingPlans();
+  const { activeStores, totalSalesRecorded, quotes } = usePublicStats();
 
   return (
     <Layout>
@@ -120,21 +133,29 @@ const Index = () => {
         <div className="container mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center">
             <div className="min-w-0">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 px-3 py-1.5 rounded-full mb-4 max-w-full">
+                <Store className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {activeStores > 0
+                    ? `${activeStores.toLocaleString()} retail ${activeStores === 1 ? "store" : "stores"} running on GeFlow`
+                    : "Free forever up to 100 items • No card needed"}
+                </span>
+              </div>
               <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-display font-bold leading-tight mb-4 sm:mb-5 text-foreground">
                 Run your retail store smoothly with{" "}
                 <span className="text-gradient">smart stock &amp; billing</span>
               </h1>
               <p className="text-muted-foreground text-sm sm:text-base mb-2 leading-relaxed max-w-lg">
-                Say goodbye to missing stock and manual paper registers. Ring up sales in seconds, print thermal receipts, and see today&apos;s exact profit before you close shop.
+                Say goodbye to missing stock and manual paper registers. Ring up sales in seconds, print thermal receipts, get stockout predictions, and see today&apos;s exact profit before you close shop.
               </p>
               <div className="flex flex-col sm:flex-row flex-wrap gap-3 mt-6 sm:mt-7">
                 <Button
                   size="lg"
                   asChild
-                  className="gap-2 px-6 sm:px-7 w-full sm:w-auto cta-btn justify-center"
+                  className="gap-2 px-6 sm:px-7 w-full sm:w-auto cta-btn justify-center font-semibold"
                 >
                   <Link to="/signup">
-                    Get Started Free <ArrowRight size={16} />
+                    Start Free, No Card Needed <ArrowRight size={16} />
                   </Link>
                 </Button>
                 <Button
@@ -145,6 +166,17 @@ const Index = () => {
                 >
                   <Link to="/features">Explore Features</Link>
                 </Button>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" /> Set up in ~2 minutes
+                </span>
+                <Link
+                  to="/pharmacies"
+                  className="inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                >
+                  Running a pharmacy? See pharmacy edition <ArrowRight size={12} />
+                </Link>
               </div>
             </div>
             <div className="flex justify-center min-w-0">
@@ -204,6 +236,20 @@ const Index = () => {
                 </div>
                 );
               })}
+            </div>
+            <div className="mt-10 sm:mt-12 text-center">
+              <Button
+                size="lg"
+                asChild
+                className="gap-2 px-7 rounded-full cta-btn font-semibold shadow-md shadow-sky-500/20"
+              >
+                <Link to="/signup">
+                  Start Free, No Card Needed <ArrowRight size={16} />
+                </Link>
+              </Button>
+              <p className="text-xs text-muted-foreground mt-2.5">
+                Start with up to 100 items free forever. Upgrade only when your store grows.
+              </p>
             </div>
           </div>
         </section>
@@ -270,7 +316,7 @@ const Index = () => {
                 GeFlow was made for store owners who want quick sales without the headache of complicated enterprise systems.
               </p>
               <p className="text-sm sm:text-base text-muted-foreground leading-relaxed mb-5 sm:mb-6">
-                Whether you run a pharmacy, grocery, boutique, or corner store, you get barcode scanning, thermal printing, customer credit logs (udhar), and instant profit calculations in one simple place.
+                Whether you run a pharmacy, grocery, boutique, or corner store, you get barcode scanning, thermal printing, customer credit &amp; pay-later ledgers (udhar), and instant profit calculations in one simple place.
               </p>
               <ul className="space-y-2.5 sm:space-y-3">
                 {[
@@ -288,10 +334,82 @@ const Index = () => {
                   </li>
                 ))}
               </ul>
+              <div className="mt-6">
+                <Link
+                  to="/pharmacies"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                >
+                  Built for independent pharmacies too — explore pharmacy tools <ArrowRight size={14} />
+                </Link>
+              </div>
             </div>
           </div>
         </div>
       </section>
+      </LazyHydrate>
+
+      {/* Real Proof & Verified Store Feedback */}
+      <LazyHydrate whenVisible>
+        <section className="py-12 sm:py-16 border-y border-border/60 bg-card/40">
+          <div className="container mx-auto px-4 sm:px-6 max-w-5xl space-y-8 sm:space-y-10">
+            {quotes.length > 0 && (
+              <CustomerReviewsSlider
+                quotes={quotes}
+                activeStores={activeStores}
+                totalSalesRecorded={totalSalesRecorded}
+              />
+            )}
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              <div className="flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl border border-border/70 bg-background">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <Store className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm sm:text-base text-foreground truncate">
+                    {activeStores > 0 ? activeStores.toLocaleString() : "100 items"}
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-muted-foreground leading-snug">
+                    {activeStores > 0 ? "Retail stores on GeFlow" : "Included on Free plan"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl border border-border/70 bg-background">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm sm:text-base text-foreground truncate">No Card</p>
+                  <p className="text-[11px] sm:text-xs text-muted-foreground leading-snug">
+                    Required to start free
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl border border-border/70 bg-background">
+                <div className="w-9 h-9 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                  <Clock className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm sm:text-base text-foreground truncate">~2 Min</p>
+                  <p className="text-[11px] sm:text-xs text-muted-foreground leading-snug">
+                    Quick store setup flow
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl border border-border/70 bg-background">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <WifiOff className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm sm:text-base text-foreground truncate">Offline POS</p>
+                  <p className="text-[11px] sm:text-xs text-muted-foreground leading-snug">
+                    Keep billing if internet drops
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </LazyHydrate>
 
       {/* Pricing Section */}

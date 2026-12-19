@@ -10,7 +10,7 @@ const CTASection = () => (
           Start managing your business smarter today
         </h2>
         <p className="text-muted-foreground max-w-xl mx-auto mb-6 sm:mb-8 text-xs sm:text-sm md:text-base leading-relaxed">
-          Join modern businesses streamlining their operations, inventory, and point-of-sale.
+          Free forever up to 100 items. Ring up sales, track stockout alerts, and see real-time profit in minutes.
         </p>
         <Button
           size="lg"
@@ -18,7 +18,7 @@ const CTASection = () => (
           asChild
         >
           <Link to="/signup">
-            Create Free Account <ArrowRight size={16} />
+            Start Free, No Card Needed <ArrowRight size={16} />
           </Link>
         </Button>
       </div>

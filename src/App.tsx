@@ -73,6 +73,7 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 
 // Lazy-loaded pages for optimized FCP/LCP and 90%+ performance score
 const Features = lazyWithRetry(() => import("./pages/Features"));
+const Pharmacies = lazyWithRetry(() => import("./pages/Pharmacies"));
 const Pricing = lazyWithRetry(() => import("./pages/Pricing"));
 const HowItWorks = lazyWithRetry(() => import("./pages/HowItWorks"));
 const Contact = lazyWithRetry(() => import("./pages/Contact"));
@@ -288,6 +289,8 @@ const App = () => (
                     <Routes>
                       <Route path="/" element={<Index />} />
                       <Route path="/features" element={<Features />} />
+                      <Route path="/pharmacies" element={<Pharmacies />} />
+                      <Route path="/pharmacy" element={<Navigate to="/pharmacies" replace />} />
                       <Route path="/pricing" element={<Pricing />} />
                       <Route path="/how-it-works" element={<HowItWorks />} />
                       <Route path="/contact" element={<Contact />} />

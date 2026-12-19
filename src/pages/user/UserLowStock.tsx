@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import {
-  TriangleAlert, RefreshCw, Search, Filter, Package, MoreVertical, Boxes, Layers, PackagePlus,
+  TriangleAlert, RefreshCw, Search, Filter, Package, MoreVertical, Boxes, Layers, PackagePlus, Sparkles,
 } from "lucide-react";
 import UserPanelGate from "@/components/UserPanelGate";
 import { useActiveBusiness } from "@/hooks/useActiveBusiness";
@@ -16,8 +16,13 @@ import {
 import BulkReplenishmentDialog, { DeficitProduct } from "@/components/inventory/BulkReplenishmentDialog";
 import StockUpdateDialog from "@/components/inventory/StockUpdateDialog";
 import type { ProductRecord } from "@/components/inventory/ProductDialog";
-import { fetchSyncedProducts, isDemoProduct } from "@/lib/businessSync";
+import { fetchSyncedProducts, fetchSyncedReportsData, isDemoProduct } from "@/lib/businessSync";
 import { computeProductStock, isProductLowStock, formatUomPlural } from "@/lib/uomRegistry";
+import {
+  computeStockoutPredictions,
+  getUrgentStockoutPredictions,
+  type StockoutPrediction,
+} from "@/lib/stockPrediction";
 
 interface LowProduct extends DeficitProduct {
   purchase_cost: number;
@@ -37,6 +42,7 @@ const UserLowStock = () => {
   const { format: fmt } = useMoney();
 
   const [rows, setRows] = useState<LowProduct[]>([]);
+  const [predictions, setPredictions] = useState<Record<string, StockoutPrediction>>({});
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState("");
   const [search, setSearch] = useState("");
@@ -79,16 +85,38 @@ const UserLowStock = () => {
       }
       
       const defaultThreshold = stockAlertLimit;
-      const low = (data ?? [])
-        .filter((p: any) => !isDemoProduct(p))
-        .filter((p: any) => isProductLowStock(p, defaultThreshold));
+      const cleanProds = (data ?? []).filter((p: any) => !isDemoProduct(p));
+      const low = cleanProds.filter((p: any) => isProductLowStock(p, defaultThreshold));
       setRows(low as LowProduct[]);
+
+      // Compute rule-based stockout forecast from last 30 days of POS sales
+      const since = new Date();
+      since.setDate(since.getDate() - 30);
+      let saleItems: any[] = [];
+      try {
+        const effectiveUid = ownerUserId || userId;
+        if (effectiveUid) {
+          const siRes = await supabase
+            .from("sale_items")
+            .select("product_id, product_name, quantity, created_at")
+            .eq("owner_user_id", effectiveUid)
+            .gte("created_at", since.toISOString());
+          if (Array.isArray(siRes.data)) saleItems = siRes.data;
+        }
+        if (saleItems.length === 0) {
+          const syncedRep = await fetchSyncedReportsData(activeId, staffRole || "manager", isStaff);
+          if (Array.isArray(syncedRep?.sale_items)) saleItems = syncedRep.sale_items;
+        }
+      } catch {
+        /* non-blocking forecast */
+      }
+      setPredictions(computeStockoutPredictions(low, saleItems, { lookbackDays: 30, targetCoverDays: 14 }));
     } catch (err) {
       console.warn("Failed to load low stock:", err);
     } finally {
       setLoading(false);
     }
-  }, [activeId, isStaff, staffRole, ownerUserId, stockAlertLimit]);
+  }, [activeId, isStaff, staffRole, ownerUserId, stockAlertLimit, userId]);
 
   useEffect(() => {
     (async () => {
@@ -142,13 +170,43 @@ const UserLowStock = () => {
       </div>
 
       {/* Search + filter */}
-      <div className="flex items-center gap-2 sm:gap-3 mb-6 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 mb-4 min-w-0">
         <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter low stock by name, barcode or SKU..." className="w-full h-10 sm:h-12 pl-9 sm:pl-11 pr-3 sm:pr-4 bg-card border border-border/80 rounded-2xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
         </div>
         <button className="cta-btn-outline h-10 sm:h-12 px-3 sm:px-5 rounded-2xl bg-card border border-border/80 text-[11px] sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 sm:gap-2 hover:bg-muted whitespace-nowrap shrink-0"><Filter className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> <span className="hidden xs:inline sm:inline">Refine Registry</span><span className="xs:hidden sm:hidden">Filter</span></button>
       </div>
+
+      {/* POS Sales-Velocity Run-Out Forecast Banner */}
+      {(() => {
+        const urgent = getUrgentStockoutPredictions(predictions, 7);
+        if (urgent.length === 0) return null;
+        return (
+          <div className="mb-5 rounded-2xl border border-sky-500/25 bg-sky-500/10 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <div className="h-8 w-8 rounded-xl bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-foreground">
+                  {urgent.length} top {urgent.length === 1 ? "seller is" : "sellers are"} predicted to run out within 7 days
+                </p>
+                <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
+                  Fastest mover: <span className="font-semibold text-foreground">{urgent[0].productName}</span> ({urgent[0].label} • {urgent[0].detail})
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => setBulkOpen(true)}
+              className="cta-btn h-8 px-3 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0"
+            >
+              Reorder Soon
+            </Button>
+          </div>
+        );
+      })()}
 
       {/* Table / Non-Scrollable Responsive Ledger */}
       <div className="premium-card card-glow-amber animate-enter rounded-2xl overflow-hidden">
@@ -230,6 +288,15 @@ const UserLowStock = () => {
                         </span>
                       </div>
                     </div>
+                    {predictions[p.id] && predictions[p.id].daysUntilStockout !== null && (
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/40 text-[10px]">
+                        <span className={`inline-flex items-center gap-1 font-bold ${predictions[p.id].urgency === "critical" ? "text-rose-500" : predictions[p.id].urgency === "warning" ? "text-amber-600 dark:text-amber-400" : "text-sky-600 dark:text-sky-400"}`}>
+                          <Sparkles className="h-3 w-3 shrink-0" />
+                          {predictions[p.id].label}
+                        </span>
+                        <span className="text-muted-foreground truncate">{predictions[p.id].detail}</span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -240,12 +307,13 @@ const UserLowStock = () => {
               <table className="w-full table-fixed">
                 <thead>
                   <tr className="text-[10px] font-bold tracking-widest text-muted-foreground border-b border-border">
-                    <th className="text-left px-4 xl:px-6 py-4 w-[28%]">PRODUCT / SKU</th>
-                    <th className="text-left px-4 xl:px-6 py-4 w-[14%]">CATEGORY</th>
-                    <th className="text-center px-4 xl:px-6 py-4 w-[16%]">ON HAND</th>
-                    <th className="text-center px-4 xl:px-6 py-4 w-[18%]">SAFETY THRESHOLD</th>
-                    <th className="text-center px-4 xl:px-6 py-4 w-[14%]">THREAT LEVEL</th>
-                    <th className="text-right px-4 xl:px-6 py-4 w-[10%]">ACTIONS</th>
+                    <th className="text-left px-4 xl:px-6 py-4 w-[26%]">PRODUCT / SKU</th>
+                    <th className="text-left px-3 xl:px-4 py-4 w-[12%]">CATEGORY</th>
+                    <th className="text-center px-3 xl:px-4 py-4 w-[13%]">ON HAND</th>
+                    <th className="text-center px-3 xl:px-4 py-4 w-[14%]">THRESHOLD</th>
+                    <th className="text-center px-3 xl:px-4 py-4 w-[16%]">RUN-OUT FORECAST</th>
+                    <th className="text-center px-3 xl:px-4 py-4 w-[11%]">THREAT</th>
+                    <th className="text-right px-4 xl:px-6 py-4 w-[8%]">ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -265,8 +333,8 @@ const UserLowStock = () => {
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 xl:px-6 py-4 min-w-0"><span className="inline-block max-w-full truncate text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-md bg-muted text-muted-foreground uppercase">{catName(p.category_id)}</span></td>
-                        <td className="px-4 xl:px-6 py-4 text-center">
+                        <td className="px-3 xl:px-4 py-4 min-w-0"><span className="inline-block max-w-full truncate text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-md bg-muted text-muted-foreground uppercase">{catName(p.category_id)}</span></td>
+                        <td className="px-3 xl:px-4 py-4 text-center">
                           <span className={`text-sm font-bold block ${critical ? "text-rose-500" : "text-amber-500"}`}>
                             {stock.displayText}
                           </span>
@@ -276,7 +344,7 @@ const UserLowStock = () => {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 xl:px-6 py-4 text-center">
+                        <td className="px-3 xl:px-4 py-4 text-center">
                           <span className="font-bold text-sm block">
                             {rawThresh} {formatUomPlural(stock.uomLabel, rawThresh)}
                           </span>
@@ -286,7 +354,32 @@ const UserLowStock = () => {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 xl:px-6 py-4 text-center">
+                        <td className="px-3 xl:px-4 py-4 text-center min-w-0">
+                          {predictions[p.id] && predictions[p.id].daysUntilStockout !== null ? (
+                            <div className="min-w-0">
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
+                                  predictions[p.id].urgency === "critical"
+                                    ? "bg-rose-500/15 text-rose-500"
+                                    : predictions[p.id].urgency === "warning"
+                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                    : "bg-sky-500/15 text-sky-600 dark:text-sky-400"
+                                }`}
+                              >
+                                <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                                {predictions[p.id].label}
+                              </span>
+                              <p className="text-[10px] text-muted-foreground mt-0.5 truncate" title={predictions[p.id].detail}>
+                                {predictions[p.id].recommendedReorderQty > 0
+                                  ? `Reorder ~${predictions[p.id].recommendedReorderQty}`
+                                  : `~${predictions[p.id].dailyVelocity}/day`}
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground">No recent sales</span>
+                          )}
+                        </td>
+                        <td className="px-3 xl:px-4 py-4 text-center">
                           <span className={`text-[10px] font-bold tracking-wider px-2.5 py-1 rounded-full whitespace-nowrap ${critical ? "bg-rose-500/15 text-rose-500" : "bg-amber-500/15 text-amber-500"}`}>{critical ? "CRITICAL" : "LOW STOCK"}</span>
                         </td>
                         <td className="px-4 xl:px-6 py-4 text-right">

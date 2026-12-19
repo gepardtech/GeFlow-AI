@@ -14,10 +14,11 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  Settings, Palette, CreditCard, Shield, Bell, Loader2, Save, Upload, ImageIcon, Globe, Trash2, Mail, Smartphone,
+  Settings, Palette, CreditCard, Shield, Bell, Loader2, Save, Upload, ImageIcon, Globe, Trash2, Mail, Smartphone, MessageSquareQuote,
 } from "lucide-react";
 import { EmailTemplatesManager } from "@/components/admin/EmailTemplatesManager";
 import { AdminSocialAndFooterSettings } from "@/components/admin/AdminSocialAndFooterSettings";
+import { AdminSocialProofManager } from "@/components/admin/AdminSocialProofManager";
 
 type SettingsRow = Record<string, any>;
 
@@ -296,6 +297,7 @@ const AdminSettings = () => {
           <TabsTrigger value="billing" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><CreditCard className="h-4 w-4 shrink-0" /> <span className="truncate">Billing</span></TabsTrigger>
           <TabsTrigger value="security" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Shield className="h-4 w-4 shrink-0" /> <span className="truncate">Security</span></TabsTrigger>
           <TabsTrigger value="alerts" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Bell className="h-4 w-4 shrink-0" /> <span className="truncate">Alerts</span></TabsTrigger>
+          <TabsTrigger value="social-proof" className="rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><MessageSquareQuote className="h-4 w-4 shrink-0" /> <span className="truncate">Customer Quotes</span></TabsTrigger>
           <TabsTrigger value="emails" className="col-span-2 sm:col-span-1 rounded-lg gap-1.5 sm:gap-2 font-bold text-xs sm:text-sm justify-start sm:justify-center truncate"><Mail className="h-4 w-4 shrink-0" /> <span className="truncate">Email Templates</span></TabsTrigger>
         </TabsList>
 
@@ -496,21 +498,32 @@ const AdminSettings = () => {
         <TabsContent value="alerts" className="mt-6">
           <Card title="Notification Alerts" desc="Choose how the team is notified for each event.">
             <div className="space-y-3">
-              {Object.entries(form.alerts ?? {}).map(([group, channels]: any) => (
-                <div key={group} className="border border-border rounded-xl p-4">
-                  <p className="font-bold capitalize mb-3">{group.replace(/_/g, " ")}</p>
-                  <div className="flex flex-wrap gap-5">
-                    {Object.entries(channels).map(([ch, val]: any) => (
-                      <label key={ch} className="flex items-center gap-2 text-sm">
-                        <Switch checked={!!val} onCheckedChange={(v) => setAlert(group, ch, v)} />
-                        <span className="capitalize text-muted-foreground">{ch}</span>
-                      </label>
-                    ))}
+              {Object.entries(form.alerts ?? {})
+                .filter(([, channels]: any) => {
+                  if (!channels || typeof channels !== "object" || Array.isArray(channels)) return false;
+                  const entries = Object.values(channels);
+                  return entries.length > 0 && entries.every((v) => typeof v === "boolean");
+                })
+                .map(([group, channels]: any) => (
+                  <div key={group} className="border border-border rounded-xl p-4">
+                    <p className="font-bold capitalize mb-3">{group.replace(/_/g, " ")}</p>
+                    <div className="flex flex-wrap gap-5">
+                      {Object.entries(channels).map(([ch, val]: any) => (
+                        <label key={ch} className="flex items-center gap-2 text-sm">
+                          <Switch checked={!!val} onCheckedChange={(v) => setAlert(group, ch, v)} />
+                          <span className="capitalize text-muted-foreground">{ch}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
             </div>
           </Card>
+        </TabsContent>
+
+        {/* CUSTOMER QUOTES */}
+        <TabsContent value="social-proof" className="mt-6">
+          <AdminSocialProofManager />
         </TabsContent>
 
         {/* EMAIL TEMPLATES */}

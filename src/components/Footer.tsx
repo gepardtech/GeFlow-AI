@@ -350,6 +350,7 @@ const Footer = () => {
               <Link to="/" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">Home</Link>
               <Link to="/how-it-works" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">How It Works</Link>
               <Link to="/features" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">Features</Link>
+              <Link to="/pharmacies" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">For Pharmacies</Link>
               <Link to="/pricing" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">Pricing</Link>
               <Link to="/contact" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">Contact</Link>
             </div>

@@ -61,8 +61,8 @@ const groups: Group[] = [
         plans: ["Standard", "Premium"],
       },
       {
-        title: "Store Credit & Udhar Book",
-        desc: "Track loyal regular customer credit balances, add credit notes, and record partial repayments.",
+        title: "Store Credit & Buy-Now-Pay-Later Ledger",
+        desc: "Track customers who buy on credit and pay later, add credit notes, and record partial repayments (also known as udhar/tab).",
         icon: Users,
         plans: ["Standard", "Premium"],
       },
@@ -78,10 +78,10 @@ const groups: Group[] = [
         plans: ["Free", "Standard", "Premium"],
       },
       {
-        title: "Low Stock Alert Ringtones",
-        desc: "Choose from 18 audible alert chimes to warn your staff before bestsellers sell out.",
-        icon: AlertTriangle,
-        plans: ["Free", "Standard", "Premium"],
+        title: "Smart Run-Out Predictions & Alerts",
+        desc: "See estimated days until stockout from your real POS sales pace plus 18 audible chimes before top sellers sell out.",
+        icon: Sparkles,
+        plans: ["Standard", "Premium"],
       },
       {
         title: "Batch & Expiry Dates",
@@ -220,17 +220,27 @@ const Features = () => (
             Ready to Take Control of Your Store?
           </h2>
           <p className="text-muted-foreground max-w-xl mx-auto mb-8 text-base">
-            Start with our Free tier today or choose an affordable plan with thermal printing, udhar ledgers, and staff cashier roles.
+            Start with our Free tier today — no card required — or choose an affordable plan with thermal printing, customer credit ledgers, and staff cashier roles.
           </p>
-          <Button
-            size="lg"
-            className="cta-btn font-semibold px-8 rounded-full shadow-lg shadow-sky-500/25 gap-2"
-            asChild
-          >
-            <Link to="/pricing">
-              View Pricing Plans <ArrowRight size={16} />
-            </Link>
-          </Button>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Button
+              size="lg"
+              className="cta-btn font-semibold px-8 rounded-full shadow-lg shadow-sky-500/25 gap-2"
+              asChild
+            >
+              <Link to="/signup">
+                Start Free, No Card Needed <ArrowRight size={16} />
+              </Link>
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="cta-btn-outline font-semibold px-7 rounded-full"
+              asChild
+            >
+              <Link to="/pricing">View Pricing Plans</Link>
+            </Button>
+          </div>
         </div>
       </div>
     </section>
