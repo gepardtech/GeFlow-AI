@@ -1,62 +1,80 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://geflow.ai/</loc>
+    <loc>https://geflowai.com/</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/features</loc>
+    <loc>https://geflowai.com/features</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/pricing</loc>
+    <loc>https://geflowai.com/pharmacies</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/how-it-works</loc>
+    <loc>https://geflowai.com/pricing</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://geflowai.com/how-it-works</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/contact</loc>
+    <loc>https://geflowai.com/about</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/about</loc>
+    <loc>https://geflowai.com/contact</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/login</loc>
+    <loc>https://geflowai.com/signup</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://geflowai.com/login</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/signup</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://geflow.ai/privacy</loc>
+    <loc>https://geflowai.com/privacy</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/terms</loc>
+    <loc>https://geflowai.com/terms</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/refund</loc>
+    <loc>https://geflowai.com/refund</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
-    <loc>https://geflow.ai/disclaimer</loc>
+    <loc>https://geflowai.com/disclaimer</loc>
+    <lastmod>2026-12-19</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.4</priority>
   </url>

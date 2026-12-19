@@ -37,16 +37,40 @@ const applyFavicon = (url: string | null) => {
   document.head.appendChild(link);
 };
 
+const PUBLIC_SEO_PATHS = new Set([
+  "/",
+  "/features",
+  "/pharmacies",
+  "/pricing",
+  "/how-it-works",
+  "/about",
+  "/contact",
+  "/login",
+  "/signup",
+  "/privacy",
+  "/terms",
+  "/refund",
+  "/disclaimer",
+]);
+
+const isWorkspacePath = () => {
+  if (typeof window === "undefined") return false;
+  const p = window.location.pathname || "/";
+  return p.startsWith("/dashboard") || p.startsWith("/admin") || p.startsWith("/setup") || p.startsWith("/checkout");
+};
+
 /** Apply branding + language side-effects to the document. */
 export const applyPlatformSettings = (s: PlatformSettings | null) => {
   if (!s) return;
   const appName = (s.app_name || "GeFlow").trim();
   const tagline = (s.tagline || "").trim();
-  document.title = tagline ? `${appName} — ${tagline}` : appName;
-
-  const descMeta = document.querySelector("meta[name='description']");
-  if (descMeta && tagline) {
-    descMeta.setAttribute("content", `${appName} — ${tagline}`);
+  const curPath = typeof window !== "undefined" ? window.location.pathname : "/";
+  if (!PUBLIC_SEO_PATHS.has(curPath)) {
+    document.title = tagline ? `${appName} — ${tagline}` : appName;
+    const descMeta = document.querySelector("meta[name='description']");
+    if (descMeta && tagline) {
+      descMeta.setAttribute("content", `${appName} — ${tagline}`);
+    }
   }
 
   applyFavicon(s.favicon_url ?? null);
@@ -104,10 +128,15 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
 
     const load = async () => {
       try {
+        const inWorkspace = isWorkspacePath();
         const bust = Date.now();
         const [admRes, platRes, pubRes, genRes] = await Promise.allSettled([
-          fetch(`/api/admin/settings?_t=${bust}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null),
-          supabase.from("platform_settings").select("*").limit(1).maybeSingle().catch(() => null),
+          inWorkspace
+            ? fetch(`/api/admin/settings?_t=${bust}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null)
+            : Promise.resolve(null),
+          inWorkspace
+            ? supabase.from("platform_settings").select("*").limit(1).maybeSingle().catch(() => null)
+            : Promise.resolve(null),
           supabase.from("public_settings").select("*").limit(1).maybeSingle().catch(() => null),
           fetch(`/api/settings/general?_t=${bust}`, { cache: "no-store" }).then((r) => r.json()).catch(() => null),
         ]);
@@ -177,7 +206,15 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
       }
     };
 
-    load();
+    const inWorkspace = isWorkspacePath();
+    let initialTimer: number | undefined;
+    if (inWorkspace || !getCachedSettings()) {
+      load();
+    } else if ("requestIdleCallback" in window) {
+      (window as any).requestIdleCallback(() => { if (active) load(); }, { timeout: 3000 });
+    } else {
+      initialTimer = window.setTimeout(() => { if (active) load(); }, 1500);
+    }
 
     const onSettingsUpdated = (e: any) => {
       if (e.detail && typeof e.detail === "object") {
@@ -231,34 +268,45 @@ export const PlatformSettingsProvider = ({ children }: { children: ReactNode }) 
         load();
       }
     };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisibility);
+    if (inWorkspace) {
+      window.addEventListener("focus", onFocus);
+      document.addEventListener("visibilitychange", onVisibility);
+    }
 
-    const pollTimer = window.setInterval(() => {
-      if (typeof document === "undefined" || document.visibilityState === "visible") {
-        load();
-      }
-    }, 15000);
+    const pollTimer = inWorkspace
+      ? window.setInterval(() => {
+          if (typeof document === "undefined" || document.visibilityState === "visible") {
+            load();
+          }
+        }, 15000)
+      : undefined;
 
-    const ch1 = supabase
-      .channel(`platform_settings_global_${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "platform_settings" }, () => load())
-      .subscribe();
+    const ch1 = inWorkspace
+      ? supabase
+          .channel(`platform_settings_global_${Math.random().toString(36).slice(2)}`)
+          .on("postgres_changes", { event: "*", schema: "public", table: "platform_settings" }, () => load())
+          .subscribe()
+      : null;
 
-    const ch2 = supabase
-      .channel(`public_settings_global_${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "public_settings" }, () => load())
-      .subscribe();
+    const ch2 = inWorkspace
+      ? supabase
+          .channel(`public_settings_global_${Math.random().toString(36).slice(2)}`)
+          .on("postgres_changes", { event: "*", schema: "public", table: "public_settings" }, () => load())
+          .subscribe()
+      : null;
 
     return () => {
       active = false;
-      window.clearInterval(pollTimer);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisibility);
+      if (initialTimer) window.clearTimeout(initialTimer);
+      if (pollTimer) window.clearInterval(pollTimer);
+      if (inWorkspace) {
+        window.removeEventListener("focus", onFocus);
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
       window.removeEventListener("geflow:settings-updated", onSettingsUpdated);
       window.removeEventListener("storage", onStorage);
-      supabase.removeChannel(ch1);
-      supabase.removeChannel(ch2);
+      if (ch1) supabase.removeChannel(ch1);
+      if (ch2) supabase.removeChannel(ch2);
     };
   }, []);
 

@@ -114,13 +114,15 @@ const Footer = () => {
       setCopyright(settings.footer_copyright);
     }
 
-    // Refresh from API / Supabase
-    fetchGeneralSettings().then((fresh) => {
-      if (fresh) {
-        if (Array.isArray(fresh.social_links)) setSocialLinks(fresh.social_links.filter((l) => l.enabled));
-        if (fresh.footer_copyright && fresh.footer_copyright.text) setCopyright(fresh.footer_copyright);
-      }
-    });
+    // Refresh from API only when no cached general settings are present yet
+    if (!cached?.social_links && !cached?.footer_copyright) {
+      fetchGeneralSettings().then((fresh) => {
+        if (fresh) {
+          if (Array.isArray(fresh.social_links)) setSocialLinks(fresh.social_links.filter((l) => l.enabled));
+          if (fresh.footer_copyright && fresh.footer_copyright.text) setCopyright(fresh.footer_copyright);
+        }
+      });
+    }
 
     // Event listener for live updates
     const handleUpdate = (e: any) => {
@@ -147,35 +149,40 @@ const Footer = () => {
     window.addEventListener("geflow:general-settings-updated", handleUpdate);
     window.addEventListener("storage", handleStorage);
 
-    // Supabase Realtime channel for cross-tab / cross-device live footer sync
-    const channel = supabase
-      .channel(`footer_settings_sync_${Math.random().toString(36).slice(2)}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "platform_settings" },
-        (payload: any) => {
-          const alerts = payload?.new?.alerts || {};
-          const gen = alerts.general_settings;
-          const copy = gen?.footer_copyright || alerts.footer_copyright;
-          const soc = gen?.social_links || alerts.social_links;
-          if (copy) setCopyright(copy);
-          if (Array.isArray(soc)) setSocialLinks(soc.filter((l: any) => l.enabled));
+    const isWorkspace =
+      typeof window !== "undefined" &&
+      (window.location.pathname.startsWith("/dashboard") || window.location.pathname.startsWith("/admin"));
 
-          fetchGeneralSettings().then((fresh) => {
-            if (fresh) {
-              if (Array.isArray(fresh.social_links)) setSocialLinks(fresh.social_links.filter((l) => l.enabled));
-              if (fresh.footer_copyright && fresh.footer_copyright.text) setCopyright(fresh.footer_copyright);
+    const channel = isWorkspace
+      ? supabase
+          .channel(`footer_settings_sync_${Math.random().toString(36).slice(2)}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "platform_settings" },
+            (payload: any) => {
+              const alerts = payload?.new?.alerts || {};
+              const gen = alerts.general_settings;
+              const copy = gen?.footer_copyright || alerts.footer_copyright;
+              const soc = gen?.social_links || alerts.social_links;
+              if (copy) setCopyright(copy);
+              if (Array.isArray(soc)) setSocialLinks(soc.filter((l: any) => l.enabled));
+
+              fetchGeneralSettings().then((fresh) => {
+                if (fresh) {
+                  if (Array.isArray(fresh.social_links)) setSocialLinks(fresh.social_links.filter((l) => l.enabled));
+                  if (fresh.footer_copyright && fresh.footer_copyright.text) setCopyright(fresh.footer_copyright);
+                }
+              });
             }
-          });
-        }
-      )
-      .subscribe();
+          )
+          .subscribe()
+      : null;
 
     return () => {
       window.removeEventListener("geflow:settings-updated", handleUpdate);
       window.removeEventListener("geflow:general-settings-updated", handleUpdate);
       window.removeEventListener("storage", handleStorage);
-      supabase.removeChannel(channel);
+      if (channel) supabase.removeChannel(channel);
     };
   }, []);
 
@@ -304,7 +311,10 @@ const Footer = () => {
               <img
                 src={settings?.logo_url || "/logo.png"}
                 alt={settings?.app_name ?? "GeFlow"}
-                className="h-8 max-w-[150px] object-contain"
+                width={150}
+                height={31}
+                loading="lazy"
+                className="h-8 w-auto max-w-[150px] object-contain"
                 onError={(e) => {
                   const target = e.currentTarget as HTMLElement;
                   target.style.display = "none";
@@ -313,7 +323,7 @@ const Footer = () => {
                 }}
               />
               <div className="hidden items-center gap-2">
-                <img src={settings?.favicon_url || "/favicon.png"} alt="GeFlow Icon" className="w-6 h-6 object-contain" />
+                <img src={settings?.favicon_url || "/favicon.png"} alt="GeFlow Icon" width={24} height={24} loading="lazy" className="w-6 h-6 object-contain" />
                 <span className="font-bold text-lg text-foreground">{settings?.app_name ?? "GeFlow"}</span>
               </div>
             </Link>
@@ -345,7 +355,7 @@ const Footer = () => {
 
           {/* Quick Links */}
           <div>
-            <h4 className="font-bold text-sm mb-4">Quick Links</h4>
+            <h2 className="font-bold text-sm mb-4">Quick Links</h2>
             <div className="flex flex-col gap-2.5">
               <Link to="/" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">Home</Link>
               <Link to="/how-it-works" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">How It Works</Link>
@@ -358,7 +368,7 @@ const Footer = () => {
 
           {/* Legal */}
           <div>
-            <h4 className="font-bold text-sm mb-4">Legal</h4>
+            <h2 className="font-bold text-sm mb-4">Legal</h2>
             <div className="flex flex-col gap-2.5">
               <Link to="/about" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">About</Link>
               <Link to="/privacy" onClick={() => window.scrollTo({ top: 0, left: 0, behavior: "instant" })} className="text-muted-foreground text-sm hover:text-primary transition-colors">Privacy Policy</Link>
@@ -370,7 +380,7 @@ const Footer = () => {
 
           {/* Newsletter */}
           <div>
-            <h4 className="font-bold text-sm mb-4">Newsletter</h4>
+            <h2 className="font-bold text-sm mb-4">Newsletter</h2>
             <p className="text-muted-foreground text-sm mb-3">Get our latest product features and release notes directly in your inbox.</p>
             {subscribed ? (
               <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-semibold">

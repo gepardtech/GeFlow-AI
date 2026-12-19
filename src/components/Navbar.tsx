@@ -40,7 +40,9 @@ const Navbar = () => {
           <img
             src={settings?.logo_url || "/logo.png"}
             alt={settings?.app_name ?? "GeFlow"}
-            className="h-8 sm:h-10 max-w-[120px] sm:max-w-[160px] object-contain shrink-0"
+            width={160}
+            height={33}
+            className="h-8 sm:h-10 w-auto max-w-[120px] sm:max-w-[160px] object-contain shrink-0"
             onError={(e) => {
               const target = e.currentTarget as HTMLElement;
               target.style.display = "none";
@@ -50,7 +52,7 @@ const Navbar = () => {
           />
           <div className="hidden items-center gap-2">
             <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center p-1.5 shrink-0 shadow-xs overflow-hidden">
-              <img src={settings?.favicon_url || "/favicon.png"} alt="Logo" className="w-full h-full object-contain" />
+              <img src={settings?.favicon_url || "/favicon.png"} alt={`${settings?.app_name ?? "GeFlow"} logo`} width={24} height={24} className="w-full h-full object-contain" />
             </div>
             <div className="flex flex-col min-w-0">
               <span className="font-bold text-base text-foreground leading-none group-hover:text-primary transition-colors">

@@ -6,6 +6,7 @@ import path from "path";
 if (typeof (globalThis as any).__filename === "string" && (globalThis as any).__filename === "[eval]") {
   (globalThis as any).__filename = path.resolve(process.cwd(), "package.json");
 }
+import zlib from "zlib";
 import { createServer as createViteServer } from "vite";
 
 import { generateRequestId, getRecentTraces } from "./src/server/ai/tracing";
@@ -213,13 +214,106 @@ const modelRouter = new ModelRouter();
 const productVerifier = new ProductVerifier(modelRouter);
 const productAnalyzer = new ProductAnalyzer(modelRouter, productVerifier);
 
-// Attach per-request correlation ID & security headers (no frame-blocking inside preview iframe)
+// Attach per-request correlation ID, security headers (HSTS on HTTPS), and native Brotli/Gzip compression
 app.use((req: Request, res: Response, next: express.NextFunction) => {
   const reqId = (req.headers["x-request-id"] as string) || crypto.randomBytes(6).toString("hex");
   (req as any).requestId = reqId;
   res.setHeader("X-Request-Id", reqId);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (req.secure || req.headers["x-forwarded-proto"] === "https") {
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  next();
+});
+
+const COMPRESSIBLE_CT_RE = /^(text\/|application\/(javascript|json|xml|manifest\+json)|image\/svg\+xml)/i;
+const BINARY_EXT_RE = /\.(png|jpe?g|webp|avif|gif|ico|woff2?|ttf|otf|eot|mp4|webm|mp3|wav|ogg|pdf|zip|gz|br|bin)$/i;
+app.use((req: Request, res: Response, next: express.NextFunction) => {
+  const rawUrl = req.originalUrl || req.url || "";
+  const urlPath = rawUrl.split("?")[0] || "";
+  // Never buffer/compress proxy streams, SSE, binary assets, or non-GET responses
+  if (
+    req.method !== "GET" ||
+    BINARY_EXT_RE.test(urlPath) ||
+    rawUrl.startsWith("/uploads/") ||
+    rawUrl.startsWith("/rest/") ||
+    rawUrl.startsWith("/auth/") ||
+    rawUrl.startsWith("/storage/") ||
+    rawUrl.startsWith("/realtime/")
+  ) {
+    return next();
+  }
+  const acceptEncoding = String(req.headers["accept-encoding"] || "");
+  const useBrotli = /\bbr\b/i.test(acceptEncoding);
+  const useGzip = /\bgzip\b/i.test(acceptEncoding);
+  if (!useBrotli && !useGzip) {
+    return next();
+  }
+
+  const origWrite = res.write.bind(res);
+  const origEnd = res.end.bind(res);
+  const chunks: Buffer[] = [];
+  let bypassed = false;
+
+  const canCompress = () => {
+    if (res.getHeader("Content-Encoding")) return false;
+    const ct = String(res.getHeader("Content-Type") || "");
+    if (!ct || !COMPRESSIBLE_CT_RE.test(ct)) return false;
+    return true;
+  };
+
+  (res as any).write = function (chunk: any, encoding?: any, cb?: any) {
+    if (!bypassed && res.getHeader("Content-Type") && !canCompress()) {
+      bypassed = true;
+      for (const prev of chunks) origWrite(prev);
+      chunks.length = 0;
+    }
+    if (bypassed) {
+      return origWrite(chunk, encoding, cb);
+    }
+    if (chunk !== undefined && chunk !== null) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    }
+    if (typeof cb === "function") cb();
+    return true;
+  };
+
+  (res as any).end = function (chunk?: any, encoding?: any, cb?: any) {
+    if (bypassed) {
+      return origEnd(chunk, encoding, cb);
+    }
+    if (typeof chunk === "function") {
+      cb = chunk;
+      chunk = undefined;
+    }
+    if (chunk !== undefined && chunk !== null) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+    }
+    const body = Buffer.concat(chunks);
+    if (body.length < 1024 || !canCompress() || res.headersSent) {
+      return origEnd(body, cb);
+    }
+    try {
+      res.setHeader("Vary", "Accept-Encoding");
+      res.removeHeader("Content-Length");
+      if (useBrotli) {
+        const compressed = zlib.brotliCompressSync(body, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+        });
+        res.setHeader("Content-Encoding", "br");
+        res.setHeader("Content-Length", String(compressed.length));
+        return origEnd(compressed, cb);
+      }
+      const compressed = zlib.gzipSync(body, { level: 6 });
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Content-Length", String(compressed.length));
+      return origEnd(compressed, cb);
+    } catch {
+      return origEnd(body, cb);
+    }
+  };
+
   next();
 });
 
@@ -12453,12 +12547,34 @@ async function startServer() {
     });
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else if (/\.(png|jpg|jpeg|webp|svg|ico|woff2)$/i.test(filePath)) {
+            res.setHeader("Cache-Control", "public, max-age=604800");
+          } else if (/\.(xml|txt)$/i.test(filePath)) {
+            res.setHeader("Cache-Control", "public, max-age=3600");
+          } else {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      })
+    );
     app.use((req, res, next) => {
       if (req.method !== "GET" || req.originalUrl.startsWith("/api/")) {
         return next();
       }
-      res.sendFile(path.join(distPath, "index.html"));
+      try {
+        const html = fs.readFileSync(path.join(distPath, "index.html"), "utf-8");
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        res.status(200).end(html);
+      } catch (e) {
+        next(e);
+      }
     });
   }
 

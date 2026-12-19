@@ -2,16 +2,30 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /checkout
+Disallow: /setup
+Disallow: /auth/
 
 # AI Agentic Browsing & LLM Crawlers
 User-agent: GPTBot
 Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /admin/
+Disallow: /checkout
+Disallow: /setup
+Disallow: /auth/
 
 User-agent: ChatGPT-User
 Allow: /
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /admin/
 
 User-agent: anthropic-ai
 Allow: /
@@ -21,6 +35,9 @@ Allow: /
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /admin/
 
 User-agent: Google-Extended
 Allow: /
@@ -46,5 +63,5 @@ Allow: /
 User-agent: Meta-ExternalAgent
 Allow: /
 
-Sitemap: https://geflow.ai/sitemap.xml
-LLMs-Txt: https://geflow.ai/llms.txt
+Sitemap: https://geflowai.com/sitemap.xml
+LLMs-Txt: https://geflowai.com/llms.txt

@@ -7,10 +7,9 @@ import { useMoney } from "@/lib/currency";
 import { usePricingPlans } from "@/hooks/usePricingPlans";
 import { usePublicStats } from "@/hooks/usePublicStats";
 import { CustomerReviewsSlider } from "@/components/CustomerReviewsSlider";
-import heroLaptop from "@/assets/hero-laptop.jpg";
-import aboutOffice from "@/assets/about-office.jpg";
+import heroLaptop from "@/assets/hero-laptop.webp";
+import aboutOffice from "@/assets/about-office.webp";
 import { LazyImage } from "@/components/common/LazyImage";
-import { LazyHydrate } from "@/components/common/LazyHydrate";
 import {
   Package,
   ShoppingCart,
@@ -133,7 +132,7 @@ const Index = () => {
         <div className="container mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center">
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 px-3 py-1.5 rounded-full mb-4 max-w-full">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/20 px-3 py-1.5 rounded-full mb-4 max-w-full min-h-[30px]">
                 <Store className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">
                   {activeStores > 0
@@ -180,16 +179,15 @@ const Index = () => {
               </div>
             </div>
             <div className="flex justify-center min-w-0">
-              <div className="w-full max-w-md md:max-w-none rounded-2xl overflow-hidden shadow-2xl border border-sky-500/30 animate-float cursor-pointer transition-all duration-300 hover:shadow-[0_24px_48px_-12px_rgba(14,165,233,0.35),0_10px_24px_-8px_rgba(168,85,247,0.25)]">
+              <div className="w-full max-w-md md:max-w-none aspect-square rounded-2xl overflow-hidden shadow-2xl border border-sky-500/30 cursor-pointer transition-shadow duration-300 hover:shadow-[0_24px_48px_-12px_rgba(14,165,233,0.35),0_10px_24px_-8px_rgba(168,85,247,0.25)]">
                 <LazyImage
                   src={heroLaptop}
-                  srcSet={`${heroLaptop} 800w, ${heroLaptop} 1200w`}
-                  sizes="(max-width: 768px) 100vw, 50vw"
                   alt="GeFlow retail counter software displaying POS terminal and live stock inventory"
                   priority={true}
-                  width={800}
-                  height={600}
-                  className="w-full h-auto object-cover"
+                  width={720}
+                  height={720}
+                  containerClassName="w-full h-full aspect-square"
+                  className="w-full h-full object-cover"
                 />
               </div>
             </div>
@@ -202,8 +200,7 @@ const Index = () => {
       </div>
 
       {/* How It Works */}
-      <LazyHydrate whenVisible>
-        <section className="py-12 sm:py-16 md:py-20">
+      <section className="py-12 sm:py-16 md:py-20">
           <div className="container mx-auto px-4 sm:px-6">
             <div className="text-center mb-10 sm:mb-14 max-w-2xl mx-auto">
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-display font-bold mb-3 text-foreground">
@@ -252,12 +249,10 @@ const Index = () => {
               </p>
             </div>
           </div>
-        </section>
-      </LazyHydrate>
+      </section>
 
       {/* Features */}
-      <LazyHydrate whenVisible>
-        <section className="py-12 sm:py-16 md:py-20 bg-muted/30">
+      <section className="py-12 sm:py-16 md:py-20 bg-muted/30">
           <div className="container mx-auto px-4 sm:px-6">
             <div className="text-center mb-10 sm:mb-14 max-w-2xl mx-auto">
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-display font-bold mb-3 text-foreground">
@@ -289,23 +284,20 @@ const Index = () => {
               })}
             </div>
           </div>
-        </section>
-      </LazyHydrate>
+      </section>
 
       {/* About Section */}
-      <LazyHydrate whenVisible>
-        <section className="py-12 sm:py-16 md:py-20">
+      <section className="py-12 sm:py-16 md:py-20">
           <div className="container mx-auto px-4 sm:px-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center max-w-5xl mx-auto min-w-0">
-              <div className="rounded-2xl overflow-hidden shadow-xl border border-sky-500/25 animate-float cursor-pointer transition-all duration-300 hover:shadow-[0_24px_48px_-12px_rgba(14,165,233,0.35),0_10px_24px_-8px_rgba(168,85,247,0.25)] min-w-0">
+              <div className="aspect-square rounded-2xl overflow-hidden shadow-xl border border-sky-500/25 cursor-pointer transition-shadow duration-300 hover:shadow-[0_24px_48px_-12px_rgba(14,165,233,0.35),0_10px_24px_-8px_rgba(168,85,247,0.25)] min-w-0">
                 <LazyImage
                   src={aboutOffice}
-                  srcSet={`${aboutOffice} 800w, ${aboutOffice} 1200w`}
-                  sizes="(max-width: 768px) 100vw, 50vw"
                   alt="Shop owner managing inventory and customer receipts with GeFlow"
-                  width={800}
-                  height={600}
-                  className="w-full h-auto object-cover"
+                  width={680}
+                  height={680}
+                  containerClassName="w-full h-full aspect-square"
+                  className="w-full h-full object-cover"
                 />
               </div>
             <div className="min-w-0">
@@ -346,11 +338,9 @@ const Index = () => {
           </div>
         </div>
       </section>
-      </LazyHydrate>
 
       {/* Real Proof & Verified Store Feedback */}
-      <LazyHydrate whenVisible>
-        <section className="py-12 sm:py-16 border-y border-border/60 bg-card/40">
+      <section className="py-12 sm:py-16 border-y border-border/60 bg-card/40">
           <div className="container mx-auto px-4 sm:px-6 max-w-5xl space-y-8 sm:space-y-10">
             {quotes.length > 0 && (
               <CustomerReviewsSlider
@@ -409,12 +399,10 @@ const Index = () => {
               </div>
             </div>
           </div>
-        </section>
-      </LazyHydrate>
+      </section>
 
       {/* Pricing Section */}
-      <LazyHydrate whenVisible>
-        <section className="py-12 sm:py-16 md:py-20 bg-muted/30">
+      <section className="py-12 sm:py-16 md:py-20 bg-muted/30">
         <div className="container mx-auto px-4 sm:px-6">
           <div className="text-center mb-8 sm:mb-10 max-w-2xl mx-auto">
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-display font-bold mb-3 text-foreground">
@@ -667,11 +655,8 @@ const Index = () => {
           </div>
         </div>
       </section>
-      </LazyHydrate>
 
-      <LazyHydrate whenVisible>
-        <CTASection />
-      </LazyHydrate>
+      <CTASection />
     </Layout>
   );
 };

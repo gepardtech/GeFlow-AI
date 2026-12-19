@@ -121,14 +121,17 @@ export const AnnouncementBar = ({ audience, position = "top" }: Props) => {
     const handleUpdate = () => load();
     window.addEventListener("geflow:announcements-updated", handleUpdate);
 
-    const ch = supabase
-      .channel(`ann_${audience}_${position}_${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, load)
-      .subscribe();
+    const ch =
+      audience !== "public"
+        ? supabase
+            .channel(`ann_${audience}_${position}_${Math.random().toString(36).slice(2)}`)
+            .on("postgres_changes", { event: "*", schema: "public", table: "announcements" }, load)
+            .subscribe()
+        : null;
 
     return () => {
       window.removeEventListener("geflow:announcements-updated", handleUpdate);
-      supabase.removeChannel(ch);
+      if (ch) supabase.removeChannel(ch);
     };
   }, [audience, position]);
 

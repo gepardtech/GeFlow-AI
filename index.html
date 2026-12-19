@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#090d16" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Replace YOUR_SEARCH_CONSOLE_CODE with your Google Search Console verification token -->
+    <!-- <meta name="google-site-verification" content="YOUR_SEARCH_CONSOLE_CODE" /> -->
     <title>GeFlow — Inventory, Sales &amp; POS Management System</title>
     <meta
       name="description"
@@ -16,7 +20,7 @@
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-    <link rel="canonical" href="/" />
+    <link rel="canonical" href="https://geflowai.com/" />
 
     <!-- OpenGraph Social Cards -->
     <meta property="og:type" content="website" />
@@ -26,7 +30,10 @@
       property="og:description"
       content="GeFlow is a simple and fast retail POS and inventory management system. Track stock levels, ring up sales, print receipts, and monitor daily profits."
     />
-    <meta property="og:image" content="https://geflow.ai/logo.png" />
+    <meta property="og:image" content="https://geflowai.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GeFlow retail POS and inventory dashboard" />
     <meta property="og:locale" content="en_US" />
 
     <!-- Twitter / X Cards -->
@@ -37,7 +44,7 @@
       name="twitter:description"
       content="GeFlow is a simple and fast retail POS and inventory management system. Track stock levels, ring up sales, print receipts, and monitor daily profits."
     />
-    <meta name="twitter:image" content="https://geflow.ai/logo.png" />
+    <meta name="twitter:image" content="https://geflowai.com/og-image.jpg" />
 
     <!-- Agentic & AI Browsing Discovery Links -->
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Context" />
@@ -50,45 +57,56 @@
     <!-- Performance: Preconnect & Non-render-blocking Web Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" as="style" />
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
     <noscript><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" /></noscript>
 
-    <!-- Schema.org WebApplication & SoftwareApplication Structured Data for Search & AI Agents -->
+    <!-- Schema.org Structured Data for Search & AI Agents -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@graph": [
         {
+          "@type": "WebSite",
+          "@id": "https://geflowai.com/#website",
+          "name": "GeFlow",
+          "url": "https://geflowai.com/",
+          "publisher": { "@id": "https://geflowai.com/#organization" }
+        },
+        {
           "@type": "WebApplication",
-          "@id": "https://geflow.ai/#webapp",
+          "@id": "https://geflowai.com/#webapp",
           "name": "GeFlow",
           "alternateName": "GeFlow POS & Inventory",
           "applicationCategory": "BusinessApplication",
           "operatingSystem": "All modern browsers (Chrome, Edge, Safari, Firefox)",
           "description": "GeFlow is a simple and fast retail POS and inventory management system. Track stock levels, ring up sales, print receipts, and monitor daily profits.",
-          "url": "https://geflow.ai/",
+          "url": "https://geflowai.com/",
+          "image": "https://geflowai.com/og-image.jpg",
           "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "USD"
+            "@type": "AggregateOffer",
+            "lowPrice": "0",
+            "highPrice": "499.99",
+            "priceCurrency": "USD",
+            "offerCount": "5"
           },
           "featureList": [
             "Point of Sale Terminal (POS)",
             "Real-time Inventory Catalog & Low Stock Alerts",
+            "Smart Run-Out Predictions",
             "Supplier Purchase Invoicing & Stock Restock",
             "Thermal Receipt Printing (80mm & 58mm)",
-            "Customer Credit Ledger (Udhar / Khata)",
+            "Store Credit & Buy-Now-Pay-Later Ledger (Udhar / Khata)",
+            "Pharmacy Batch & Expiry Tracking",
             "Daily & Monthly Sales Ledger Reports",
             "Multi-Store & RBAC Team Staff Management"
           ]
         },
         {
           "@type": "Organization",
-          "@id": "https://geflow.ai/#organization",
+          "@id": "https://geflowai.com/#organization",
           "name": "Gepard Techs",
           "url": "https://gepardtechs.com",
-          "logo": "https://geflow.ai/logo.png"
+          "logo": "https://geflowai.com/logo.png"
         }
       ]
     }
@@ -97,75 +115,33 @@
     <style>
       #geflow-boot-screen {
         min-height: 100vh;
-        background: #090d16;
-        color: #f3f4f6;
+        background: #ffffff;
+        color: #0f172a;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        box-sizing: border-box;
         display: flex;
         flex-direction: column;
-      }
-      @keyframes geflow-pulse {
-        0%, 100% { opacity: 0.35; }
-        50% { opacity: 0.85; }
-      }
-      .sk-box {
-        background: #1e2638;
-        border-radius: 8px;
-        animation: geflow-pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-      }
-      .sk-card {
-        background: #111827;
-        border: 1px solid #1f293d;
-        border-radius: 16px;
-      }
-      .sk-header {
-        height: 64px;
-        border-bottom: 1px solid #1f293d;
-        padding: 0 24px;
-        display: flex;
         align-items: center;
-        justify-content: space-between;
-        background: #0e1422;
+        justify-content: center;
+        gap: 14px;
+        padding: 24px;
+        box-sizing: border-box;
       }
-      .sk-body {
-        display: flex;
-        flex: 1;
-        overflow: hidden;
+      @media (prefers-color-scheme: dark) {
+        #geflow-boot-screen {
+          background: #090d16;
+          color: #f3f4f6;
+        }
       }
-      .sk-sidebar {
-        width: 240px;
-        border-right: 1px solid #1f293d;
-        background: #0d121f;
-        padding: 20px 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
+      @keyframes geflow-spin {
+        to { transform: rotate(360deg); }
       }
-      .sk-main {
-        flex: 1;
-        padding: 28px;
-        display: flex;
-        flex-direction: column;
-        gap: 24px;
-      }
-      .sk-kpis {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 16px;
-      }
-      .sk-grid {
-        display: grid;
-        grid-template-columns: 2fr 1fr;
-        gap: 20px;
-      }
-      @media (max-width: 900px) {
-        .sk-sidebar { display: none; }
-        .sk-kpis { grid-template-columns: repeat(2, 1fr); }
-        .sk-grid { grid-template-columns: 1fr; }
-      }
-      @media (max-width: 600px) {
-        .sk-kpis { grid-template-columns: 1fr; }
-        .sk-main { padding: 16px; }
+      .gf-spinner {
+        width: 24px;
+        height: 24px;
+        border: 2.5px solid rgba(14, 165, 233, 0.2);
+        border-top-color: #0ea5e9;
+        border-radius: 50%;
+        animation: geflow-spin 0.7s linear infinite;
       }
     </style>
 
@@ -314,104 +290,8 @@
   <body>
     <div id="root">
       <div id="geflow-boot-screen">
-        <header class="sk-header">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <img src="/favicon.ico" alt="GeFlow" style="width:32px;height:32px;object-fit:contain;" />
-            <div style="font-weight:700;font-size:17px;color:#fff;letter-spacing:-0.02em;">GeFlow</div>
-            <div class="sk-box" style="width:70px;height:18px;border-radius:12px;margin-left:8px;"></div>
-          </div>
-          <div class="sk-box" style="width:260px;height:36px;border-radius:10px;"></div>
-          <div style="display:flex;align-items:center;gap:12px;">
-            <div class="sk-box" style="width:90px;height:32px;border-radius:8px;"></div>
-            <div class="sk-box" style="width:36px;height:36px;border-radius:50%;"></div>
-          </div>
-        </header>
-        <div class="sk-body">
-          <aside class="sk-sidebar">
-            <div class="sk-box" style="width:80px;height:12px;margin-bottom:8px;"></div>
-            <div class="sk-box" style="width:100%;height:38px;border-radius:10px;"></div>
-            <div class="sk-box" style="width:100%;height:38px;border-radius:10px;"></div>
-            <div class="sk-box" style="width:100%;height:38px;border-radius:10px;"></div>
-            <div class="sk-box" style="width:100%;height:38px;border-radius:10px;"></div>
-            <div class="sk-box" style="width:100%;height:38px;border-radius:10px;"></div>
-            <div class="sk-box" style="width:100%;height:38px;border-radius:10px;"></div>
-            <div class="sk-box" style="width:100%;height:38px;border-radius:10px;"></div>
-          </aside>
-          <main class="sk-main">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
-              <div>
-                <div class="sk-box" style="width:220px;height:26px;margin-bottom:8px;"></div>
-                <div class="sk-box" style="width:320px;height:14px;"></div>
-              </div>
-              <div style="display:flex;gap:10px;">
-                <div class="sk-box" style="width:100px;height:38px;border-radius:10px;"></div>
-                <div class="sk-box" style="width:130px;height:38px;border-radius:10px;"></div>
-              </div>
-            </div>
-            <div class="sk-kpis">
-              <div class="sk-card" style="padding:18px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
-                  <div class="sk-box" style="width:80px;height:12px;"></div>
-                  <div class="sk-box" style="width:28px;height:28px;border-radius:8px;"></div>
-                </div>
-                <div class="sk-box" style="width:120px;height:26px;margin-bottom:10px;"></div>
-                <div class="sk-box" style="width:90px;height:12px;"></div>
-              </div>
-              <div class="sk-card" style="padding:18px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
-                  <div class="sk-box" style="width:80px;height:12px;"></div>
-                  <div class="sk-box" style="width:28px;height:28px;border-radius:8px;"></div>
-                </div>
-                <div class="sk-box" style="width:120px;height:26px;margin-bottom:10px;"></div>
-                <div class="sk-box" style="width:90px;height:12px;"></div>
-              </div>
-              <div class="sk-card" style="padding:18px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
-                  <div class="sk-box" style="width:80px;height:12px;"></div>
-                  <div class="sk-box" style="width:28px;height:28px;border-radius:8px;"></div>
-                </div>
-                <div class="sk-box" style="width:120px;height:26px;margin-bottom:10px;"></div>
-                <div class="sk-box" style="width:90px;height:12px;"></div>
-              </div>
-              <div class="sk-card" style="padding:18px;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
-                  <div class="sk-box" style="width:80px;height:12px;"></div>
-                  <div class="sk-box" style="width:28px;height:28px;border-radius:8px;"></div>
-                </div>
-                <div class="sk-box" style="width:120px;height:26px;margin-bottom:10px;"></div>
-                <div class="sk-box" style="width:90px;height:12px;"></div>
-              </div>
-            </div>
-            <div class="sk-grid">
-              <div class="sk-card" style="padding:22px;height:280px;display:flex;flex-direction:column;justify-content:space-between;">
-                <div style="display:flex;justify-content:space-between;">
-                  <div class="sk-box" style="width:160px;height:18px;"></div>
-                  <div class="sk-box" style="width:80px;height:28px;border-radius:8px;"></div>
-                </div>
-                <div style="display:flex;align-items:flex-end;gap:12px;height:190px;padding-top:20px;">
-                  <div class="sk-box" style="flex:1;height:45%;"></div>
-                  <div class="sk-box" style="flex:1;height:70%;"></div>
-                  <div class="sk-box" style="flex:1;height:35%;"></div>
-                  <div class="sk-box" style="flex:1;height:85%;"></div>
-                  <div class="sk-box" style="flex:1;height:60%;"></div>
-                  <div class="sk-box" style="flex:1;height:95%;"></div>
-                  <div class="sk-box" style="flex:1;height:55%;"></div>
-                  <div class="sk-box" style="flex:1;height:75%;"></div>
-                  <div class="sk-box" style="flex:1;height:90%;"></div>
-                  <div class="sk-box" style="flex:1;height:65%;"></div>
-                  <div class="sk-box" style="flex:1;height:80%;"></div>
-                  <div class="sk-box" style="flex:1;height:100%;"></div>
-                </div>
-              </div>
-              <div class="sk-card" style="padding:22px;display:flex;flex-direction:column;gap:16px;">
-                <div class="sk-box" style="width:130px;height:18px;"></div>
-                <div class="sk-box" style="width:140px;height:140px;border-radius:50%;margin:10px auto;"></div>
-                <div class="sk-box" style="width:100%;height:14px;"></div>
-                <div class="sk-box" style="width:80%;height:14px;"></div>
-              </div>
-            </div>
-          </main>
-        </div>
+        <img src="/logo.png" alt="GeFlow" width="160" height="33" style="height:33px;width:auto;object-fit:contain;" />
+        <div class="gf-spinner" role="status" aria-label="Loading GeFlow"></div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -78,21 +78,6 @@ const Pricing = lazyWithRetry(() => import("./pages/Pricing"));
 const HowItWorks = lazyWithRetry(() => import("./pages/HowItWorks"));
 const Contact = lazyWithRetry(() => import("./pages/Contact"));
 const Login = lazyWithRetry(() => import("./pages/login"));
-
-// Preload critical public navigation routes safely during idle time when online
-if (typeof window !== "undefined" && isBrowserOnline()) {
-  const preloadCriticalRoutes = () => {
-    if (!isBrowserOnline()) return;
-    import("./pages/Features").catch(() => {});
-    import("./pages/Pricing").catch(() => {});
-    import("./pages/login").catch(() => {});
-  };
-  if ("requestIdleCallback" in window) {
-    (window as any).requestIdleCallback(preloadCriticalRoutes);
-  } else {
-    setTimeout(preloadCriticalRoutes, 2500);
-  }
-}
 const Signup = lazyWithRetry(() => import("./pages/Signup"));
 const ForgotPassword = lazyWithRetry(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazyWithRetry(() => import("./pages/ResetPassword"));
@@ -212,6 +197,84 @@ function OfflineSyncObserver() {
   return null;
 }
 
+const ROUTE_SEO: Record<string, { title: string; description: string }> = {
+  "/": {
+    title: "GeFlow — Retail POS, Inventory & Profit Tracking",
+    description:
+      "Simple and fast retail POS and inventory system. Track stock levels, ring up sales, print thermal receipts, and monitor daily profits free up to 100 items.",
+  },
+  "/features": {
+    title: "Features — POS, Stock Alerts & Udhar Ledger | GeFlow",
+    description:
+      "Explore GeFlow POS checkout, real-time inventory alerts, smart run-out predictions, thermal receipt printing, supplier bills, and store credit ledgers.",
+  },
+  "/pharmacies": {
+    title: "Pharmacy POS & Expiry Tracking Software | GeFlow",
+    description:
+      "Purpose-built pharmacy software with batch and expiry tracking, fast barcode billing, supplier restocking, and daily profit summaries for independent pharmacies.",
+  },
+  "/pricing": {
+    title: "Pricing Plans — Free, Standard, Premium & Lifetime | GeFlow",
+    description:
+      "Transparent GeFlow pricing for retail stores and pharmacies. Start forever free up to 100 items or upgrade to monthly, yearly, or one-time lifetime plans.",
+  },
+  "/how-it-works": {
+    title: "How GeFlow Works — 5-Step Daily Store Routine",
+    description:
+      "Learn how shopkeepers set up GeFlow in two minutes, scan products, print receipts, log supplier deliveries, and review exact daily profit before closing.",
+  },
+  "/about": {
+    title: "About GeFlow — Built for Real Retail Counters",
+    description:
+      "Built by Gepard Techs for independent shop owners who need reliable stock control, fast checkout, and clear daily profit tracking without enterprise bloat.",
+  },
+  "/contact": {
+    title: "Contact GeFlow Support & Sales",
+    description:
+      "Reach the GeFlow team for onboarding help, pharmacy migration questions, billing support, or custom multi-branch retail inquiries.",
+  },
+  "/login": {
+    title: "Sign In to GeFlow",
+    description:
+      "Access your GeFlow retail POS terminal, inventory catalog, supplier invoices, and daily profit dashboard from desktop, tablet, or mobile.",
+  },
+  "/signup": {
+    title: "Start Free on GeFlow — No Card Needed",
+    description:
+      "Create your free GeFlow store account in under two minutes. Manage up to 100 items with real-time stock tracking, POS billing, and profit summaries.",
+  },
+  "/privacy": {
+    title: "Privacy Policy | GeFlow",
+    description:
+      "Read how GeFlow collects, protects, and handles store data, customer ledgers, and account security across our cloud POS platform.",
+  },
+  "/terms": {
+    title: "Terms of Service | GeFlow",
+    description:
+      "Review the terms and conditions governing the use of GeFlow POS, inventory management tools, subscriptions, and lifetime licenses.",
+  },
+  "/refund": {
+    title: "Refund Policy | GeFlow",
+    description:
+      "Understand GeFlow subscription billing cycles, cancellations, and refund eligibility for monthly, annual, and lifetime plans.",
+  },
+  "/disclaimer": {
+    title: "Disclaimer | GeFlow",
+    description:
+      "Important operational and compliance disclaimers for GeFlow retail and pharmacy management software users.",
+  },
+};
+
+function upsertMeta(attr: "name" | "property", key: string, content: string) {
+  let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+  if (!el) {
+    el = document.createElement("meta");
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
+  }
+  el.setAttribute("content", content);
+}
+
 function ReferralAndSeoObserver() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -226,14 +289,17 @@ function ReferralAndSeoObserver() {
         document.head.appendChild(canonicalEl);
       }
       canonicalEl.setAttribute("href", canonicalHref);
+      upsertMeta("property", "og:url", canonicalHref);
 
-      let ogUrlEl = document.querySelector('meta[property="og:url"]') as HTMLMetaElement | null;
-      if (!ogUrlEl) {
-        ogUrlEl = document.createElement("meta");
-        ogUrlEl.setAttribute("property", "og:url");
-        document.head.appendChild(ogUrlEl);
+      const seo = ROUTE_SEO[location.pathname];
+      if (seo) {
+        document.title = seo.title;
+        upsertMeta("name", "description", seo.description);
+        upsertMeta("property", "og:title", seo.title);
+        upsertMeta("property", "og:description", seo.description);
+        upsertMeta("name", "twitter:title", seo.title);
+        upsertMeta("name", "twitter:description", seo.description);
       }
-      ogUrlEl.setAttribute("content", canonicalHref);
     } catch {
       /* ignore DOM errors in non-browser tests */
     }

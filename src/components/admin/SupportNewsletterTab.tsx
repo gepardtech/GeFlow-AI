@@ -601,7 +601,7 @@ export const SupportNewsletterTab = () => {
                 <Input
                   value={editingTemplate.ctaUrl || ""}
                   onChange={(e) => setEditingTemplate({ ...editingTemplate, ctaUrl: e.target.value })}
-                  placeholder="e.g. https://geflow.ai or /"
+                  placeholder="e.g. https://geflowai.com or /"
                   className="h-9 text-xs font-mono rounded-lg"
                 />
               </div>

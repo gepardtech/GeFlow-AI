@@ -80,7 +80,7 @@ const PLATFORM_PRESETS = [
   { value: "youtube", label: "YouTube", icon: Youtube, defaultUrl: "https://youtube.com/@" },
   { value: "discord", label: "Discord", icon: DiscordIcon, defaultUrl: "https://discord.gg/" },
   { value: "telegram", label: "Telegram", icon: Send, defaultUrl: "https://t.me/" },
-  { value: "email", label: "Email / Newsletter", icon: Mail, defaultUrl: "mailto:support@geflow.ai" },
+  { value: "email", label: "Email / Newsletter", icon: Mail, defaultUrl: "mailto:support@geflowai.com" },
   { value: "custom", label: "Custom Website", icon: Globe, defaultUrl: "https://" },
 ];
 

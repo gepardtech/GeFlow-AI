@@ -40,7 +40,7 @@ export const LazyImage: React.FC<LazyImageProps> = ({
   ...imgProps
 }) => {
   const [isInView, setIsInView] = useState<boolean>(() => priority);
-  const [isLoaded, setIsLoaded] = useState<boolean>(false);
+  const [isLoaded, setIsLoaded] = useState<boolean>(() => priority);
   const [hasError, setHasError] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -96,8 +96,8 @@ export const LazyImage: React.FC<LazyImageProps> = ({
       ref={containerRef}
       className={`relative overflow-hidden ${containerClassName}`}
     >
-      {/* Skeleton Shimmer Placeholder shown until asset is fully decoded & loaded */}
-      {!isLoaded && !hasError && (
+      {/* Skeleton Shimmer Placeholder shown until non-priority asset is decoded & loaded */}
+      {!priority && !isLoaded && !hasError && (
         <div
           aria-hidden="true"
           className={`absolute inset-0 bg-muted/60 animate-pulse transition-opacity duration-300 pointer-events-none rounded-[inherit] ${placeholderClassName}`}
@@ -109,12 +109,12 @@ export const LazyImage: React.FC<LazyImageProps> = ({
           src={src}
           alt={alt}
           loading={priority ? "eager" : "lazy"}
-          decoding="async"
-          {...(priority ? ({ fetchpriority: "high" } as any) : {})}
+          decoding={priority ? "sync" : "async"}
+          {...(priority ? ({ fetchpriority: "high" } as Record<string, string>) : {})}
           onLoad={handleImageLoad}
           onError={handleImageError}
-          className={`transition-opacity duration-300 ease-out ${
-            isLoaded ? "opacity-100" : "opacity-0"
+          className={`${
+            priority ? "opacity-100" : `transition-opacity duration-300 ease-out ${isLoaded ? "opacity-100" : "opacity-0"}`
           } ${className}`}
           {...imgProps}
         />

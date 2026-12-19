@@ -5,6 +5,20 @@ import dotenv from "dotenv";
 
 dotenv.config({ override: true });
 
+const preloadHeroImagePlugin = () => ({
+  name: "preload-hero-image",
+  enforce: "post" as const,
+  transformIndexHtml(html: string, ctx: { bundle?: Record<string, { type: string; fileName: string }> }) {
+    if (!ctx?.bundle) return html;
+    const heroAsset = Object.values(ctx.bundle).find(
+      (item) => item.type === "asset" && /hero-laptop.*\.webp$/i.test(item.fileName)
+    );
+    if (!heroAsset) return html;
+    const tag = `    <link rel="preload" as="image" type="image/webp" href="/${heroAsset.fileName}" fetchpriority="high" />\n`;
+    return html.replace("</head>", `${tag}  </head>`);
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -12,7 +26,7 @@ export default defineConfig(({ mode }) => ({
     port: 3000,
     hmr: false,
   },
-  plugins: [react()].filter(Boolean),
+  plugins: [react(), preloadHeroImagePlugin()].filter(Boolean),
   define: {
     "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(
       process.env.VITE_SUPABASE_URL || "https://gvkvljxhufsrgyfsqrkc.supabase.co"
@@ -149,9 +163,6 @@ export default defineConfig(({ mode }) => ({
             }
             if (id.includes("@supabase")) {
               return "vendor-supabase";
-            }
-            if (id.includes("recharts") || id.includes("d3-") || id.includes("victory")) {
-              return "vendor-charts";
             }
           }
         },

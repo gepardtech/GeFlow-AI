@@ -12,7 +12,21 @@ if (typeof window !== "undefined") {
     "serviceWorker" in navigator &&
     (import.meta as any).env?.MODE !== "test"
   ) {
-    navigator.serviceWorker.register("/pos-sw.js", { scope: "/" }).catch(() => {});
+    const registerSw = () => {
+      navigator.serviceWorker.register("/pos-sw.js", { scope: "/" }).catch(() => {});
+    };
+    const scheduleSw = () => {
+      if ("requestIdleCallback" in window) {
+        (window as any).requestIdleCallback(registerSw, { timeout: 4000 });
+      } else {
+        setTimeout(registerSw, 2000);
+      }
+    };
+    if (document.readyState === "complete") {
+      scheduleSw();
+    } else {
+      window.addEventListener("load", scheduleSw, { once: true });
+    }
   }
 }
 

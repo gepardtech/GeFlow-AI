@@ -1,23 +1,34 @@
 # GeFlow
 
-> GeFlow is a modern, fast, and humanized retail POS and inventory management platform by Gepard Techs. Built for pharmacies, supermarkets, grocery stores, fashion boutiques, and warehouses.
+> GeFlow is a fast, simple retail POS and inventory management platform by Gepard Techs. Built for independent pharmacies, supermarkets, grocery stores, boutiques, and corner shops.
 
 ## Overview
-GeFlow helps retail shop owners, store managers, cashiers, and warehouse operators track inventory, process rapid checkout sales, issue clean thermal receipts (80mm & 58mm), manage supplier purchases, record customer credits (Udhar / Khata), and audit profits in real time.
+GeFlow helps retail shop owners, store managers, cashiers, and pharmacists track live stock levels, ring up barcode sales in seconds, print thermal receipts (80mm & 58mm), manage supplier invoices, track store credit and buy-now-pay-later customers (Udhar / Khata), and monitor exact daily profit in real time.
 
 ## Core Capabilities
-- Point of Sale Terminal (POS): Instant barcode lookup, customizable payment methods (Cash, Card, Digital Wallets, Udhar Store Credit), tax calculation toggles, discount controls, and automatic inventory subtraction.
-- Thermal Receipt Printing: High-speed, printer-compatible receipts supporting Poppins, monospace, and receipt-optimized thermal fonts with customizable store header, contact information, and footer greetings.
-- Inventory & Stock Management: Complete catalog with product variants, SKU tracking, category filtering, unit of measures (UoM), low-stock warning triggers, and out-of-stock management.
-- Customer Khata & Store Credit (Udhar): Full customer credit ledger with balance tracking, credit limit warnings, instant payment collection, and history statements.
-- Purchases & Supplier Restocking: Purchase orders, invoice recording, cost price tracking, and automatic inventory restocking.
-- Returns & Replacements: Customer returns processing with automatic inventory restock and financial adjustment.
-- Financial Reports & Analytics: Net profit calculation, cost-of-goods-sold (COGS), gross margin analysis, sales velocity, and tax ledgers.
-- Team Access Control (RBAC): Multi-user permissions for store owners, managers, cashiers, and stock clerks with isolated workspace access.
+- Point of Sale Terminal (POS): Instant barcode lookup, customizable payment methods (Cash, Card, Digital Wallets, Store Credit), tax toggles, discount controls, offline-capable billing, and automatic inventory subtraction.
+- Smart Run-Out Predictions: Calculates days remaining until stockout from real POS sales velocity so shop owners reorder top sellers before shelves empty.
+- Pharmacy Batch & Expiry Tracking: Dedicated medicine batch management, expiry date alerts, and quick replacement lookup for independent pharmacies.
+- Thermal Receipt Printing: Clean, printer-compatible receipts (80mm & 58mm) with customizable store header, contact info, and footer message.
+- Inventory & Stock Management: Full product catalog with variants, SKU tracking, categories, units of measure (UoM), low-stock warning triggers, and out-of-stock filters.
+- Store Credit & Buy-Now-Pay-Later Ledger (Udhar / Khata): Customer balance tracking, credit limits, partial payment collection, and printable account statements.
+- Purchases & Supplier Restocking: Supplier bills, cost price tracking, and automatic stock quantity updates.
+- Returns & Replacements: Customer returns processing with automatic inventory restock and profit adjustment.
+- Financial Reports & Analytics: Real-time net profit, cost-of-goods-sold (COGS), gross margin, sales velocity, and tax summaries.
+- Team Access Control (RBAC): Multi-user roles for store owners, managers, cashiers, and stock clerks.
 
-## Human & Developer Support
-- Documentation & Guides: https://geflow.ai/how-it-works
-- System Features: https://geflow.ai/features
-- Flexible Pricing: https://geflow.ai/pricing
-- Contact & Support: https://geflow.ai/contact
-- Privacy & Terms: https://geflow.ai/privacy | https://geflow.ai/terms
+## Pricing Summary
+- Free: $0 forever (up to 100 items, no card needed)
+- Standard: $9.99/month or $49.99/year (Lifetime: $299.99 one-time)
+- Premium: $19.99/month or $149.99/year (Lifetime: $499.99 one-time)
+
+## Public Pages
+- Home: https://geflowai.com/
+- System Features: https://geflowai.com/features
+- Pharmacy Edition: https://geflowai.com/pharmacies
+- How It Works: https://geflowai.com/how-it-works
+- Pricing Plans: https://geflowai.com/pricing
+- About: https://geflowai.com/about
+- Contact & Support: https://geflowai.com/contact
+- Privacy Policy: https://geflowai.com/privacy
+- Terms of Service: https://geflowai.com/terms
